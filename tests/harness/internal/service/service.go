@@ -1109,7 +1109,6 @@ func (service *Service) bootAndVerifyTarget(ctx context.Context, cfg *RunConfig,
 	// always present). firstBoot binaries use /dev/tpmrm0 if available.
 	targetArgs := buildTargetArgs(true)
 	targetGuest := guest.Options{User: "root", Port: cfg.TargetSSHPort, PrivateKey: keyPair.PrivateKeyPath, Shell: "sh"}
-	var allowPassphraseFallback bool
 
 	// Retry target boot up to 3 times in case of intermittent
 	// btrfs RAID1 mount race (dm-0 not ready in time).
@@ -1138,7 +1137,7 @@ func (service *Service) bootAndVerifyTarget(ctx context.Context, cfg *RunConfig,
 
 		active.Phase = "waiting-for-target-ssh"
 		_ = stateStore.Save(active)
-		sshErr := waitForTargetSSH(ctx, targetInstance, targetGuest, cfg.BootTimeout, targetSerialLog, targetSerialSocketPath, targetQMPPath, cfg.InstalledPassword, true, 2, func() {
+		sshErr := waitForTargetSSH(ctx, targetInstance, targetGuest, cfg.BootTimeout, targetSerialLog, targetSerialSocketPath, targetQMPPath, cfg.InstalledPassword, 2, nil, func() {
 			active.Status = statusRunning
 			active.Phase = "waiting-for-target-ssh"
 			_ = stateStore.Save(active)
@@ -1285,8 +1284,14 @@ func (service *Service) bootAndVerifyTarget(ctx context.Context, cfg *RunConfig,
 
 	active.Phase = "waiting-for-target-ssh-verification"
 	_ = stateStore.Save(active)
-	allowPassphraseFallback = !tpmBindingSuccessful
-	if waitErr := waitForTargetSSH(ctx, targetInstance, targetGuest, cfg.BootTimeout, targetSerialLog, targetSerialSocketPath, targetQMPPath, cfg.InstalledPassword, allowPassphraseFallback, 2, func() {
+	// The passphrase fallback is ALWAYS available on the verify boot: a
+	// prompt on a TPM-bound boot = the TPM auto-unlock FAILED — the boot
+	// still proceeds (injection) and the failure surfaces as a failing
+	// tpm_auto_unlock check in the verify result (a completed diagnostic
+	// run beats a dead run).
+	logHarness("harness: verify boot — TPM binding successful=%v; the passphrase fallback is always available (a prompt = tpm_auto_unlock FAIL, not a dead run)\n", tpmBindingSuccessful)
+	var luksPromptSeen bool
+	if waitErr := waitForTargetSSH(ctx, targetInstance, targetGuest, cfg.BootTimeout, targetSerialLog, targetSerialSocketPath, targetQMPPath, cfg.InstalledPassword, 2, &luksPromptSeen, func() {
 		active.Status = statusRunning
 		active.Phase = "waiting-for-target-ssh-verification"
 		_ = stateStore.Save(active)
@@ -1334,7 +1339,10 @@ func (service *Service) bootAndVerifyTarget(ctx context.Context, cfg *RunConfig,
 		_ = stateStore.Save(active)
 		return RunResult{}, err
 	}
-
+	if luksPromptSeen {
+		verifyResult.Checks["tpm_auto_unlock"] = CheckResult{Pass: false, Detail: "LUKS passphrase prompt appeared during a TPM-bound verify boot — the TPM auto-unlock FAILED; the harness injected the login passphrase to let the boot proceed (diagnose clevis/tpm2: PCR drift or binding loss)"}
+		verifyResult.Success = false
+	}
 	verifyFile, err := os.Create(verifyLogPath)
 	if err == nil {
 		var sb strings.Builder
@@ -1395,8 +1403,15 @@ func (service *Service) Verify(ctx context.Context, cfg *VerifyConfig) (VerifyRe
 	// 600s) runs as the second pre-pass; on a failing login it consumes up
 	// to its own sub-budget (capped inside verifyLoginReadiness) and the
 	// remaining checks still get room (run27: 10 min starved at 80/132).
-	if (cfg.DesktopEnvironment == desktopNiri || cfg.DesktopEnvironment == desktopNiriWayle ||
-		cfg.DesktopEnvironment == desktopKDE || cfg.DesktopEnvironment == desktopCosmic) && cfg.Timeout < 15*time.Minute {
+	// Sequential check counts (niri-family runtime checks, real logins, the
+	// server full stack with aide/clamav/tracee — 91 checks) far exceed the
+	// 2min default: run 2026-11-05T21-47-39Z died at check 37 (verifyCtx
+	// expired, VM healthy) and the server full stack cascaded after ~36
+	// checks with the same 2min budget (run 2026-11-28T20-55-49Z). The
+	// budget is now UNCONDITIONAL: it is a CAP, not a delay — checks that
+	// finish early still return immediately (server stabilization, user
+	// request 2026-11-29).
+	if cfg.Timeout < 15*time.Minute {
 		cfg.Timeout = 15 * time.Minute
 	}
 
@@ -3191,11 +3206,16 @@ func waitForGuestCommand(ctx context.Context, opts guest.Options, command string
 	return fmt.Errorf("guest condition %q not satisfied within %s", command, timeout)
 }
 
-func waitForTargetSSH(ctx context.Context, instance *qemu.Instance, opts guest.Options, timeout time.Duration, serialLogPath, serialSocketPath, qmpPath, unlockPassword string, allowPassphraseFallback bool, concurrentPassphrases int, heartbeat func()) error {
+// promptSeen (optional out-param) reports that a LUKS passphrase prompt
+// appeared during THIS boot — on TPM-bound boots that means the TPM
+// auto-unlock FAILED even though the passphrase fallback let the boot
+// proceed: the verify phase surfaces it as a failing tpm_auto_unlock
+// check (best-effort: a completed diagnostic run beats a dead run —
+// server stabilization, user request 2026-11-29).
+func waitForTargetSSH(ctx context.Context, instance *qemu.Instance, opts guest.Options, timeout time.Duration, serialLogPath, serialSocketPath, qmpPath, unlockPassword string, concurrentPassphrases int, promptSeen *bool, heartbeat func()) error {
 	deadline := time.Now().Add(timeout)
 	var lastErr error
 	unlockAttempts := 0
-	sawPromptWithoutFallback := false
 	lastHeartbeat := time.Time{}
 	// Capture serial log size at start of this boot attempt — only check new output
 	// so old prompts from previous boots (still in last 4KB) don't trigger false inject.
@@ -3225,10 +3245,10 @@ func waitForTargetSSH(ctx context.Context, instance *qemu.Instance, opts guest.O
 		// Detect CURRENT LUKS prompt after this boot's start offset.
 		// Old prompts from previous boots are ignored via minOffset.
 		luksPrompt := serialLogHasPrompt(serialLogPath, "Enter passphrase for luks-", serialStartOffset)
-		if !allowPassphraseFallback && luksPrompt {
-			sawPromptWithoutFallback = true
+		if luksPrompt && promptSeen != nil {
+			*promptSeen = true
 		}
-		if allowPassphraseFallback && strings.TrimSpace(unlockPassword) != "" {
+		if luksPrompt && strings.TrimSpace(unlockPassword) != "" {
 			// Inject only once per boot — if cat succeeds here, LUKS will unlock and prompt disappears.
 			// Previous code retried 4× every 5s → "mille volte" spam.
 			promptRetryDue := luksPrompt && unlockAttempts < 1
@@ -3262,10 +3282,6 @@ func waitForTargetSSH(ctx context.Context, instance *qemu.Instance, opts guest.O
 			return ctx.Err()
 		case <-time.After(2 * time.Second):
 		}
-	}
-
-	if sawPromptWithoutFallback {
-		return fmt.Errorf("target showed a LUKS prompt during TPM-backed auto-unlock boot and SSH never became ready within %s", timeout)
 	}
 
 	if lastErr != nil {
