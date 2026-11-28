@@ -337,7 +337,13 @@ func installClevis() {
 
 	// Update and install
 	_, _ = shell.ExecuteCmd("", "apk update")
-	_, _ = shell.ExecuteCmd("", "apk add --no-cache clevis@edge tpm2-tools tpm2-tss tpm2-tss-tcti-device")
+	// sbsign: the post-bind rebuildSignedUKI signs the rebuilt UKI in place
+	// — without it the UKI stays the PRE-CLEVIS one (the unsigned rebuild
+	// never boots under Secure Boot) and every boot falls back to the
+	// passphrase prompt despite the successful clevis TPM2 binding (the
+	// dual-disk server tpm_auto_unlock failure, live-debugged on the run
+	// disk: the volume token works, the UKI initramfs simply lacks clevis).
+	_, _ = shell.ExecuteCmd("", "apk add --no-cache clevis@edge tpm2-tools tpm2-tss tpm2-tss-tcti-device sbsign")
 
 	// Remove clevis from world.
 	// apk world records TAGGED names verbatim — docker-proven on
