@@ -337,9 +337,11 @@ func installClevis() {
 
 	// Update and install
 	_, _ = shell.ExecuteCmd("", "apk update")
-	// sbsign comes from the SECUREBOOT binary (it owns the SB signing
-	// domain and runs BEFORE this step in the boot flow).
-	_, _ = shell.ExecuteCmd("", "apk add --no-cache clevis@edge tpm2-tools tpm2-tss tpm2-tss-tcti-device")
+	// sbsign: installed REDUNDANTLY on purpose (user directive 2026-11-29)
+	// — the SECUREBOOT binary installs apk sbsigntool at phase 5 (before
+	// this step) AND this step re-asserts it: apk is idempotent, so the
+	// rebuild's signing tool exists no matter which binary runs first.
+	_, _ = shell.ExecuteCmd("", "apk add --no-cache clevis@edge tpm2-tools tpm2-tss tpm2-tss-tcti-device sbsign")
 	// Secure Boot REQUIREMENT (user directive 2026-11-29): a TPM2 LUKS
 	// binding without SB enforcement is insecure (another OS could boot
 	// and unseal). REFUSE without SB — loud, non-zero exit.
