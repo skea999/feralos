@@ -347,9 +347,14 @@ func installClevis() {
 	// Secure Boot REQUIREMENT (user directive 2026-11-29): a TPM2 LUKS
 	// binding without SB enforcement is insecure (another OS could boot
 	// and unseal). REFUSE without SB — loud, non-zero exit.
-	sb, err := shell.ExecuteCmd("", "od -An -tu1 /sys/firmware/efi/efivars/SecureBoot-* 2>/dev/null | awk '{print $NF}'")
+	// The efivar file = [4 attribute bytes][SecureBoot value] (+ optional
+	// firmware padding): per the UEFI spec the value = ALWAYS byte 5 — $NF
+	// breaks on padded vars (OVMF pads to alignment; the trailing pad byte
+	// read as "0" refused the binding on a SB-enforced boot, caught in the
+	// dual-disk server runs).
+	sb, err := shell.ExecuteCmd("", "od -An -tu1 /sys/firmware/efi/efivars/SecureBoot-* 2>/dev/null | awk '{print $5}'")
 	if err != nil || strings.TrimSpace(sb) != "1" {
-		fmt.Fprintln(os.Stderr, "Secure Boot is NOT active — refusing the TPM2 LUKS binding (insecure without SB enforcement). Enable Secure Boot first (feralos-secureboot).")
+		fmt.Fprintf(os.Stderr, "Secure Boot is NOT active (efivar byte5=%q) — refusing the TPM2 LUKS binding (insecure without SB enforcement). Enable Secure Boot first (feralos-secureboot).\n", strings.TrimSpace(sb))
 		os.Exit(1)
 	}
 
