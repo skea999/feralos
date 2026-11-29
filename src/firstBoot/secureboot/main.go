@@ -44,6 +44,21 @@ func main() {
 	fmt.Println("\nCurrent Secure Boot status:")
 	_, _ = shell.ExecuteCmd("", "sbctl status")
 
+	// --- 3b. Generate the UEFI keys when missing (the skeaSimpleServer
+	// install flow: efi-mkkeys generated them AT INSTALL — never ported to
+	// the Go installer, so the enrollment, the UKI-hook signing and the tpm
+	// step's sbsign all ran KEYLESS and the SB never enforced).
+	if _, err := os.Stat("/etc/uefi-keys/db.key"); os.IsNotExist(err) {
+		fmt.Println("Generating the UEFI keys (efi-mkkeys -> /etc/uefi-keys)...")
+		if _, err := shell.ExecuteCmd("", "apk add --no-cache efitools"); err != nil {
+			fmt.Fprintf(os.Stderr, "ERROR: efitools install failed: %v\n", err)
+			os.Exit(1)
+		}
+		if _, err := shell.ExecuteCmd("", "efi-mkkeys -s 'FeralOS' -o /etc/uefi-keys"); err != nil {
+			fmt.Fprintf(os.Stderr, "ERROR: efi-mkkeys failed: %v\n", err)
+			os.Exit(1)
+		}
+	}
 	// --- 4. Import certs ---
 	importCerts()
 
