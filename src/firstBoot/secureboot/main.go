@@ -92,7 +92,12 @@ func main() {
 	// non-authenticated variable, accepted on QEMU and real firmware alike.
 	// The SB activation itself = the PK write that enroll-keys performs
 	// right after.
-	if _, err := shell.ExecuteCmd("", "ls /sys/firmware/efi/efivars/SetupMode-* 2>/dev/null | head -n1 | grep -q ."); err != nil {
+	// The check = OUTPUT-BASED on purpose: ExecuteCmd SWALLOWS command
+	// errors under SKEA_NONINTERACTIVE=ignore (the harness mode), so an
+	// err-based gate never fires. The ls prints the matched filename when
+	// the variable exists and NOTHING when it does not.
+	lsOut, _ := shell.ExecuteCmd("", "ls /sys/firmware/efi/efivars/SetupMode-* 2>/dev/null")
+	if strings.TrimSpace(lsOut) == "" {
 		fmt.Println("SetupMode variable missing — provisioning it via efivarfs (attr 0x6, value 1)...")
 		if _, err := shell.ExecuteCmd("", "printf '\006\000\000\000\001' > /sys/firmware/efi/efivars/SetupMode-8be4df61-93ca-11d2-aa0d-00e098032b8c"); err != nil {
 			fmt.Fprintf(os.Stderr, "ERROR: SetupMode provisioning failed: %v\n", err)
