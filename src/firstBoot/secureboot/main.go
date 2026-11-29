@@ -49,14 +49,21 @@ func main() {
 	// the Go installer, so the enrollment, the UKI-hook signing and the tpm
 	// step's sbsign all ran KEYLESS and the SB never enforced).
 	if _, err := os.Stat("/etc/uefi-keys/db.key"); os.IsNotExist(err) {
-		fmt.Println("Generating the UEFI keys (efi-mkkeys -> /etc/uefi-keys)...")
-		if _, err := shell.ExecuteCmd("", "apk add --no-cache efitools"); err != nil {
-			fmt.Fprintf(os.Stderr, "ERROR: efitools install failed: %v\n", err)
-			os.Exit(1)
-		}
-		if _, err := shell.ExecuteCmd("", "efi-mkkeys -s 'FeralOS' -o /etc/uefi-keys"); err != nil {
-			fmt.Fprintf(os.Stderr, "ERROR: efi-mkkeys failed: %v\n", err)
-			os.Exit(1)
+		// skeaSimpleServer used efi-mkkeys (absent in Alpine) — the Alpine
+		// wiki's manual SB flow = the same self-signed certs via openssl.
+		// The paths are load-bearing: secureboot.conf (the kernel-upgrade
+		// UKI hook) + the tpm step's sbsign both read /etc/uefi-keys/*.
+		fmt.Println("Generating the UEFI keys (openssl -> /etc/uefi-keys)...")
+		for _, k := range []struct{ cn, key, crt string }{
+			{"FeralOS PK", "PK.key", "PK.crt"},
+			{"FeralOS KEK", "KEK.key", "KEK.crt"},
+			{"FeralOS db", "db.key", "db.crt"},
+		} {
+			cmd := fmt.Sprintf("openssl req -x509 -newkey rsa:4096 -nodes -keyout /etc/uefi-keys/%s -out /etc/uefi-keys/%s -days 3650 -subj \"/CN=%s\"", k.key, k.crt, k.cn)
+			if _, err := shell.ExecuteCmd("", cmd); err != nil {
+				fmt.Fprintf(os.Stderr, "ERROR: openssl key generation failed for %s: %v\n", k.cn, err)
+				os.Exit(1)
+			}
 		}
 	}
 	// --- 4. Import certs ---
