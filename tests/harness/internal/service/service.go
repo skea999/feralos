@@ -78,7 +78,7 @@ const runPhaseTotal = 9
 // phase announces the current run phase on stdout and in harness.log so a
 // stuck run is diagnosable without attaching to the VMs.
 func phase(n int, name string) {
-	logHarness("[harness] phase %d/%d: %s\n", n, runPhaseTotal, name)
+	logHarness("[harness] %s phase %d/%d: %s\n", time.Now().UTC().Format("2006-01-02T15:04:05Z"), n, runPhaseTotal, name)
 }
 
 type PrepareRunnerConfig struct {
@@ -1356,7 +1356,7 @@ func (service *Service) bootAndVerifyTarget(ctx context.Context, cfg *RunConfig,
 	if err == nil {
 		var sb strings.Builder
 		sb.WriteString(fmt.Sprintf("# Verification: %s\n\n", boolStr(verifyResult.Success, "PASS", "FAIL")))
-		sb.WriteString(fmt.Sprintf("**Layout:** %s  \n**Result:** %d/%d checks passed  \n\n", cfg.DiskLayout, countPassed(verifyResult.Checks), len(verifyResult.Checks)))
+		sb.WriteString(fmt.Sprintf("**Layout:** %s — **Desktop:** %s  \n**Result:** %d/%d checks passed  \n\n", cfg.DiskLayout, cfg.DesktopEnvironment, countPassed(verifyResult.Checks), len(verifyResult.Checks)))
 		sb.WriteString(formatCheckTable(verifyResult.Checks))
 		sb.WriteString(fmt.Sprintf("\n**Total:** %d checks, %d passed, %d failed — %s\n",
 			len(verifyResult.Checks), countPassed(verifyResult.Checks), countFailed(verifyResult.Checks),
