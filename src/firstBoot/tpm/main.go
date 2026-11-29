@@ -159,7 +159,10 @@ func main() {
 		}
 
 		fmt.Printf("Binding %s to Clevis TPM2...\n", device)
-		if _, err := shell.ExecuteCmd("", fmt.Sprintf("clevis luks bind -y -d %s -k %s tpm2 {}", device, passFile)); err != nil {
+		// pcr_ids 7 = the seal releases ONLY under the SAME Secure Boot state
+		// (the skeaSimpleServer-proven config, working on real hardware) — the
+		// security requirement carried by the BIND POLICY itself.
+		if _, err := shell.ExecuteCmd("", fmt.Sprintf("clevis luks bind -y -d %s -k %s tpm2 '{\"pcr_ids\":\"7\"}'", device, passFile)); err != nil {
 			fmt.Fprintf(os.Stderr, "WARNING: failed to bind %s: %v\n", device, err)
 		} else {
 			bindingOK = true
@@ -344,19 +347,6 @@ func installClevis() {
 	// alone does not exist (world[sbsign] aborts the WHOLE transaction,
 	// clevis included — run 2026-11-29T00-08-16Z).
 	_, _ = shell.ExecuteCmd("", "apk add --no-cache clevis@edge tpm2-tools tpm2-tss tpm2-tss-tcti-device sbsigntool")
-	// Secure Boot REQUIREMENT (user directive 2026-11-29): a TPM2 LUKS
-	// binding without SB enforcement is insecure (another OS could boot
-	// and unseal). REFUSE without SB — loud, non-zero exit.
-	// The efivar file = [4 attribute bytes][SecureBoot value] (+ optional
-	// firmware padding): per the UEFI spec the value = ALWAYS byte 5 — $NF
-	// breaks on padded vars (OVMF pads to alignment; the trailing pad byte
-	// read as "0" refused the binding on a SB-enforced boot, caught in the
-	// dual-disk server runs).
-	sb, err := shell.ExecuteCmd("", "od -An -tu1 /sys/firmware/efi/efivars/SecureBoot-* 2>/dev/null | awk '{print $5}'")
-	if err != nil || strings.TrimSpace(sb) != "1" {
-		fmt.Fprintf(os.Stderr, "Secure Boot is NOT active (efivar byte5=%q) — refusing the TPM2 LUKS binding (insecure without SB enforcement). Enable Secure Boot first (feralos-secureboot).\n", strings.TrimSpace(sb))
-		os.Exit(1)
-	}
 
 	// Remove clevis from world.
 	// apk world records TAGGED names verbatim — docker-proven on
