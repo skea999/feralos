@@ -39,6 +39,13 @@ variables:
   extraPackages:
   - okular
   extraPackagesEdge:
+  - mesa@edge
+  - mesa-gl@edge
+  - mesa-egl@edge
+  - mesa-gles@edge
+  - mesa-gbm@edge
+  - mesa-dri-gallium@edge
+  - mesa-vulkan-virtio@edge
   modules:
   - ahci
   - sd_mod
@@ -63,10 +70,3 @@ variables:
   - pcspkr
   - button
   - lpc_ich
-  - mesa@edge
-  - mesa-gl@edge
-  - mesa-egl@edge
-  - mesa-gles@edge
-  - mesa-gbm@edge
-  - mesa-dri-gallium@edge
-  - mesa-vulkan-virtio@edge
