@@ -72,12 +72,20 @@ func SetupBoot(conf *config.Config) error {
 	if conf.Internal.BoosterConfig.Network.Dhcp {
 		dhcp = "on"
 	}
-	// append_all_modaliases: true is PERMANENT (user directive): every
-	// modalias is hooked so cold-plug discovery never depends on the
-	// force-load list alone. Known trade-off — with booster.debug printing
-	// each uevent to the console the udev monitor can hit ENOBUFS under
-	// the heaviest floods (run 2026-11-29T18-42-12Z boot 2); borderline,
-	// not deterministic (boot 1 of the same run kept up).
+	// append_all_modaliases is CONDITIONAL (user directive 2026-11-29):
+	// it ships booster.alias — the WHOLE host alias→module table — so any
+	// alias the kernel requests resolves. That is its real-hardware value
+	// (exotic controllers auto-load without an a-priori list), and it
+	// stays ON there (enableDebug=false). Under enableDebug (the harness)
+	// it is OMITTED: the hardware is known virtio, the fixture
+	// modules_force_load list already covers it, and the alias table
+	// multiplies module loads (~81/boot) whose uevent flood — printed to
+	// the serial by booster.debug — overflowed the udev monitor
+	// ("no buffer space available", run 2026-11-29T18-42-12Z boot 2).
+	appendAll := ""
+	if !u.EnableDebug {
+		appendAll = "\nappend_all_modaliases: true"
+	}
 	boosterYaml := fmt.Sprintf(`compression: %s
 enable_lvm: false
 enable_mdraid: false
@@ -85,10 +93,9 @@ network:
   dhcp: %s
 modules_force_load: %s
 mount_timeout: %s
-extra_files: %s
-append_all_modaliases: true`,
+extra_files: %s%s`,
 		conf.Internal.BoosterConfig.Compression, dhcp, forceLoadModules,
-		conf.Internal.BoosterConfig.MountTimeout, conf.Internal.BoosterConfig.ExtraFiles)
+		conf.Internal.BoosterConfig.MountTimeout, conf.Internal.BoosterConfig.ExtraFiles, appendAll)
 	if err := shell.WriteFile(chroot, "/etc/booster.yaml", []byte(boosterYaml+"\n"), 0644); err != nil {
 		return fmt.Errorf("failed to write booster.yaml: %w", err)
 	}
