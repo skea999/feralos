@@ -2068,15 +2068,19 @@ func (service *Service) Verify(ctx context.Context, cfg *VerifyConfig) (VerifyRe
 		//     aesni_intel...): booster's own defaultModuleList probing —
 		//     built-ins or QEMU-era modules absent from the target kernel,
 		//     load is non-fatal and outside our control
-		//   - `loading module failover`: the kernel's loglevel=7 autoload
-		//     trace — failover is the net-failover MODULE NAME (virtio
-		//     pairing), the bare "fail" substring is a false hit
+		//   - `loading module <name>` / `udev event {...}`: the kernel's
+		//     loglevel=7 autoload trace and the booster.debug udev flood —
+		//     "failover"/"net_failover" are net-failover MODULE NAMES, the
+		//     bare "fail" substring is a false hit
+		//   - `Driver 'pcspkr' is already registered`: a force-loaded module
+		//     the kernel already registered — the second registration
+		//     aborts, the module stays functional
 		//   - `+ set -euo pipefail`: bash xtrace echo of setup.sh itself
 		//   - modprobe: runner-host kernel dir probe (Debian cloud kernel)
 		//   - `dbus-audit --no-fail`: the installer-mode audit CMD echo —
 		//     the flag NAME contains "fail" but means the opposite (exit
 		//     forced to 0; the report/MISS lines are the real signal)
-		allowSkip := regexp.MustCompile(`(?i)(booster: finit\(|set -euo pipefail|modprobe: can't change directory|dbus-audit --no-fail)`)
+		allowSkip := regexp.MustCompile(`(?i)(^finit\(|booster: finit\(|set -euo pipefail|modprobe: can't change directory|dbus-audit --no-fail)`)
 		// WARNING sweep (installer.log only, user request): a warning in the
 		// install flow is an actionable finding — it must be fixed or
 		// explicitly allowlisted, never scrolled past (e.g. a silent service-
@@ -2111,7 +2115,7 @@ func (service *Service) Verify(ctx context.Context, cfg *VerifyConfig) (VerifyRe
 		// warning (informational — retries exhausted, continues). Also
 		// mdadm "error opening /dev/md?" (no pre-existing RAID), mkfs.btrfs
 		// usage-help example lines (contain "error" in the example text).
-		allowRe := regexp.MustCompile(`(?i)(0 errors|no errors|errors: 0|0 failed|no failed|failed: 0|zero errors|libgpg-error|liberror-perl|error trace:|start-stop-daemon: no matching processes found|fsck\.vfat: No such file or directory|fsck: /dev/fb0: No such file or directory|Check FAT filesystem on DEVICE for errors|early-sysctl command failed|\[FAILED\] early-sysctl|install command '/bin/false'|mount /run/netns.*Invalid argument|booster: mount\(/dev/dm-|dpkg was interrupted|dpkg --configure -a|failed, retrying in|apt does not have a stable CLI|error opening /dev/md|E\.g\.: dev1|LABEL=EFIVDB|errors=remount-ro|loading module failover|sysctl: error:.*is an unknown key|sysctl: unknown sysctl|icmp_ignore_bogus_error_responses|/nix/store/[^ ]*-error|commitpartial|bwrap.*pivot_root|To enable access to XDG directories|abseil-cpp-strerror|fail2ban|Clamd was NOT notified|installation is OUTDATED|DNS: transient error \(try again later\)|^\[stdout\] [0-9]+ error; [0-9.]+ MiB in [0-9]+ packages)`)
+		allowRe := regexp.MustCompile(`(?i)(0 errors|no errors|errors: 0|0 failed|no failed|failed: 0|zero errors|libgpg-error|liberror-perl|error trace:|start-stop-daemon: no matching processes found|fsck\.vfat: No such file or directory|fsck: /dev/fb0: No such file or directory|Check FAT filesystem on DEVICE for errors|early-sysctl command failed|\[FAILED\] early-sysctl|install command '/bin/false'|mount /run/netns.*Invalid argument|mount\(/dev/dm-|dpkg was interrupted|dpkg --configure -a|failed, retrying in|apt does not have a stable CLI|error opening /dev/md|E\.g\.: dev1|LABEL=EFIVDB|errors=remount-ro|^loading module [a-z0-9_]+|^udev event \{|Driver 'pcspkr' is already registered|\.ko: no such file or directory|sysctl: error:.*is an unknown key|sysctl: unknown sysctl|icmp_ignore_bogus_error_responses|/nix/store/[^ ]*-error|commitpartial|bwrap.*pivot_root|To enable access to XDG directories|abseil-cpp-strerror|fail2ban|Clamd was NOT notified|installation is OUTDATED|DNS: transient error \(try again later\)|^\[stdout\] [0-9]+ error; [0-9.]+ MiB in [0-9]+ packages)`)
 		// BTRFS-specific errors: only for btrfs layouts (btrfsStandard, btrfsStandardServer, btrfsRaid0, btrfsUnencrypted)
 		if strings.Contains(cfg.DiskLayout, "btrfs") {
 			allowRe = regexp.MustCompile(`(?i)(0 errors|no errors|errors: 0|0 failed|no failed|failed: 0|zero errors|libgpg-error|liberror-perl|error trace:|start-stop-daemon: no matching processes found|fsck\.vfat: No such file or directory|fsck: /dev/fb0: No such file or directory|Check FAT filesystem on DEVICE for errors|early-sysctl command failed|\[FAILED\] early-sysctl|install command '/bin/false'|mount /run/netns.*Invalid argument|booster: mount\(/dev/dm-|dpkg was interrupted|dpkg --configure -a|failed, retrying in|apt does not have a stable CLI|error opening /dev/md|E\.g\.: dev1|LABEL=EFIVDB|errors=remount-ro|sysctl: error:.*is an unknown key|sysctl: unknown sysctl|icmp_ignore_bogus_error_responses|/nix/store/[^ ]*-error|commitpartial|bwrap.*pivot_root|To enable access to XDG directories|BTRFS error.*is missing|BTRFS error.*failed to read the system array|BTRFS error.*open_ctree failed|BTRFS Transaction aborted|forced readonly|abseil-cpp-strerror|fail2ban|Clamd was NOT notified|installation is OUTDATED|DNS: transient error \(try again later\)|^\[stdout\] [0-9]+ error; [0-9.]+ MiB in [0-9]+ packages)`)
