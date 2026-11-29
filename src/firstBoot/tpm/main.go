@@ -337,11 +337,13 @@ func installClevis() {
 
 	// Update and install
 	_, _ = shell.ExecuteCmd("", "apk update")
-	// sbsign: installed REDUNDANTLY on purpose (user directive 2026-11-29)
-	// — the SECUREBOOT binary installs apk sbsigntool at phase 5 (before
-	// this step) AND this step re-asserts it: apk is idempotent, so the
-	// rebuild's signing tool exists no matter which binary runs first.
-	_, _ = shell.ExecuteCmd("", "apk add --no-cache clevis@edge tpm2-tools tpm2-tss tpm2-tss-tcti-device sbsign")
+	// sbsign: the signing TOOL ships in apk sbsigntool — installed
+	// REDUNDANTLY here AND by the secureboot binary (phase 5, before this
+	// step): apk is idempotent, so the rebuild's signing tool exists no
+	// matter which binary runs first. THE APK NAME IS sbsigntool — "sbsign"
+	// alone does not exist (world[sbsign] aborts the WHOLE transaction,
+	// clevis included — run 2026-11-29T00-08-16Z).
+	_, _ = shell.ExecuteCmd("", "apk add --no-cache clevis@edge tpm2-tools tpm2-tss tpm2-tss-tcti-device sbsigntool")
 	// Secure Boot REQUIREMENT (user directive 2026-11-29): a TPM2 LUKS
 	// binding without SB enforcement is insecure (another OS could boot
 	// and unseal). REFUSE without SB — loud, non-zero exit.
