@@ -1356,8 +1356,23 @@ func (service *Service) bootAndVerifyTarget(ctx context.Context, cfg *RunConfig,
 		return RunResult{}, err
 	}
 	if luksPromptSeen {
-		verifyResult.Checks["tpm_auto_unlock"] = CheckResult{Pass: false, Detail: "LUKS passphrase prompt appeared during a TPM-bound verify boot — the TPM auto-unlock FAILED; the harness injected the login passphrase to let the boot proceed (diagnose clevis/tpm2: PCR drift or binding loss)"}
-		verifyResult.Success = false
+		// Booster prints its passphrase prompt PREEMPTIVELY, before trying
+		// the clevis token: the prompt alone is NOT a failure signal (run
+		// 2026-11-29T15-52-09Z: prompt at 4.0s, clevis token recovered at
+		// 5.3s, both volumes, boot switched to the real root). Decisive
+		// evidence = the token recovery in the verify-boot serial slice.
+		tokenOK := false
+		if serialOffset, offErr := loadSerialLogOffset(filepath.Join(runDir, clevisRebootSerialOffsetFile)); offErr == nil {
+			if data, readErr := readFileFromOffset(targetSerialLog, serialOffset); readErr == nil {
+				tokenOK = strings.Contains(string(data), "recovered password from clevis token")
+			}
+		}
+		if tokenOK {
+			verifyResult.Checks["tpm_auto_unlock"] = CheckResult{Pass: true, Detail: "TPM clevis token recovered the LUKS passphrase and the boot switched to the real root — booster printed its preemptive passphrase prompt first (stale text, not a fallback unlock)"}
+		} else {
+			verifyResult.Checks["tpm_auto_unlock"] = CheckResult{Pass: false, Detail: "LUKS passphrase prompt appeared during a TPM-bound verify boot and NO clevis token recovery followed — the TPM auto-unlock FAILED; the harness injected the login passphrase to let the boot proceed (diagnose clevis/tpm2: PCR drift or binding loss)"}
+			verifyResult.Success = false
+		}
 	}
 	verifyFile, err := os.Create(verifyLogPath)
 	if err == nil {
@@ -2053,6 +2068,9 @@ func (service *Service) Verify(ctx context.Context, cfg *VerifyConfig) (VerifyRe
 		//     aesni_intel...): booster's own defaultModuleList probing —
 		//     built-ins or QEMU-era modules absent from the target kernel,
 		//     load is non-fatal and outside our control
+		//   - `loading module failover`: the kernel's loglevel=7 autoload
+		//     trace — failover is the net-failover MODULE NAME (virtio
+		//     pairing), the bare "fail" substring is a false hit
 		//   - `+ set -euo pipefail`: bash xtrace echo of setup.sh itself
 		//   - modprobe: runner-host kernel dir probe (Debian cloud kernel)
 		//   - `dbus-audit --no-fail`: the installer-mode audit CMD echo —
@@ -2093,7 +2111,7 @@ func (service *Service) Verify(ctx context.Context, cfg *VerifyConfig) (VerifyRe
 		// warning (informational — retries exhausted, continues). Also
 		// mdadm "error opening /dev/md?" (no pre-existing RAID), mkfs.btrfs
 		// usage-help example lines (contain "error" in the example text).
-		allowRe := regexp.MustCompile(`(?i)(0 errors|no errors|errors: 0|0 failed|no failed|failed: 0|zero errors|libgpg-error|liberror-perl|error trace:|start-stop-daemon: no matching processes found|fsck\.vfat: No such file or directory|fsck: /dev/fb0: No such file or directory|Check FAT filesystem on DEVICE for errors|early-sysctl command failed|\[FAILED\] early-sysctl|install command '/bin/false'|mount /run/netns.*Invalid argument|booster: mount\(/dev/dm-|dpkg was interrupted|dpkg --configure -a|failed, retrying in|apt does not have a stable CLI|error opening /dev/md|E\.g\.: dev1|LABEL=EFIVDB|errors=remount-ro|sysctl: error:.*is an unknown key|sysctl: unknown sysctl|icmp_ignore_bogus_error_responses|/nix/store/[^ ]*-error|commitpartial|bwrap.*pivot_root|To enable access to XDG directories|abseil-cpp-strerror|fail2ban|Clamd was NOT notified|installation is OUTDATED|DNS: transient error \(try again later\)|^\[stdout\] [0-9]+ error; [0-9.]+ MiB in [0-9]+ packages)`)
+		allowRe := regexp.MustCompile(`(?i)(0 errors|no errors|errors: 0|0 failed|no failed|failed: 0|zero errors|libgpg-error|liberror-perl|error trace:|start-stop-daemon: no matching processes found|fsck\.vfat: No such file or directory|fsck: /dev/fb0: No such file or directory|Check FAT filesystem on DEVICE for errors|early-sysctl command failed|\[FAILED\] early-sysctl|install command '/bin/false'|mount /run/netns.*Invalid argument|booster: mount\(/dev/dm-|dpkg was interrupted|dpkg --configure -a|failed, retrying in|apt does not have a stable CLI|error opening /dev/md|E\.g\.: dev1|LABEL=EFIVDB|errors=remount-ro|loading module failover|sysctl: error:.*is an unknown key|sysctl: unknown sysctl|icmp_ignore_bogus_error_responses|/nix/store/[^ ]*-error|commitpartial|bwrap.*pivot_root|To enable access to XDG directories|abseil-cpp-strerror|fail2ban|Clamd was NOT notified|installation is OUTDATED|DNS: transient error \(try again later\)|^\[stdout\] [0-9]+ error; [0-9.]+ MiB in [0-9]+ packages)`)
 		// BTRFS-specific errors: only for btrfs layouts (btrfsStandard, btrfsStandardServer, btrfsRaid0, btrfsUnencrypted)
 		if strings.Contains(cfg.DiskLayout, "btrfs") {
 			allowRe = regexp.MustCompile(`(?i)(0 errors|no errors|errors: 0|0 failed|no failed|failed: 0|zero errors|libgpg-error|liberror-perl|error trace:|start-stop-daemon: no matching processes found|fsck\.vfat: No such file or directory|fsck: /dev/fb0: No such file or directory|Check FAT filesystem on DEVICE for errors|early-sysctl command failed|\[FAILED\] early-sysctl|install command '/bin/false'|mount /run/netns.*Invalid argument|booster: mount\(/dev/dm-|dpkg was interrupted|dpkg --configure -a|failed, retrying in|apt does not have a stable CLI|error opening /dev/md|E\.g\.: dev1|LABEL=EFIVDB|errors=remount-ro|sysctl: error:.*is an unknown key|sysctl: unknown sysctl|icmp_ignore_bogus_error_responses|/nix/store/[^ ]*-error|commitpartial|bwrap.*pivot_root|To enable access to XDG directories|BTRFS error.*is missing|BTRFS error.*failed to read the system array|BTRFS error.*open_ctree failed|BTRFS Transaction aborted|forced readonly|abseil-cpp-strerror|fail2ban|Clamd was NOT notified|installation is OUTDATED|DNS: transient error \(try again later\)|^\[stdout\] [0-9]+ error; [0-9.]+ MiB in [0-9]+ packages)`)
