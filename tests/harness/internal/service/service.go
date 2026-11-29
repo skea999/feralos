@@ -3410,11 +3410,24 @@ func runTPMOnTarget(ctx context.Context, targetGuest guest.Options, password str
 	}
 	// TPM binary is pre-installed by the installer at
 	// /opt/feralos/bin/feralos-tpm — no build/copy needed.
+	// The binding takes ~60-90s (2 binds + the UKI rebuild) and the server
+	// boot-1 SSH session proved FLAKY under the full security stack (3
+	// runs died at different points of this exact phase — the SSH drop
+	// kills the remote command). Run DETACHED (setsid, output to a file)
+	// and poll for the completion marker: the session dying no longer
+	// kills the binding (server stabilization, user request 2026-11-29).
 	script := `set -eu
 export SKEA_NONINTERACTIVE=1
 export SKEA_NONINTERACTIVE_DECISION=ignore
 export SKEA_LUKS_PASSWORD=` + shellQuote(password) + `
-/opt/feralos/bin/feralos-tpm
+rm -f /var/log/feralos-tpm.log
+setsid sh -c '/opt/feralos/bin/feralos-tpm > /var/log/feralos-tpm.log 2>&1' </dev/null >/dev/null 2>&1 &
+for i in $(seq 1 300); do
+    grep -q "TPM binding complete" /var/log/feralos-tpm.log 2>/dev/null && break
+    sleep 1
+done
+sleep 2
+cat /var/log/feralos-tpm.log
 `
 
 	var outBuf, errBuf strings.Builder
