@@ -1355,7 +1355,10 @@ func (service *Service) bootAndVerifyTarget(ctx context.Context, cfg *RunConfig,
 		_ = stateStore.Save(active)
 		return RunResult{}, err
 	}
-	if luksPromptSeen {
+	if luksPromptSeen && cfg.EnableTPM {
+		// TPM-bound fixtures only: on enableTPM=false installs there is no
+		// binding to judge — the passphrase prompt IS the expected unlock
+		// path (fallback by design), so no tpm_auto_unlock check exists.
 		// Booster prints its passphrase prompt PREEMPTIVELY, before trying
 		// the clevis token: the prompt alone is NOT a failure signal (run
 		// 2026-11-29T15-52-09Z: prompt at 4.0s, clevis token recovered at
