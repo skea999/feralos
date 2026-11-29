@@ -61,8 +61,13 @@ vm.memfd_noexec=1`
 	}
 	// cmdline.d debug fragment: sorts after 50-hardening.conf — per-key last
 	// wins (loglevel=7, dmesg relaxed)
+	// booster.debug = the booster initramfs logs its unlock attempts
+	// (the LUKS token read, the TPM2 unseal, the fallback decision) to the
+	// console — the serial captures them, so a failed TPM auto-unlock is
+	// diagnosable from the run artifacts alone.
 	cmdlineDebug := `loglevel=7
-sysctl.kernel.dmesg_restrict=0`
+sysctl.kernel.dmesg_restrict=0
+booster.debug`
 	if err := shell.WriteFile(chroot, "/etc/kernel/cmdline.d/99-debug.conf", []byte(cmdlineDebug+"\n"), 0644); err != nil {
 		return fmt.Errorf("failed to write debug cmdline fragment: %w", err)
 	}

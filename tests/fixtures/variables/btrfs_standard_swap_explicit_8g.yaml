@@ -41,3 +41,12 @@ variables:
   - qemu-img
   - qemu-modules
   extraPackagesEdge: []
+  modules:
+  - ahci
+  - sd_mod
+  - virtio_blk
+  - virtio_pci
+  - btrfs
+  - dm_crypt
+  - tpm_tis
+  - tpm_crb

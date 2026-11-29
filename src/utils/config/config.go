@@ -68,8 +68,12 @@ type UserVariables struct {
 	AllPackages     []string
 	NixPackages     []string
 	FlatpakPackages []string `yaml:"flatpakPackages"`
-	Modules         []string
-	KernelCmdline   []string
+	// Modules lists EXTRA initramfs modules (fixture-configurable, user
+	// directive 2026-11-29): merged with the layout- and rule-provided
+	// ones (AppendUnique) and rendered into booster.yaml modules_force_load
+	// (boot.go) — force-LOADed at every initramfs boot, no --universal.
+	Modules       []string `yaml:"modules"`
+	KernelCmdline []string
 }
 
 type InternalRules struct {
