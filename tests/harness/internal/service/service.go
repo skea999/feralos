@@ -158,6 +158,7 @@ type RunConfig struct {
 	FlatpakPackages     []string
 	ExtraPackages       []string
 	ExtraPackagesEdge   []string
+	Modules             []string
 	KeepTargetRunning   bool
 	WaitTimeout         time.Duration
 	BootTimeout         time.Duration
@@ -202,6 +203,7 @@ type VariablesYAML struct {
 		EnableDinit             bool     `yaml:"enableDinit"`
 		ExtraPackages           []string `yaml:"extraPackages"`
 		ExtraPackagesEdge       []string `yaml:"extraPackagesEdge"`
+		Modules                 []string `yaml:"modules"`
 		NixPackages             []string `yaml:"nixPackages"`
 		FlatpakPackages         []string `yaml:"flatpakPackages"`
 	} `yaml:"variables"`
@@ -282,6 +284,9 @@ func LoadVariablesFile(cfg *RunConfig, filePath string) error {
 	}
 	if len(v.ExtraPackagesEdge) > 0 {
 		cfg.ExtraPackagesEdge = v.ExtraPackagesEdge
+	}
+	if len(v.Modules) > 0 {
+		cfg.Modules = v.Modules
 	}
 
 	return nil
@@ -2886,6 +2891,15 @@ func writeHarnessVariables(cfg *RunConfig, keyPair guest.KeyPair, outputPath, al
 		}
 		content += fmt.Sprintf("    - %q\n", pkg)
 	}
+	// fixture-configurable initramfs modules (user directive 2026-11-29):
+	// the installer renders them into booster.yaml modules_force_load —
+	// force-LOADed at every initramfs boot, no --universal build.
+	if len(cfg.Modules) > 0 {
+		content += "  modules:\n"
+		for _, m := range cfg.Modules {
+			content += fmt.Sprintf("    - %q\n", m)
+		}
+	}
 
 	// Flatpak packages: if explicitly set (e.g. via -f fixture), propagate
 	// to the installer variables.yaml so verification expectations match.
@@ -3625,11 +3639,14 @@ func serialLogHasPrompt(path, needle string, minOffset int64) bool {
 	if err != nil {
 		return false
 	}
-	// Only check new data after minOffset, capped to last 4KB
+	// Only check new data after minOffset — the WHOLE new region, NOT a
+	// capped window: with booster.debug on the cmdline the serial floods
+	// with udev events (~85KB per boot) and the LUKS prompt (printed ~3s
+	// in) falls OUT of any small tail window — the detection never fired,
+	// no passphrase was injected and every verify boot timed out (run
+	// 2026-11-29T15-28-06Z). A strings scan of a few hundred KB is cheap
+	// at this poll rate.
 	startOffset := minOffset
-	if info.Size()-startOffset > 4096 {
-		startOffset = info.Size() - 4096
-	}
 	if startOffset < 0 {
 		startOffset = 0
 	}

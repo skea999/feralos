@@ -425,10 +425,12 @@ func serialLogHasPrompt(path, needle string, minOffset int64) bool {
 	if int64(len(data)) <= minOffset {
 		return false
 	}
-	// Only check new data after minOffset, capped to last 4KB
+	// Only check new data after minOffset — no tail cap: booster.debug
+	// floods the serial and would push the prompt out of a capped window
+	// (parity with harness service.go serialLogHasPrompt).
 	start := int(minOffset)
-	if len(data)-start > 4096 {
-		start = len(data) - 4096
+	if start < 0 {
+		start = 0
 	}
 	return strings.Contains(string(data[start:]), needle)
 }
