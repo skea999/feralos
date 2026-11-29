@@ -103,7 +103,7 @@ sudo ./feralos_installer -config variables.yaml
 
 # Run harness tests
 cd tests/harness
-./skea_harness prepare-runner
+./skea_harness prepare-runner   # AFTER installer/firstboot changes: the runner VM snapshot contains the FROZEN repo — without a re-prepare the runs keep testing the OLD code (user lesson 2026-11-29)
 ./skea_harness run -f ~/Progetti/feralos/src/variables/variables.yaml
 ./skea_harness status
 ./skea_harness cleanup
