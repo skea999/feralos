@@ -364,7 +364,10 @@ func installDinitPackages(conf *config.Config) error {
 	// busybox-loadkmap-dinit: console keymap at boot — the chimera
 	// early-console hook reads /etc/conf.d/keymaps (paths that don't exist
 	// with kbd-bkeymaps), this service consumes /etc/conf.d/loadkmap)
-	corePkgs := []string{"dinit", "dinit-chimera", "getty-dinit", "networking-dinit", "dinit-boot-log", "klogd-dinit", "dinit-shutdown", "busybox-loadkmap-dinit"}
+	// dinit-config: the reboot/soft-reboot wrappers + the elogind shutdown
+	// bridge (was setupDinitShutdownCommands in services.go) — now shipped
+	// by the feralos-aports dinit-config package.
+	corePkgs := []string{"dinit", "dinit-chimera", "getty-dinit", "networking-dinit", "dinit-boot-log", "klogd-dinit", "dinit-shutdown", "dinit-config", "busybox-loadkmap-dinit"}
 	if _, err := shell.ExecuteCmdArgs(chroot, "apk", append([]string{"add"}, corePkgs...)...); err != nil {
 		return fmt.Errorf("failed to install core dinit packages %v: %w", corePkgs, err)
 	}

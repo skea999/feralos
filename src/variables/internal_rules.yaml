@@ -140,6 +140,11 @@ dinitReplacedByChimera:
 
 # Fixed system packages — matches reference skeaSimpleServer exactly
 standardPackages:
+  # feralos-update: the system update script (apk -> flatpak -> nix,
+  # best-effort phases) — ships as the feralos-update package
+  # (feralos-aports); wired to the DMS System Update button
+  # (updaterCustomCommand) and usable manually.
+  - feralos-update
   # Core
   - sudo-rs
   - musl-locales
