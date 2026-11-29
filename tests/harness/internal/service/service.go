@@ -73,7 +73,7 @@ func logHarness(format string, args ...any) {
 }
 
 // runPhaseTotal is the number of phases in the `run` flow, shown by phase().
-const runPhaseTotal = 9
+const runPhaseTotal = 10
 
 // phase announces the current run phase on stdout and in harness.log so a
 // stuck run is diagnosable without attaching to the VMs.
@@ -1184,10 +1184,68 @@ func (service *Service) bootAndVerifyTarget(ctx context.Context, cfg *RunConfig,
 	if sbctlErr != nil {
 		logHarness("WARNING: sbctl enrollment failed (non-fatal in QEMU): %v\n", sbctlErr)
 	}
-
-	// Run TPM binary — binds LUKS to TPM2 if TPM is available
-	phase(6, "run tpm")
+	// PCR7 ORDER FIX (user request 2026-11-29, skeaSimpleServer order): the
+	// phase-5 enrollment ACTIVATES Secure Boot; the tpm binding seals to
+	// PCR7 = the SB STATE — binding during the SB-OFF boot seals the WRONG
+	// PCR7 value and the verify boot can never unseal (the passphrase
+	// prompt on every dual-disk run). The bash original = the SAME order:
+	// enrollment -> REBOOT (SB active) -> tpm binding.
+	tpmSocketPath := filepath.Join(runDir, "tpm.sock")
+	tpmControlPath := filepath.Join(runDir, "tpm.sock.ctrl")
+	tpmStateDir := filepath.Join(runDir, "tpm-state")
+	tpmPIDPath := filepath.Join(runDir, "tpm.pid")
 	tpmLogPath := filepath.Join(runDir, "tpm-post-install.log")
+	restartSwtpm := func() error {
+		_ = qemu.StopSoftwareTPM(tpmPIDPath)
+		return qemu.StartSoftwareTPM(&qemu.SoftwareTPMConfig{
+			SocketPath:   tpmSocketPath,
+			ControlPath:  tpmControlPath,
+			StateDir:     tpmStateDir,
+			PIDFile:      tpmPIDPath,
+			LogPath:      tpmLogPath,
+			StartTimeout: 10 * time.Second,
+		})
+	}
+	phase(6, "reboot (Secure Boot active for the PCR7 binding)")
+	if poweroffErr := powerOffTarget(ctx, targetGuest, targetInstance, cfg, targetQMPPath); poweroffErr != nil {
+		active.Status = statusFailed
+		active.Error = poweroffErr.Error()
+		_ = stateStore.Save(active)
+		return RunResult{}, poweroffErr
+	}
+	targetInstance = nil
+	if swtpmErr := restartSwtpm(); swtpmErr != nil {
+		active.Status = statusFailed
+		active.Error = fmt.Sprintf("restart swtpm for the PCR7 binding boot: %s", swtpmErr.Error())
+		_ = stateStore.Save(active)
+		return RunResult{}, fmt.Errorf("restart swtpm for the PCR7 binding boot: %w", swtpmErr)
+	}
+	targetArgs = buildTargetArgs(false)
+	var sbBootErr error
+	targetInstance, sbBootErr = qemu.Start(ctx, &qemu.LaunchConfig{
+		Binary:       cfg.QemuBinary,
+		Args:         targetArgs,
+		LogPath:      targetQemuLog,
+		QMPPath:      targetQMPPath,
+		SerialLog:    targetSerialLog,
+		StartTimeout: 10 * time.Second,
+	})
+	if sbBootErr != nil {
+		active.Status = statusFailed
+		active.Error = sbBootErr.Error()
+		_ = stateStore.Save(active)
+		return RunResult{}, sbBootErr
+	}
+	phase(7, "boot target (Secure Boot active)")
+	if sshErr := guest.WaitForSSH(ctx, targetGuest, cfg.BootTimeout); sshErr != nil {
+		_ = targetInstance.Kill()
+		active.Status = statusFailed
+		active.Error = sshErr.Error()
+		_ = stateStore.Save(active)
+		return RunResult{}, sshErr
+	}
+	// Run TPM binary — binds LUKS to TPM2 if TPM is available
+	phase(7, "run tpm")
 	tpmDiag, tpmErr := runTPMOnTarget(ctx, targetGuest, cfg.InstalledPassword)
 	_ = tpmErr // logged above
 	if tpmDiag != "" {
@@ -1253,19 +1311,7 @@ func (service *Service) bootAndVerifyTarget(ctx context.Context, cfg *RunConfig,
 	targetInstance = nil
 
 	// Restart swtpm (killed by QEMU CMD_SHUTDOWN on poweroff)
-	tpmSocketPath := filepath.Join(runDir, "tpm.sock")
-	tpmControlPath := filepath.Join(runDir, "tpm.sock.ctrl")
-	tpmStateDir := filepath.Join(runDir, "tpm-state")
-	tpmPIDPath := filepath.Join(runDir, "tpm.pid")
-	_ = qemu.StopSoftwareTPM(tpmPIDPath)
-	if tpmRestartErr := qemu.StartSoftwareTPM(&qemu.SoftwareTPMConfig{
-		SocketPath:   tpmSocketPath,
-		ControlPath:  tpmControlPath,
-		StateDir:     tpmStateDir,
-		PIDFile:      tpmPIDPath,
-		LogPath:      tpmLogPath,
-		StartTimeout: 10 * time.Second,
-	}); tpmRestartErr != nil {
+	if tpmRestartErr := restartSwtpm(); tpmRestartErr != nil {
 		active.Status = statusFailed
 		active.Error = fmt.Sprintf("restart swtpm for verification: %s", tpmRestartErr.Error())
 		_ = stateStore.Save(active)
@@ -1273,7 +1319,7 @@ func (service *Service) bootAndVerifyTarget(ctx context.Context, cfg *RunConfig,
 	}
 
 	// Verification boot — boot with TPM, check LUKS auto-unlock
-	phase(8, "boot target (verification)")
+	phase(9, "boot target (verification)")
 	targetArgs = buildTargetArgs(true)
 	var startErr error
 	targetInstance, startErr = qemu.Start(ctx, &qemu.LaunchConfig{
@@ -1315,7 +1361,7 @@ func (service *Service) bootAndVerifyTarget(ctx context.Context, cfg *RunConfig,
 
 	active.Phase = "verifying"
 	_ = stateStore.Save(active)
-	phase(9, "verify target")
+	phase(10, "verify target")
 	verifyResult, err := service.Verify(ctx, &VerifyConfig{
 		ArtifactsRoot:          cfg.ArtifactsRoot,
 		RunDir:                 runDir,
