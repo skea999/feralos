@@ -59,19 +59,7 @@ variables:
     - satty
   # Packages from the @edge tagged repos (auto-enables enableEdgeRepos),
   # installed LAST after all other packages (e.g. mesa-dri-gallium@edge)
-  extraPackagesEdge:
-  # extra initramfs modules: rendered into booster.yaml modules_force_load
-  # (force-LOADed at every initramfs boot; deps included; no --universal)
-  modules:
-  - ahci
-  - sd_mod
-  - virtio_blk
-  - virtio_pci
-  - btrfs
-  - dm_crypt
-  - tpm_tis
-  - tpm_crb
-    - mesa@edge
+  extraPackagesEdge:    - mesa@edge
     - mesa-gl@edge
     - mesa-egl@edge
     - mesa-gles@edge

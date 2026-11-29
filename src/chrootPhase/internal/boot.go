@@ -27,6 +27,13 @@ func SetupBoot(conf *config.Config) error {
 		// Test-only: serial console lets the harness watch boot output and
 		// answer the LUKS passphrase prompt. Real hardware stays clean.
 		baseCmdline += " console=ttyS0,115200"
+		// Booster debug = a KERNEL CMDLINE param its initramfs reads, so it
+		// belongs in the cmdline assembly NEXT to the booster.yaml this
+		// function writes (user directive 2026-11-29): the initramfs then
+		// logs its unlock attempts (token read, TPM2 unseal, fallback) —
+		// the serial captures them and a failed TPM auto-unlock becomes
+		// diagnosable from the run artifacts alone.
+		baseCmdline += " booster.debug"
 	}
 	if u.EnableDinit {
 		baseCmdline += " init=/usr/libexec/dinit/init"

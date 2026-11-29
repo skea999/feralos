@@ -50,3 +50,18 @@ variables:
   - dm_crypt
   - tpm_tis
   - tpm_crb
+  - tiny_power_button
+  - kvm_amd
+  - i2c_i801
+  - efi_pstore
+  - virtio_gpu
+  - parport_pc
+  - snd_pcsp
+  - psmouse
+  - powernow_k8
+  - qemu_fw_cfg
+  - amd64_edac
+  - intel_agp
+  - pcspkr
+  - button
+  - lpc_ich
