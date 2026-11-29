@@ -21,6 +21,8 @@ variables:
   videoDriver: ''
   sshAuthorizedKey: ''
   defaultNetworkInterface: eth0
+  memoryMB: 8192
+  cpus: 4
   enableSecureboot: true
   enableTPM: true
   enableHardening: true

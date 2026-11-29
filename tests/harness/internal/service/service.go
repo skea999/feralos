@@ -187,6 +187,8 @@ type VariablesYAML struct {
 		SSHAuthorizedKey        string   `yaml:"sshAuthorizedKey"`
 		DefaultNetworkInterface string   `yaml:"defaultNetworkInterface"`
 		EnableSecureboot        bool     `yaml:"enableSecureboot"`
+		MemoryMB                int      `yaml:"memoryMB"`
+		Cpus                    int      `yaml:"cpus"`
 		EnableTPM               bool     `yaml:"enableTPM"`
 		EnableBaseSecurity      bool     `yaml:"enableBaseSecurity"`
 		EnableCompleteSecurity  bool     `yaml:"enableCompleteSecurity"`
@@ -234,6 +236,13 @@ func LoadVariablesFile(cfg *RunConfig, filePath string) error {
 	}
 	if v.DiskLayout != "" {
 		cfg.DiskLayout = v.DiskLayout
+	}
+	if v.MemoryMB > 0 {
+		cfg.MemoryMiB = v.MemoryMB
+		cfg.TargetMemoryMiB = v.MemoryMB
+	}
+	if v.Cpus > 0 {
+		cfg.CPUs = v.Cpus
 	}
 	if v.DesktopEnvironment != "" {
 		cfg.DesktopEnvironment = v.DesktopEnvironment
