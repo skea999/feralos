@@ -19,7 +19,9 @@ func main() {
 
 	// --- 1. Install sbctl ---
 	fmt.Println("\nInstalling sbctl...")
-	if _, err := shell.ExecuteCmd("", "apk add --no-cache sbctl"); err != nil {
+	// sbsign = the SB signing tool — THIS binary owns it (the tpm binding's
+	// UKI rebuild signs through it; the tpm step runs after this one).
+	if _, err := shell.ExecuteCmd("", "apk add --no-cache sbctl sbsign"); err != nil {
 		fmt.Fprintf(os.Stderr, "ERROR: failed to install sbctl: %v\n", err)
 		os.Exit(1)
 	}

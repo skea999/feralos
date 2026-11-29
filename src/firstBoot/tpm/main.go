@@ -337,13 +337,17 @@ func installClevis() {
 
 	// Update and install
 	_, _ = shell.ExecuteCmd("", "apk update")
-	// sbsign: the post-bind rebuildSignedUKI signs the rebuilt UKI in place
-	// — without it the UKI stays the PRE-CLEVIS one (the unsigned rebuild
-	// never boots under Secure Boot) and every boot falls back to the
-	// passphrase prompt despite the successful clevis TPM2 binding (the
-	// dual-disk server tpm_auto_unlock failure, live-debugged on the run
-	// disk: the volume token works, the UKI initramfs simply lacks clevis).
-	_, _ = shell.ExecuteCmd("", "apk add --no-cache clevis@edge tpm2-tools tpm2-tss tpm2-tss-tcti-device sbsign")
+	// sbsign comes from the SECUREBOOT binary (it owns the SB signing
+	// domain and runs BEFORE this step in the boot flow).
+	_, _ = shell.ExecuteCmd("", "apk add --no-cache clevis@edge tpm2-tools tpm2-tss tpm2-tss-tcti-device")
+	// Secure Boot REQUIREMENT (user directive 2026-11-29): a TPM2 LUKS
+	// binding without SB enforcement is insecure (another OS could boot
+	// and unseal). REFUSE without SB — loud, non-zero exit.
+	sb, err := shell.ExecuteCmd("", "od -An -tu1 /sys/firmware/efi/efivars/SecureBoot-* 2>/dev/null | awk '{print $NF}'")
+	if err != nil || strings.TrimSpace(sb) != "1" {
+		fmt.Fprintln(os.Stderr, "Secure Boot is NOT active — refusing the TPM2 LUKS binding (insecure without SB enforcement). Enable Secure Boot first (feralos-secureboot).")
+		os.Exit(1)
+	}
 
 	// Remove clevis from world.
 	// apk world records TAGGED names verbatim — docker-proven on
