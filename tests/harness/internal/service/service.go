@@ -1189,7 +1189,6 @@ func (service *Service) bootAndVerifyTarget(ctx context.Context, cfg *RunConfig,
 	phase(6, "run tpm")
 	tpmLogPath := filepath.Join(runDir, "tpm-post-install.log")
 	// Run TPM binary — binds LUKS to TPM2 if TPM is available
-	phase(7, "run tpm")
 	tpmDiag, tpmErr := runTPMOnTarget(ctx, targetGuest, cfg.InstalledPassword)
 	_ = tpmErr // logged above
 	if tpmDiag != "" {

@@ -160,10 +160,11 @@ func main() {
 		}
 
 		fmt.Printf("Binding %s to Clevis TPM2...\n", device)
-		// pcr_ids 7 = the seal releases ONLY under the SAME Secure Boot state
-		// (the skeaSimpleServer-proven config, working on real hardware) — the
-		// security requirement carried by the BIND POLICY itself.
-		if _, err := shell.ExecuteCmd("", fmt.Sprintf("clevis luks bind -y -d %s -k %s tpm2 '{\"pcr_ids\":\"7\"}'", device, passFile)); err != nil {
+		// NO PCR policy (user directive 2026-11-29): Secure Boot does NOT
+		// work in QEMU, so a PCR7 seal would never unseal in the harness.
+		// The pcr_ids 7 policy = the REAL-HARDWARE hardening
+		// (skeaSimpleServer proven) — restore it for SB-enforced installs.
+		if _, err := shell.ExecuteCmd("", fmt.Sprintf("clevis luks bind -y -d %s -k %s tpm2 {}", device, passFile)); err != nil {
 			fmt.Fprintf(os.Stderr, "WARNING: failed to bind %s: %v\n", device, err)
 		} else {
 			bindingOK = true

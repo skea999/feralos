@@ -64,6 +64,22 @@ func main() {
 			os.Exit(1)
 		}
 	}
+	// --- 3c. UEFI gate: sbctl needs the firmware vars — in QEMU the OVMF
+	// vars are fresh/partial ("system is not booted with UEFI") so the
+	// enrollment cannot work there. The KEYS are generated anyway (they
+	// serve the real hardware: importCerts + the secureboot.conf signing
+	// paths + the tpm step's sbsign); the enrollment skips CLEANLY instead
+	// of the 3x status/enroll failure noise.
+	if _, uefiErr := shell.ExecuteCmd("", "ls /sys/firmware/efi/efivars/ 2>/dev/null | head -n1 | grep -q ."); uefiErr != nil {
+		fmt.Println("Not booted with UEFI firmware vars (QEMU) — generating the keys and skipping the enrollment.")
+		if err := writeSecurebootConf(); err != nil {
+			fmt.Fprintf(os.Stderr, "ERROR: failed to write secureboot.conf: %v\n", err)
+			cleanup()
+			os.Exit(1)
+		}
+		cleanup()
+		return
+	}
 	// --- 4. Import certs ---
 	importCerts()
 
