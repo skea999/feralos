@@ -614,7 +614,7 @@ func (service *Service) RunInstall(ctx context.Context, cfg *RunConfig) (RunResu
 	var logErr error
 	harnessLog, logErr = os.Create(filepath.Join(runDir, "harness.log"))
 	if logErr == nil {
-		fmt.Fprintf(harnessLog, "run: %s\nlayout: %s\n", runID, cfg.DiskLayout)
+		fmt.Fprintf(harnessLog, "run: %s\nlayout: %s\ndesktop: %s\n", runID, cfg.DiskLayout, cfg.DesktopEnvironment)
 		_ = harnessLog.Sync()
 	}
 
