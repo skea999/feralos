@@ -111,6 +111,7 @@ func main() {
 		return
 	}
 	fmt.Println("TPM detected, binding LUKS volumes...")
+	ensureEfivarfs()
 
 	// --- 2. Load config ---
 	cfg := loadConfig()
@@ -549,6 +550,31 @@ func rebuildSignedUKI(kernelFlavor string) {
 	if _, err := os.Stat("/boot/efi2"); err == nil {
 		_ = copyFile(ukiPath, "/boot/efi2/EFI/BOOT/BOOTX64.EFI")
 	}
+}
+
+// ensureEfivarfs mounts efivarfs when the boot did not mount it yet (the
+// secureboot binary runs the same logic; parity between the two first-boot
+// steps).
+func ensureEfivarfs() {
+	if isMounted("/sys/firmware/efi/efivars") {
+		return
+	}
+	_, _ = shell.ExecuteCmd("", "modprobe efivarfs")
+	_, _ = shell.ExecuteCmd("", "mount -t efivarfs efivarfs /sys/firmware/efi/efivars")
+}
+
+func isMounted(path string) bool {
+	data, err := os.ReadFile("/proc/mounts")
+	if err != nil {
+		return false
+	}
+	for _, line := range strings.Split(string(data), "\n") {
+		fields := strings.Fields(line)
+		if len(fields) >= 2 && fields[1] == path {
+			return true
+		}
+	}
+	return false
 }
 
 func copyFile(src, dst string) error {
