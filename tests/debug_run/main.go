@@ -452,7 +452,25 @@ func waitForSSH(ctx context.Context, opts sshOptions, timeout time.Duration, ser
 		if password != "" {
 			luksPrompt := serialLogHasPrompt(serialLogPath, "Enter passphrase for luks-", serialStartOffset)
 			// Inject only once per boot — if cat succeeds here, LUKS will unlock.
+			// RACE GUARD (parity with harness service.go): booster prints its
+			// passphrase prompt preemptively; an injection racing the clevis token
+			// flow can close the second volume's crypt handle. Grace: up to 10s for
+			// "Switching to the new userspace" before injecting.
 			if luksPrompt && unlockAttempts < 1 {
+				tokenWon := false
+				for i := 0; i < 10; i++ {
+					time.Sleep(1 * time.Second)
+					if data, err := os.ReadFile(serialLogPath); err == nil && int64(len(data)) > serialStartOffset {
+						if strings.Contains(string(data[serialStartOffset:]), "Switching to the new userspace") {
+							tokenWon = true
+							break
+						}
+					}
+				}
+				if tokenWon {
+					fmt.Fprintf(os.Stderr, "debug-run: LUKS prompt detected but the clevis token completed the boot — injection skipped (race guard)\n")
+					continue
+				}
 				fmt.Fprintf(os.Stderr, "debug-run: LUKS prompt detected (attempt=%d), injecting passphrase\n", unlockAttempts+1)
 				if err := writeSerial(serialSocketPath, password); err != nil {
 					fmt.Fprintf(os.Stderr, "debug-run: serial write failed: %v\n", err)

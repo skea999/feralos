@@ -3303,6 +3303,33 @@ func waitForTargetSSH(ctx context.Context, instance *qemu.Instance, opts guest.O
 			// Previous code retried 4× every 5s → "mille volte" spam.
 			promptRetryDue := luksPrompt && unlockAttempts < 1
 			if promptRetryDue {
+				// RACE GUARD (server layout, run 2026-11-29T17-38-59Z):
+				// booster prints its passphrase prompt PREEMPTIVELY before
+				// trying the clevis token — an injection that lands in that
+				// window races the token flow and can close the second
+				// volume's crypt handle mid-unlock ("read /dev/vda2: file
+				// already closed" → RAID1 short a member → root timeout).
+				// Grace: up to 10s watching the serial for the token
+				// recovery; if it shows up, the token won and NO injection
+				// fires (the fallback stays for a genuine token failure).
+				tokenWon := false
+				for i := 0; i < 10; i++ {
+					time.Sleep(1 * time.Second)
+					if data, err := os.ReadFile(serialLogPath); err == nil && int64(len(data)) > serialStartOffset {
+						novel := string(data[serialStartOffset:])
+						if strings.Contains(novel, "Switching to the new userspace") {
+							// The token flow COMPLETED — the root is mounted
+							// and the real userspace is starting. Injection
+							// would only feed a stale prompt buffer.
+							tokenWon = true
+							break
+						}
+					}
+				}
+				if tokenWon {
+					logHarness("harness: LUKS prompt detected but the clevis token completed the boot — injection skipped (race guard)\n")
+					continue
+				}
 				logHarness("harness: LUKS prompt detected (attempt=%d), injecting passphrase\n", unlockAttempts+1)
 				// Send one passphrase per LUKS device so all KDF operations start
 				// concurrently. Sequential injection creates a seconds-long gap
