@@ -31,7 +31,7 @@ variables:
   swapSize: auto
   enableDebug: true
   enablePodman: false
-  enableDinit: false
+  enableDinit: true
   extraPackages:
   - incus-feature
   - incus-feature-vm
