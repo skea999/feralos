@@ -72,6 +72,12 @@ func SetupBoot(conf *config.Config) error {
 	if conf.Internal.BoosterConfig.Network.Dhcp {
 		dhcp = "on"
 	}
+	// append_all_modaliases is deliberately ABSENT: it hooks EVERY module
+	// modalias and multiplies the uevent volume — with booster.debug on the
+	// console the udev monitor backlog overflows ("no buffer space
+	// available", run 2026-11-29T18-42-12Z boot 2: 81 module loads, zero
+	// blkinfo, root timeout). The force-load list + booster's
+	// defaultModuleList already cover boot device discovery.
 	boosterYaml := fmt.Sprintf(`compression: %s
 enable_lvm: false
 enable_mdraid: false
@@ -79,8 +85,7 @@ network:
   dhcp: %s
 modules_force_load: %s
 mount_timeout: %s
-extra_files: %s
-append_all_modaliases: true`,
+extra_files: %s`,
 		conf.Internal.BoosterConfig.Compression, dhcp, forceLoadModules,
 		conf.Internal.BoosterConfig.MountTimeout, conf.Internal.BoosterConfig.ExtraFiles)
 	if err := shell.WriteFile(chroot, "/etc/booster.yaml", []byte(boosterYaml+"\n"), 0644); err != nil {
