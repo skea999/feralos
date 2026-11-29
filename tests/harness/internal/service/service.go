@@ -1020,6 +1020,8 @@ fi
 }
 
 func (service *Service) bootAndVerifyTarget(ctx context.Context, cfg *RunConfig, runID, runDir, disk1Path, disk2Path string, keyPair guest.KeyPair, verifyLogPath string, stateStore runstate.Store, active *runstate.ActiveRun) (RunResult, error) {
+	logHarness("[harness] run: layout=%s desktop=%s secureboot=%v tpm=%v dinit=%v debug=%v\n",
+		cfg.DiskLayout, cfg.DesktopEnvironment, cfg.EnableSecureboot, cfg.EnableTPM, cfg.EnableDinit, cfg.EnableDebug)
 	ovmfPaths, err := qemu.FindOVMF()
 	if err != nil {
 		active.Status = statusFailed
