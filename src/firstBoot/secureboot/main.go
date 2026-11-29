@@ -83,6 +83,22 @@ func main() {
 	// --- 4. Import certs ---
 	importCerts()
 
+	// --- 4b. Provision SetupMode when the firmware never wrote it ---
+	// A fresh OVMF_VARS.fd (and some real firmware) ships WITHOUT the
+	// SetupMode/SecureBoot variables: sbctl enroll-keys opens
+	// efivars/SetupMode-<guid> to check the mode and ABORTS on the missing
+	// file — the chicken-and-egg that made every dual-disk enrollment fail.
+	// Write SetupMode=1 (attr 0x6 + value 0x01) via efivarfs: a plain
+	// non-authenticated variable, accepted on QEMU and real firmware alike.
+	// The SB activation itself = the PK write that enroll-keys performs
+	// right after.
+	if _, err := shell.ExecuteCmd("", "ls /sys/firmware/efi/efivars/SetupMode-* 2>/dev/null | head -n1 | grep -q ."); err != nil {
+		fmt.Println("SetupMode variable missing — provisioning it via efivarfs (attr 0x6, value 1)...")
+		if _, err := shell.ExecuteCmd("", "printf '\006\000\000\000\001' > /sys/firmware/efi/efivars/SetupMode-8be4df61-93ca-11d2-aa0d-00e098032b8c"); err != nil {
+			fmt.Fprintf(os.Stderr, "ERROR: SetupMode provisioning failed: %v\n", err)
+			os.Exit(1)
+		}
+	}
 	// --- 5. Enroll keys ---
 	fmt.Println("\nEnrolling keys...")
 	_, _ = shell.ExecuteCmd("", "sbctl enroll-keys -m")
