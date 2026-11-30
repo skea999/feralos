@@ -7,6 +7,7 @@
 - [`getting_started.md`](./getting_started.md) — **Real hardware quick start**: live USB (Alpine/Void), `setup.sh` → `feralos_installer` build, wizard (`variables.yaml`), install (<10 min), post-install checks. Entry point for end users.
 - [`first_boot.md`](./first_boot.md) — **First boot post-install**: run standalone `feralos-secureboot` + `feralos-tpm` from `/opt/feralos/bin/`, enroll sbctl, bind LUKS to TPM2, rebuild UKI. QEMU harness runs these automatically; real hardware runs manually.
 - [`variables.md`](./variables.md) — **Variables compilation**: full `variables.yaml` example + option tables (disks, layout, user, hostname, mirror, desktop, video, `Enable*`, `swapSize`, `extraPackages`), compilation via `logic.ApplyRules` + `internal_rules.yaml`, fixtures.
+- [`standard-server-tpm-debug.md`](./standard-server-tpm-debug.md) — **Standard server + TPM known limitation**: with `enableDebug: true` the verify boot races booster's multi-device mount (~50% flaky, pending the Alpine `booster` upgrade carrying `waitForBtrfsDevicesReady`); the configuration is valid as-is once upstream ships the fix — do NOT touch the server cmdline, do NOT drop `booster.debug`/`loglevel=7` (diagnosability).
 
 ## Desktop Application Guides
 
