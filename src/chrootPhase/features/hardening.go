@@ -20,28 +20,23 @@ func HardeningPackages(conf *config.Config) []string {
 
 // SetupHardening applies kernel hardening configuration to the chroot.
 func SetupHardening(conf *config.Config) error {
-	chroot := conf.Internal.ChrootDir
-
-	// The DEBUG relaxation is independent of hardening — it is its opposite
-	// — and must land even when hardening is disabled. Gating it behind the
-	// EnableHardening early-return silently dropped the debug cmdline
-	// fragment on fixtures with enableHardening=false + enableDebug=true:
-	// no loglevel=7 in the assembled UKI (run 2026-11-29T23-01-17Z).
-	if err := writeDebugSysctlOverrides(chroot, conf.User.EnableDebug); err != nil {
-		return err
-	}
-
 	if !conf.User.EnableHardening {
 		fmt.Println("[INFO] Hardening disabled, skipping...")
 		return nil
 	}
+
+	chroot := conf.Internal.ChrootDir
 
 	fmt.Println("[INFO] Applying kernel hardening...")
 
 	// the kernel cmdline fragment ships in hardening-config
 	// (/etc/kernel/cmdline.d/50-hardening.conf — assembled by SetupBoot)
 	// static hardened sysctls + module blacklist + the whole family ship via
-	// hardening-config (apk dependency)
+	// hardening-config (apk dependency); only the DEBUG relaxation is
+	// installer-written (a drop-in that sorts last)
+	if err := writeDebugSysctlOverrides(chroot, conf.User.EnableDebug); err != nil {
+		return err
+	}
 
 	fmt.Println("[INFO] Hardening complete.")
 	return nil
