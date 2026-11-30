@@ -59,14 +59,10 @@ vm.memfd_noexec=1`
 	if err := shell.WriteFile(chroot, "/etc/sysctl.d/99-feralos-debug.conf", []byte(debug+"\n"), 0644); err != nil {
 		return fmt.Errorf("failed to write debug sysctl overrides: %w", err)
 	}
-	// cmdline.d debug fragment: sorts after 50-hardening.conf — per-key last
-	// wins (loglevel=7, dmesg relaxed). booster debug does NOT live here:
-	// it is written by internal/boot.go next to the booster.yaml it
-	// configures (user directive 2026-11-29).
-	cmdlineDebug := `loglevel=7
-sysctl.kernel.dmesg_restrict=0`
-	if err := shell.WriteFile(chroot, "/etc/kernel/cmdline.d/99-debug.conf", []byte(cmdlineDebug+"\n"), 0644); err != nil {
-		return fmt.Errorf("failed to write debug cmdline fragment: %w", err)
-	}
+	// NOTE: the former cmdline.d/99-debug.conf (loglevel=7) is GONE: the
+	// hardening step runs AFTER the cmdline assembly (internal/boot.go),
+	// so the fragment missed every assembled UKI. loglevel=7 now rides the
+	// 00-base.conf fragment (enableDebug-gated, boot.go); the sysctl
+	// relaxation above stays a FILE — sysctl.d is order-independent.
 	return nil
 }
