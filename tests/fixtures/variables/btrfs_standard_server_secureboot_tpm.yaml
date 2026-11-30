@@ -1,4 +1,9 @@
 # btrfs_standard_server_secureboot_tpm.yaml: btrfsStandardServer server 2disk sb tpm dbg — full variables.yaml template mirror (machine-consumed)
+# KNOWN LIMITATION (docs/guides/standard-server-tpm-debug.md): with
+# enableDebug=true the verify boot races booster's multi-device mount
+# (~50% flaky, run 2026-11-29T23-01-17Z). PENDING the Alpine booster
+# upgrade carrying waitForBtrfsDevicesReady (upstream master): when it
+# ships, this configuration is valid as-is — NO code or fixture change.
 variables:
   unattended: true
   ignoreErrors: true
