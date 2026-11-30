@@ -2,7 +2,6 @@ package features
 
 import (
 	"feralos/src/utils/config"
-	"feralos/src/utils/shell"
 	"fmt"
 )
 
@@ -25,44 +24,12 @@ func SetupHardening(conf *config.Config) error {
 		return nil
 	}
 
-	chroot := conf.Internal.ChrootDir
-
 	fmt.Println("[INFO] Applying kernel hardening...")
-
-	// the kernel cmdline fragment ships in hardening-config
-	// (/etc/kernel/cmdline.d/50-hardening.conf — assembled by SetupBoot)
-	// static hardened sysctls + module blacklist + the whole family ship via
-	// hardening-config (apk dependency); only the DEBUG relaxation is
-	// installer-written (a drop-in that sorts last)
-	if err := writeDebugSysctlOverrides(chroot, conf.User.EnableDebug); err != nil {
-		return err
-	}
-
+	// EVERYTHING ships via the hardening-config package (the kernel cmdline
+	// fragment /etc/kernel/cmdline.d/50-hardening.conf — assembled by
+	// SetupBoot — the hardened sysctls, the module blacklist, the clamav
+	// family). The step has nothing installer-written left: the debug
+	// relaxation lives in internal/boot.go (enableDebug).
 	fmt.Println("[INFO] Hardening complete.")
-	return nil
-}
-
-// writeDebugSysctlOverrides relaxes the four debug-sensitive sysctls when
-// enableDebug is set. The file sorts AFTER the hardened drop-ins shipped by
-// hardening-config (99-feralos-debug > 99-cmdline-hardening / 98 / 94) —
-// sysctl applies the last value per key. Not written without enableDebug:
-// the hardened files then stand alone.
-func writeDebugSysctlOverrides(chroot string, enableDebug bool) error {
-	if !enableDebug {
-		return nil
-	}
-	fmt.Println("[INFO] Writing debug sysctl overrides (relaxed posture)...")
-	debug := `kernel.printk=7 4 1 7
-kernel.dmesg_restrict=0
-kernel.io_uring_disabled=0
-vm.memfd_noexec=1`
-	if err := shell.WriteFile(chroot, "/etc/sysctl.d/99-feralos-debug.conf", []byte(debug+"\n"), 0644); err != nil {
-		return fmt.Errorf("failed to write debug sysctl overrides: %w", err)
-	}
-	// NOTE: the former cmdline.d/99-debug.conf (loglevel=7) is GONE: the
-	// hardening step runs AFTER the cmdline assembly (internal/boot.go),
-	// so the fragment missed every assembled UKI. loglevel=7 now rides the
-	// 00-base.conf fragment (enableDebug-gated, boot.go); the sysctl
-	// relaxation above stays a FILE — sysctl.d is order-independent.
 	return nil
 }
