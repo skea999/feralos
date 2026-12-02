@@ -68,13 +68,15 @@ n=$(pgrep niri | head -1); [ -n "$n" ] && echo "niri_ticks=$(awk '{print int($22
 echo "uptime=$(cut -d. -f1 /proc/uptime)"
 echo "now=$(date +%%s)"
 pgrep niri >/dev/null && echo "niri_up=1" || echo "niri_up=0"
-pgrep -f '[w]ayle$' >/dev/null && echo "wayle_up=1" || echo "wayle_up=0"`, uid, uid)
+pgrep -f '[w]ayle$' >/dev/null && echo "wayle_up=1" || echo "wayle_up=0"
+pgrep -f '[a]shell$' >/dev/null && echo "ashell_up=1" || echo "ashell_up=0"`, uid, uid)
 
 	// The end marker is DE-specific: niriWayle ends at the wayle shell, plain
 	// niri ends at the compositor (that install has no wayle shell and no
 	// wayle-session script — run 2026-11-21T15-32-59Z, niri fixture, failed
 	// the wayle marker for exactly that reason).
 	wayle := cfg.DesktopEnvironment == "niriWayle"
+	ashell := cfg.DesktopEnvironment == "niriAshell"
 
 	// Poll briefly: by the time the verify runs the session is long up —
 	// the poll only covers a pathological early race.
@@ -94,6 +96,9 @@ pgrep -f '[w]ayle$' >/dev/null && echo "wayle_up=1" || echo "wayle_up=0"`, uid, 
 		up := snap["niri_up"] == "1"
 		if wayle {
 			up = snap["wayle_up"] == "1"
+		}
+		if ashell {
+			up = snap["ashell_up"] == "1"
 		}
 		if up || time.Now().After(deadline) {
 			break
