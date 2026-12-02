@@ -30,6 +30,27 @@ const defaultAlpineMirrorURL = "https://dl-cdn.alpinelinux.org/alpine"
 // aportsRepoSlug — the feralos package repo (pages-race hardening source).
 const aportsRepoSlug = "skea999/feralos-aports"
 
+// wayleWallpaperCheckScript — the wallpaper-chain probe (issue #16), run
+// as the session user via `su -l <user> -c` at verify time. POSIX sh: the
+// su login shell (fish) execs the file honoring the #!/bin/sh shebang.
+// Written to /tmp on the target right before the checks loop (quoted
+// heredoc = the content passes verbatim; $ stays for the target shell).
+const wayleWallpaperCheckScript = `#!/bin/sh
+export XDG_RUNTIME_DIR=/run/user/$(id -u)
+export DBUS_SESSION_BUS_ADDRESS=unix:path=$XDG_RUNTIME_DIR/bus
+i=0
+err="(never ran)"
+until wayle wallpaper set /usr/share/wallpapers/feralos-default.png 2>&1 | grep -q "Wallpaper set"; do
+    err=$(wayle wallpaper set /usr/share/wallpapers/feralos-default.png 2>&1 | tail -1)
+    i=$((i + 1))
+    [ $i -ge 120 ] && break
+    sleep 2
+done
+[ $i -lt 120 ] && { echo "wallpaper OK"; exit 0; }
+echo "wallpaper FAILED: $err"
+exit 1
+`
+
 const (
 	statusRunning             = "running"
 	statusFailed              = "failed"
@@ -1504,6 +1525,15 @@ func (service *Service) Verify(ctx context.Context, cfg *VerifyConfig) (VerifyRe
 			result.Checks[name] = CheckResult{Pass: false, Detail: "SKIPPED (ssh preflight failed)"}
 		}
 		return result, nil
+	}
+
+	// The wallpaper probe script (issue #16): written fresh every verify —
+	// /tmp is per-boot on the target. Quoted heredoc: the content passes
+	// verbatim; the $ vars stay for the target shell. The wayle_wallpaper
+	// check then runs it via su -l (user session context).
+	probeCmd := "cat > /tmp/wayle-wallpaper-check.sh <<'WEOF'\n" + wayleWallpaperCheckScript + "\nWEOF\nchmod 755 /tmp/wayle-wallpaper-check.sh"
+	if err := guest.Run(verifyCtx, guestOpts, probeCmd, io.Discard, io.Discard); err != nil {
+		logHarness("WARNING: the wallpaper probe script write failed: %v\n", err)
 	}
 
 	// At-rest footprint: GUARANTEED-FIRST pre-pass (Go map iteration order is

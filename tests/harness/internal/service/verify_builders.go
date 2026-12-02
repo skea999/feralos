@@ -351,26 +351,26 @@ func buildDinitChecks(cfg *VerifyConfig, checks map[string]string) {
 		// + Custom reboot seed per DE: niri via DMS customPowerActionReboot
 		// in settings.json; niriWayle via the seeded wayle config.toml
 		// dropdown-reboot-command (the feralos-reboot wrapper — resolves
-		// to `sudo -n /usr/bin/reboot` under dinit) via
-		// /etc/sudoers.d/zz-power (must sort AFTER /etc/sudoers.d/wheel
-		// (`%wheel ALL=(ALL) ALL`; sudo-rs last-match-wins would override
-		// the NOPASSWD tag otherwise — live-caught 2026-10-11). The zz-power
-		// rule is written by the niri/niriWayle owners only (DMS/Wayle session
-		// commands); KDE/cosmic use their own session tools + the elogind hook,
-		// so the rule must NOT be demanded there.
-		shutdownCmd := "test -x /usr/bin/poweroff -a -x /usr/bin/reboot -a -x /usr/bin/halt -a -x /usr/bin/shutdown -a -x /usr/bin/soft-reboot && test -x /etc/elogind/system-shutdown/50-feralos-dinit.sh && grep -q dinit-poweroff /etc/elogind/system-shutdown/50-feralos-dinit.sh"
-		if isNiriFamily {
-			shutdownCmd += " && test -f /etc/sudoers.d/zz-power && grep -q '/usr/bin/reboot' /etc/sudoers.d/zz-power"
-		}
-		if cfg.DesktopEnvironment == desktopNiri {
-			shutdownCmd += fmt.Sprintf(" && grep -q customPowerActionReboot /home/%s/.config/DankMaterialShell/settings.json", cfg.InstalledUser)
-		}
-		if cfg.DesktopEnvironment == desktopNiriWayle {
-			// the seeded config carries the STATIC wrapper command
-			// (feralos-reboot) since wayle-config 0.1.1; under dinit the
-			// wrapper resolves to `sudo -n /usr/bin/reboot`.
-			shutdownCmd += fmt.Sprintf(" && grep -q 'dropdown-reboot-command = \"feralos-reboot\"' /home/%s/.config/wayle/config.toml", cfg.InstalledUser)
-		}
+	}
+	// to `sudo -n /usr/bin/reboot` under dinit) via
+	// /etc/sudoers.d/zz-power (must sort AFTER /etc/sudoers.d/wheel
+	// (`%wheel ALL=(ALL) ALL`; sudo-rs last-match-wins would override
+	// the NOPASSWD tag otherwise — live-caught 2026-10-11). The zz-power
+	// rule is written by the niri/niriWayle owners only (DMS/Wayle session
+	// commands); KDE/cosmic use their own session tools + the elogind hook,
+	// so the rule must NOT be demanded there.
+	shutdownCmd := "test -x /usr/bin/poweroff -a -x /usr/bin/reboot -a -x /usr/bin/halt -a -x /usr/bin/shutdown -a -x /usr/bin/soft-reboot && test -x /etc/elogind/system-shutdown/50-feralos-dinit.sh && grep -q dinit-poweroff /etc/elogind/system-shutdown/50-feralos-dinit.sh"
+	if isNiriFamily {
+		shutdownCmd += " && test -f /etc/sudoers.d/zz-power && grep -q '/usr/bin/reboot' /etc/sudoers.d/zz-power"
+	}
+	if cfg.DesktopEnvironment == desktopNiri {
+		shutdownCmd += fmt.Sprintf(" && grep -q customPowerActionReboot /home/%s/.config/DankMaterialShell/settings.json", cfg.InstalledUser)
+	}
+	if cfg.DesktopEnvironment == desktopNiriWayle {
+		// the seeded config carries the STATIC wrapper command
+		// (feralos-reboot) since wayle-config 0.1.1; under dinit the
+		// wrapper resolves to `sudo -n /usr/bin/reboot`.
+		shutdownCmd += fmt.Sprintf(" && grep -q 'dropdown-reboot-command = \"feralos-reboot\"' /home/%s/.config/wayle/config.toml", cfg.InstalledUser)
 		checks["dinit_shutdown_commands"] = shutdownCmd + " && echo 'shutdown commands OK' || { echo 'shutdown commands MISSING'; exit 1; }"
 		// conf.d-equivalent config files (Artix pattern): every -dinit
 		// package ships /etc/dinit.d/config/<svc>.conf sourced by its
@@ -749,25 +749,13 @@ echo 'dbus activation units live OK'
 		// packages present (the unlock wiring has its own runtime check
 		// below).
 		checks["oo7_secrets"] = "apk info -e oo7 oo7-pam && echo 'oo7 secrets installed'"
-		// Issue #16: the desktop ships no wallpaper engine — awww (the
-		// wayle-wallpaper service spawns awww-daemon itself; wayle 0.7
-		// engine-enabled defaults true) + the wayle-session script seeds the
-		// FeralOS default once per user home. Init-agnostic: the seed lives in
-		// the greetd session launcher, valid under dinit AND OpenRC. The live
-		// D-Bus set proves the engine, the daemon and the branding chain.
-		if isNiriFamily {
-			// The SSH exec has NO session env: the D-Bus client (and the awww
-			// daemon's WAYLAND_DISPLAY, spawned by the shell service on
-			// demand) resolves the session through XDG_RUNTIME_DIR — exported
-			// here to match the live login session. The retry budget = 240s:
-			// the autologin session takes ~70s from power-on to shell-ready
-			// (measured, run 2026-12-02T01-18-30Z: the wayle-session log shows
-			// "niri session started" ~70s after boot) and the verify phase
-			// starts ~28s after the boot — 60s of retries missed it by a
-			// whisker (run 2026-12-02T01-03-15Z).
-			wallpaperScript := `export XDG_RUNTIME_DIR=/run/user/$(id -u ` + cfg.InstalledUser + `) DBUS_SESSION_BUS_ADDRESS=unix:path=/run/user/$(id -u ` + cfg.InstalledUser + `)/bus; i=0; err="(never ran)"; until wayle wallpaper set /usr/share/wallpapers/feralos-default.png 2>&1 | grep -q "Wallpaper set"; do err=$(wayle wallpaper set /usr/share/wallpapers/feralos-default.png 2>&1 | tail -1); i=$((i+1)); [ $i -ge 120 ] && break; sleep 2; done; [ $i -lt 120 ] && { echo "wallpaper OK"; exit 0; }; echo "wallpaper FAILED: $err"; exit 1`
-			checks["wayle_wallpaper"] = "sh -c '" + wallpaperScript + "'"
-		}
+		// Issue #16: the wallpaper chain (awww-daemon spawned by the wayle
+		// shell) lives in the USER session — the check runs via su -l into
+		// the installed user (root cannot reach the user session bus). The
+		// probe script = /tmp/wayle-wallpaper-check.sh, written by the
+		// harness before the checks loop (POSIX sh — the su login shell is
+		// fish, which execs the file honoring the #!/bin/sh shebang).
+		checks["wayle_wallpaper"] = fmt.Sprintf("su -l %s -c /tmp/wayle-wallpaper-check.sh", cfg.InstalledUser)
 		// keyrack_flatpak: Key Rack (app.drey.KeyRack) is the niriWayle
 		// secrets GUI — Flathub flatpak, NOT an apk (seahorse conflicts
 		// with oo7-server on org.freedesktop.secrets.service; nixpkgs too
