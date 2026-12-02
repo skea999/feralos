@@ -359,19 +359,21 @@ func buildDinitChecks(cfg *VerifyConfig, checks map[string]string) {
 	// rule is written by the niri/niriWayle owners only (DMS/Wayle session
 	// commands); KDE/cosmic use their own session tools + the elogind hook,
 	// so the rule must NOT be demanded there.
-	shutdownCmd := "test -x /usr/bin/poweroff -a -x /usr/bin/reboot -a -x /usr/bin/halt -a -x /usr/bin/shutdown -a -x /usr/bin/soft-reboot && test -x /etc/elogind/system-shutdown/50-feralos-dinit.sh && grep -q dinit-poweroff /etc/elogind/system-shutdown/50-feralos-dinit.sh"
-	if isNiriFamily {
-		shutdownCmd += " && test -f /etc/sudoers.d/zz-power && grep -q '/usr/bin/reboot' /etc/sudoers.d/zz-power"
-	}
-	if cfg.DesktopEnvironment == desktopNiri {
-		shutdownCmd += fmt.Sprintf(" && grep -q customPowerActionReboot /home/%s/.config/DankMaterialShell/settings.json", cfg.InstalledUser)
-	}
-	if cfg.DesktopEnvironment == desktopNiriWayle {
-		// the seeded config carries the STATIC wrapper command
-		// (feralos-reboot) since wayle-config 0.1.1; under dinit the
-		// wrapper resolves to `sudo -n /usr/bin/reboot`.
-		shutdownCmd += fmt.Sprintf(" && grep -q 'dropdown-reboot-command = \"feralos-reboot\"' /home/%s/.config/wayle/config.toml", cfg.InstalledUser)
-		checks["dinit_shutdown_commands"] = shutdownCmd + " && echo 'shutdown commands OK' || { echo 'shutdown commands MISSING'; exit 1; }"
+	if cfg.EnableDinit {
+		shutdownCmd := "test -x /usr/bin/poweroff -a -x /usr/bin/reboot -a -x /usr/bin/halt -a -x /usr/bin/shutdown -a -x /usr/bin/soft-reboot && test -x /etc/elogind/system-shutdown/50-feralos-dinit.sh && grep -q dinit-poweroff /etc/elogind/system-shutdown/50-feralos-dinit.sh"
+		if isNiriFamily {
+			shutdownCmd += " && test -f /etc/sudoers.d/zz-power && grep -q '/usr/bin/reboot' /etc/sudoers.d/zz-power"
+		}
+		if cfg.DesktopEnvironment == desktopNiri {
+			shutdownCmd += fmt.Sprintf(" && grep -q customPowerActionReboot /home/%s/.config/DankMaterialShell/settings.json", cfg.InstalledUser)
+		}
+		if cfg.DesktopEnvironment == desktopNiriWayle {
+			// the seeded config carries the STATIC wrapper command
+			// (feralos-reboot) since wayle-config 0.1.1; under dinit the
+			// wrapper resolves to `sudo -n /usr/bin/reboot`.
+			shutdownCmd += fmt.Sprintf(" && grep -q 'dropdown-reboot-command = \"feralos-reboot\"' /home/%s/.config/wayle/config.toml", cfg.InstalledUser)
+			checks["dinit_shutdown_commands"] = shutdownCmd + " && echo 'shutdown commands OK' || { echo 'shutdown commands MISSING'; exit 1; }"
+		}
 		// conf.d-equivalent config files (Artix pattern): every -dinit
 		// package ships /etc/dinit.d/config/<svc>.conf sourced by its
 		// wrapper. Core set on any dinstall: dbus chronyd cronie acpid sshd
