@@ -167,7 +167,7 @@ func buildRestUsageChecks(checks map[string]string) {
 //     and runs verifyLoginReadiness (multi-step SSH + QMP + polling;
 //     see login_readiness.go) instead of a single shell line.
 func buildGreeterChecks(cfg *VerifyConfig, checks map[string]string) {
-	if cfg.DesktopEnvironment != desktopNiri && cfg.DesktopEnvironment != desktopNiriWayle {
+	if cfg.DesktopEnvironment != desktopNiri && cfg.DesktopEnvironment != desktopNiriWayle && cfg.DesktopEnvironment != desktopNiriAshell {
 		return
 	}
 	checks["greeter_config"] = `test -f /etc/greetd/config.toml && grep -q '^vt = 7' /etc/greetd/config.toml && grep -q 'command = "/etc/greetd/greeter.sh"' /etc/greetd/config.toml && grep -q 'user = "greeter"' /etc/greetd/config.toml && test -x /etc/greetd/greeter.sh && grep -q 'greeter-niri.sh' /etc/greetd/greeter.sh && s=/etc/greetd/greeter-niri.sh && { test -x "$s" || s=/etc/greetd/greeter-wayle.sh; } && test -x "$s" && grep -q regreet "$s" && grep -q niri "$s" && test -f /etc/greetd/regreet.toml && grep -q font_name /etc/greetd/regreet.toml && command -v regreet >/dev/null && command -v niri >/dev/null && id greeter >/dev/null 2>&1 && apk info -e greetd-config >/dev/null && { apk info -e dms-config >/dev/null || apk info -e wayle-config >/dev/null; } && test -L /usr/share/icons/hicolor/scalable/apps/feralos-logo.svg && echo 'greetd+regreet config valid' || echo 'greeter config INVALID'`
@@ -351,15 +351,13 @@ func buildDinitChecks(cfg *VerifyConfig, checks map[string]string) {
 		// + Custom reboot seed per DE: niri via DMS customPowerActionReboot
 		// in settings.json; niriWayle via the seeded wayle config.toml
 		// dropdown-reboot-command (the feralos-reboot wrapper — resolves
-	}
-	// to `sudo -n /usr/bin/reboot` under dinit) via
-	// /etc/sudoers.d/zz-power (must sort AFTER /etc/sudoers.d/wheel
-	// (`%wheel ALL=(ALL) ALL`; sudo-rs last-match-wins would override
-	// the NOPASSWD tag otherwise — live-caught 2026-10-11). The zz-power
-	// rule is written by the niri/niriWayle owners only (DMS/Wayle session
-	// commands); KDE/cosmic use their own session tools + the elogind hook,
-	// so the rule must NOT be demanded there.
-	if cfg.EnableDinit {
+		// to `sudo -n /usr/bin/reboot` under dinit) via
+		// /etc/sudoers.d/zz-power (must sort AFTER /etc/sudoers.d/wheel
+		// (`%wheel ALL=(ALL) ALL`; sudo-rs last-match-wins would override
+		// the NOPASSWD tag otherwise — live-caught 2026-10-11). The zz-power
+		// rule is written by the niri/niriWayle owners only (DMS/Wayle session
+		// commands); KDE/cosmic use their own session tools + the elogind hook,
+		// so the rule must NOT be demanded there.
 		shutdownCmd := "test -x /usr/bin/poweroff -a -x /usr/bin/reboot -a -x /usr/bin/halt -a -x /usr/bin/shutdown -a -x /usr/bin/soft-reboot && test -x /etc/elogind/system-shutdown/50-feralos-dinit.sh && grep -q dinit-poweroff /etc/elogind/system-shutdown/50-feralos-dinit.sh"
 		if isNiriFamily {
 			shutdownCmd += " && test -f /etc/sudoers.d/zz-power && grep -q '/usr/bin/reboot' /etc/sudoers.d/zz-power"
@@ -372,8 +370,8 @@ func buildDinitChecks(cfg *VerifyConfig, checks map[string]string) {
 			// (feralos-reboot) since wayle-config 0.1.1; under dinit the
 			// wrapper resolves to `sudo -n /usr/bin/reboot`.
 			shutdownCmd += fmt.Sprintf(" && grep -q 'dropdown-reboot-command = \"feralos-reboot\"' /home/%s/.config/wayle/config.toml", cfg.InstalledUser)
-			checks["dinit_shutdown_commands"] = shutdownCmd + " && echo 'shutdown commands OK' || { echo 'shutdown commands MISSING'; exit 1; }"
 		}
+		checks["dinit_shutdown_commands"] = shutdownCmd + " && echo 'shutdown commands OK' || { echo 'shutdown commands MISSING'; exit 1; }"
 		// conf.d-equivalent config files (Artix pattern): every -dinit
 		// package ships /etc/dinit.d/config/<svc>.conf sourced by its
 		// wrapper. Core set on any dinstall: dbus chronyd cronie acpid sshd
@@ -392,11 +390,17 @@ func buildDinitChecks(cfg *VerifyConfig, checks map[string]string) {
 func buildDesktopChecks(cfg *VerifyConfig, checks map[string]string) {
 	isNiriFamily := isNiriFamilyDE(cfg.DesktopEnvironment)
 	if isNiriFamily {
-		if cfg.DesktopEnvironment == desktopNiriWayle {
-			checks["niri_config_valid"] = fmt.Sprintf("niri validate --config /var/lib/greetd/.config/niri/config.kdl && niri validate --config /home/%s/.config/niri/config.kdl && grep -qF 'include \"/usr/share/wayle/niri/base.kdl\"' /home/%s/.config/niri/config.kdl && grep -q '^prefer-no-csd' /usr/share/wayle/niri/base.kdl && grep -q 'QT_WAYLAND_DISABLE_WINDOWDECORATION \"1\"' /usr/share/wayle/niri/base.kdl && grep -q 'layout' /home/%s/.config/niri/config.kdl && echo 'niri config valid (installer-written include + package base: prefer-no-csd + Qt no-decoration; hotkey overlay intentionally NOT skipped)'", cfg.InstalledUser, cfg.InstalledUser, cfg.InstalledUser)
-		} else {
-			checks["niri_config_valid"] = fmt.Sprintf("niri validate --config /var/lib/greetd/.config/niri/config.kdl && niri validate --config /home/%s/.config/niri/config.kdl && grep -qF 'include \"/usr/share/dms/niri/base.kdl\"' /home/%s/.config/niri/config.kdl && grep -q '^prefer-no-csd' /usr/share/dms/niri/base.kdl && grep -q 'QT_WAYLAND_DISABLE_WINDOWDECORATION \"1\"' /usr/share/dms/niri/base.kdl && grep -q 'layout' /home/%s/.config/niri/config.kdl && echo 'niri config valid (installer-written include + dms package base: prefer-no-csd + Qt no-decoration; hotkey overlay intentionally NOT skipped)'", cfg.InstalledUser, cfg.InstalledUser, cfg.InstalledUser)
+		var base string
+		switch cfg.DesktopEnvironment {
+		case desktopNiriWayle:
+			base = "/usr/share/wayle/niri/base.kdl"
+		case desktopNiriAshell:
+			base = "/usr/share/ashell/niri/base.kdl"
+		default:
+			base = "/usr/share/dms/niri/base.kdl"
 		}
+		checks["niri_config_valid"] = fmt.Sprintf("niri validate --config /var/lib/greetd/.config/niri/config.kdl && niri validate --config /home/%s/.config/niri/config.kdl && grep -qF 'include %q' /home/%s/.config/niri/config.kdl && grep -q '^prefer-no-csd' %s && grep -q 'QT_WAYLAND_DISABLE_WINDOWDECORATION \"1\"' %s && grep -q 'layout' /home/%s/.config/niri/config.kdl && echo 'niri config valid (installer-written include + package base: prefer-no-csd + Qt no-decoration)'", cfg.InstalledUser, base, cfg.InstalledUser, base, base, cfg.InstalledUser)
+
 		// niri-base-config (ADR-013 wave C): the SHARED niri-family statics
 		// (both DE package lists carry it) — dconf profile, NM manage conf,
 		// lo-only interfaces + the SHARED identity materialization (hicolor

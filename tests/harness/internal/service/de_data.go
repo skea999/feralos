@@ -15,7 +15,7 @@ import (
 // stack, portals, polkit agent and wayvnc. DMS-specific checks are
 // niri-only; Wayle/Veila/Raffi/oo7 checks are niriWayle-only.
 func isNiriFamilyDE(de string) bool {
-	return de == desktopNiri || de == desktopNiriWayle
+	return de == desktopNiri || de == desktopNiriWayle || de == desktopNiriAshell
 }
 
 // deSessionStack — the per-DE user-session service lists:
@@ -99,9 +99,12 @@ var (
 	// (gnome-maps/gnome-firmware/evince/file-roller — 2026-11-10).
 	wayleSecretsUnits    = []string{"org.freedesktop.secrets.user", "org.freedesktop.impl.portal.desktop.oo7.user"}
 	wayleSessionAppUnits = []string{"wayle.user", "veila.user", "stasis.user"}
-	wayleAppUnits        = []string{"org.gnome.Maps.user", "org.gnome.Firmware.user", "org.gnome.evince.Daemon.user", "file-roller.user"}
-	niriSessionAppUnits  = []string{"polkit-agent.user", "dms.user"}
-	wayvncUnit           = []string{"wayvnc.user"}
+	// niriAshell: the bar + the wallpaper daemon + the same lock/idle stack
+	// (veila/stasis are DE-agnostic wayland apps).
+	ashellSessionAppUnits = []string{"ashell.user", "awww.user", "veila.user", "stasis.user"}
+	wayleAppUnits         = []string{"org.gnome.Maps.user", "org.gnome.Firmware.user", "org.gnome.evince.Daemon.user", "file-roller.user"}
+	niriSessionAppUnits   = []string{"polkit-agent.user", "dms.user"}
+	wayvncUnit            = []string{"wayvnc.user"}
 )
 
 var deSessionStacks = map[string]deSessionStack{
@@ -120,6 +123,14 @@ var deSessionStacks = map[string]deSessionStack{
 		userDinitRuntimeSvcs: joinUnits(concatUnits(sessionStackRuntimeInfra, wayleSecretsUnits, []string{"polkit-agent.user"}, wayleSessionAppUnits, wayvncUnit)...),
 		userSvcBootLinks:     joinUnits(concatUnits(sessionStackInfra, wayleSecretsUnits)...),
 	},
+	desktopNiriAshell: {
+		dinitUserSvcFiles: joinUnits(concatUnits(
+			sessionStackInfra, wayleSecretsUnits, []string{"awww.user", "polkit-agent.user"}, ashellSessionAppUnits,
+			sessionStackGTKTail, wayleAppUnits)...),
+		sessionAppsAbsent:    joinUnits(concatUnits(ashellSessionAppUnits, []string{"polkit-agent.user"})...),
+		userDinitRuntimeSvcs: joinUnits(concatUnits(sessionStackRuntimeInfra, wayleSecretsUnits, []string{"awww.user", "polkit-agent.user"}, ashellSessionAppUnits, wayvncUnit)...),
+		userSvcBootLinks:     joinUnits(concatUnits(sessionStackInfra, wayleSecretsUnits)...),
+	},
 }
 
 // sessionStackForDE returns the session stack for the DE. Only niri-family
@@ -127,6 +138,9 @@ var deSessionStacks = map[string]deSessionStack{
 // pre-refactor locals, which held the niri values for those DEs but were
 // never read there).
 func sessionStackForDE(de string) deSessionStack {
+	if de == desktopNiriAshell {
+		return deSessionStacks[desktopNiriAshell]
+	}
 	if de == desktopNiriWayle {
 		return deSessionStacks[desktopNiriWayle]
 	}
