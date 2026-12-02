@@ -765,7 +765,8 @@ echo 'dbus activation units live OK'
 			// "niri session started" ~70s after boot) and the verify phase
 			// starts ~28s after the boot — 60s of retries missed it by a
 			// whisker (run 2026-12-02T01-03-15Z).
-			checks["wayle_wallpaper"] = fmt.Sprintf("sh -c 'export XDG_RUNTIME_DIR=/run/user/$(id -u %s) DBUS_SESSION_BUS_ADDRESS=unix:path=/run/user/$(id -u %s)/bus; i=0; until wayle wallpaper set /usr/share/wallpapers/feralos-default.png >/dev/null 2>&1; do i=$((i+1)); [ $i -ge 120 ] && { echo \"wallpaper FAILED (awww daemon/engine)\"; exit 1; }; sleep 2; done; echo \"wallpaper OK\"'", cfg.InstalledUser, cfg.InstalledUser)
+			wallpaperScript := `export XDG_RUNTIME_DIR=/run/user/$(id -u ` + cfg.InstalledUser + `) DBUS_SESSION_BUS_ADDRESS=unix:path=/run/user/$(id -u ` + cfg.InstalledUser + `)/bus; i=0; err="(never ran)"; until wayle wallpaper set /usr/share/wallpapers/feralos-default.png 2>&1 | grep -q "Wallpaper set"; do err=$(wayle wallpaper set /usr/share/wallpapers/feralos-default.png 2>&1 | tail -1); i=$((i+1)); [ $i -ge 120 ] && break; sleep 2; done; [ $i -lt 120 ] && { echo "wallpaper OK"; exit 0; }; echo "wallpaper FAILED: $err"; exit 1`
+			checks["wayle_wallpaper"] = "sh -c '" + wallpaperScript + "'"
 		}
 		// keyrack_flatpak: Key Rack (app.drey.KeyRack) is the niriWayle
 		// secrets GUI — Flathub flatpak, NOT an apk (seahorse conflicts
