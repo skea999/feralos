@@ -762,7 +762,7 @@ echo 'dbus activation units live OK'
 			// here to match the live login session (run
 			// 2026-12-02T00-36-38Z: the bare command failed with the D-Bus
 			// session unreachable).
-			checks["wayle_wallpaper"] = fmt.Sprintf("export XDG_RUNTIME_DIR=/run/user/$(id -u %s) DBUS_SESSION_BUS_ADDRESS=unix:path=/run/user/$(id -u %s)/bus; i=0; until wayle wallpaper set /usr/share/wallpapers/feralos-default.png >/dev/null 2>&1; do i=$((i+1)); [ $i -ge 30 ] && { echo 'wallpaper FAILED (awww daemon/engine)'; exit 1; }; sleep 2; done; echo 'wallpaper OK'", cfg.InstalledUser, cfg.InstalledUser)
+			checks["wayle_wallpaper"] = fmt.Sprintf("sh -c 'export XDG_RUNTIME_DIR=/run/user/$(id -u %s) DBUS_SESSION_BUS_ADDRESS=unix:path=/run/user/$(id -u %s)/bus; i=0; until wayle wallpaper set /usr/share/wallpapers/feralos-default.png >/dev/null 2>&1; do i=$((i+1)); [ $i -ge 30 ] && { echo \"wallpaper FAILED (awww daemon/engine)\"; exit 1; }; sleep 2; done; echo \"wallpaper OK\"'", cfg.InstalledUser, cfg.InstalledUser)
 		}
 		// keyrack_flatpak: Key Rack (app.drey.KeyRack) is the niriWayle
 		// secrets GUI — Flathub flatpak, NOT an apk (seahorse conflicts
