@@ -1178,20 +1178,35 @@ func (service *Service) bootAndVerifyTarget(ctx context.Context, cfg *RunConfig,
 	// Target has TPM available (always passed) — binaries can bind LUKS to TPM2.
 	active.Phase = "running-post-install"
 	_ = stateStore.Save(active)
-	phase(5, "run sbctl")
+	// Gated by the fixture switches (user report: the phases logged on
+	// no-SB/no-TPM fixtures and "dovrebbe saltarle"). The binaries
+	// self-limit internally, but the tpm binary REBUILDS the initramfs
+	// even without a TPM device — the verify boot then runs a DIFFERENT
+	// image than the install-time one (the rebuild race/overflow
+	// exposure class). Skipping keeps the install-time image for
+	// non-TPM/non-SB fixtures.
+	if cfg.EnableSecureboot {
+		phase(5, "run sbctl")
 
-	// Run sbctl enrollment (non-fatal in QEMU — no real efivarfs)
-	sbctlLogPath := filepath.Join(runDir, "sbctl.log")
-	sbctlDiag, sbctlErr := runSbctlOnTarget(ctx, targetGuest, cfg.RepoRoot)
-	if sbctlDiag != "" {
-		_ = os.WriteFile(sbctlLogPath, []byte(sbctlDiag), 0o600)
-	}
-	if sbctlErr != nil {
-		logHarness("WARNING: sbctl enrollment failed (non-fatal in QEMU): %v\n", sbctlErr)
+		// Run sbctl enrollment (non-fatal in QEMU — no real efivarfs)
+		sbctlLogPath := filepath.Join(runDir, "sbctl.log")
+		sbctlDiag, sbctlErr := runSbctlOnTarget(ctx, targetGuest, cfg.RepoRoot)
+		if sbctlDiag != "" {
+			_ = os.WriteFile(sbctlLogPath, []byte(sbctlDiag), 0o600)
+		}
+		if sbctlErr != nil {
+			logHarness("WARNING: sbctl enrollment failed (non-fatal in QEMU): %v\n", sbctlErr)
+		}
+	} else {
+		logHarness("harness: secureboot disabled — skipping the sbctl enrollment phase\n")
 	}
 
-	// Run TPM binary — binds LUKS to TPM2 if TPM is available
-	phase(6, "run tpm")
+	if cfg.EnableTPM {
+		// Run TPM binary — binds LUKS to TPM2 if TPM is available
+		phase(6, "run tpm")
+	} else {
+		logHarness("harness: TPM disabled — skipping the tpm phase (no post-install initramfs rebuild)\n")
+	}
 	tpmLogPath := filepath.Join(runDir, "tpm-post-install.log")
 	// Run TPM binary — binds LUKS to TPM2 if TPM is available
 	tpmDiag, tpmErr := runTPMOnTarget(ctx, targetGuest, cfg.InstalledPassword)
