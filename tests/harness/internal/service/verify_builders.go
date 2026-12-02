@@ -370,12 +370,6 @@ func buildDinitChecks(cfg *VerifyConfig, checks map[string]string) {
 			// (feralos-reboot) since wayle-config 0.1.1; under dinit the
 			// wrapper resolves to `sudo -n /usr/bin/reboot`.
 			shutdownCmd += fmt.Sprintf(" && grep -q 'dropdown-reboot-command = \"feralos-reboot\"' /home/%s/.config/wayle/config.toml", cfg.InstalledUser)
-			// Issue #16: the desktop ships no wallpaper engine — awww (the
-			// wayle-wallpaper service spawns awww-daemon itself; wayle
-			// 0.7 engine-enabled defaults true) + the session script seeds
-			// the FeralOS default once per user home. The live D-Bus set
-			// proves the engine, the daemon and the branding image chain.
-			checks["wayle_wallpaper"] = "wayle wallpaper set /usr/share/wallpapers/feralos-default.png >/dev/null 2>&1 && echo 'wallpaper OK' || { echo 'wallpaper FAILED (awww daemon/engine)'; exit 1; }"
 		}
 		checks["dinit_shutdown_commands"] = shutdownCmd + " && echo 'shutdown commands OK' || { echo 'shutdown commands MISSING'; exit 1; }"
 		// conf.d-equivalent config files (Artix pattern): every -dinit
@@ -755,6 +749,15 @@ echo 'dbus activation units live OK'
 		// packages present (the unlock wiring has its own runtime check
 		// below).
 		checks["oo7_secrets"] = "apk info -e oo7 oo7-pam && echo 'oo7 secrets installed'"
+		// Issue #16: the desktop ships no wallpaper engine — awww (the
+		// wayle-wallpaper service spawns awww-daemon itself; wayle 0.7
+		// engine-enabled defaults true) + the wayle-session script seeds the
+		// FeralOS default once per user home. Init-agnostic: the seed lives in
+		// the greetd session launcher, valid under dinit AND OpenRC. The live
+		// D-Bus set proves the engine, the daemon and the branding chain.
+		if isNiriFamily {
+			checks["wayle_wallpaper"] = "wayle wallpaper set /usr/share/wallpapers/feralos-default.png >/dev/null 2>&1 && echo 'wallpaper OK' || { echo 'wallpaper FAILED (awww daemon/engine)'; exit 1; }"
+		}
 		// keyrack_flatpak: Key Rack (app.drey.KeyRack) is the niriWayle
 		// secrets GUI — Flathub flatpak, NOT an apk (seahorse conflicts
 		// with oo7-server on org.freedesktop.secrets.service; nixpkgs too
