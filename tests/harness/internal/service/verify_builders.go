@@ -756,7 +756,13 @@ echo 'dbus activation units live OK'
 		// the greetd session launcher, valid under dinit AND OpenRC. The live
 		// D-Bus set proves the engine, the daemon and the branding chain.
 		if isNiriFamily {
-			checks["wayle_wallpaper"] = "wayle wallpaper set /usr/share/wallpapers/feralos-default.png >/dev/null 2>&1 && echo 'wallpaper OK' || { echo 'wallpaper FAILED (awww daemon/engine)'; exit 1; }"
+			// The SSH exec has NO session env: the D-Bus client (and the awww
+			// daemon's WAYLAND_DISPLAY, spawned by the shell service on
+			// demand) resolves the session through XDG_RUNTIME_DIR — exported
+			// here to match the live login session (run
+			// 2026-12-02T00-36-38Z: the bare command failed with the D-Bus
+			// session unreachable).
+			checks["wayle_wallpaper"] = "export XDG_RUNTIME_DIR=/run/user/$(id -u) DBUS_SESSION_BUS_ADDRESS=unix:path=/run/user/$(id -u)/bus; wayle wallpaper set /usr/share/wallpapers/feralos-default.png >/dev/null 2>&1 && echo 'wallpaper OK' || { echo 'wallpaper FAILED (awww daemon/engine)'; exit 1; }"
 		}
 		// keyrack_flatpak: Key Rack (app.drey.KeyRack) is the niriWayle
 		// secrets GUI — Flathub flatpak, NOT an apk (seahorse conflicts
