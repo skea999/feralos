@@ -759,10 +759,13 @@ echo 'dbus activation units live OK'
 			// The SSH exec has NO session env: the D-Bus client (and the awww
 			// daemon's WAYLAND_DISPLAY, spawned by the shell service on
 			// demand) resolves the session through XDG_RUNTIME_DIR — exported
-			// here to match the live login session (run
-			// 2026-12-02T00-36-38Z: the bare command failed with the D-Bus
-			// session unreachable).
-			checks["wayle_wallpaper"] = fmt.Sprintf("sh -c 'export XDG_RUNTIME_DIR=/run/user/$(id -u %s) DBUS_SESSION_BUS_ADDRESS=unix:path=/run/user/$(id -u %s)/bus; i=0; until wayle wallpaper set /usr/share/wallpapers/feralos-default.png >/dev/null 2>&1; do i=$((i+1)); [ $i -ge 30 ] && { echo \"wallpaper FAILED (awww daemon/engine)\"; exit 1; }; sleep 2; done; echo \"wallpaper OK\"'", cfg.InstalledUser, cfg.InstalledUser)
+			// here to match the live login session. The retry budget = 240s:
+			// the autologin session takes ~70s from power-on to shell-ready
+			// (measured, run 2026-12-02T01-18-30Z: the wayle-session log shows
+			// "niri session started" ~70s after boot) and the verify phase
+			// starts ~28s after the boot — 60s of retries missed it by a
+			// whisker (run 2026-12-02T01-03-15Z).
+			checks["wayle_wallpaper"] = fmt.Sprintf("sh -c 'export XDG_RUNTIME_DIR=/run/user/$(id -u %s) DBUS_SESSION_BUS_ADDRESS=unix:path=/run/user/$(id -u %s)/bus; i=0; until wayle wallpaper set /usr/share/wallpapers/feralos-default.png >/dev/null 2>&1; do i=$((i+1)); [ $i -ge 120 ] && { echo \"wallpaper FAILED (awww daemon/engine)\"; exit 1; }; sleep 2; done; echo \"wallpaper OK\"'", cfg.InstalledUser, cfg.InstalledUser)
 		}
 		// keyrack_flatpak: Key Rack (app.drey.KeyRack) is the niriWayle
 		// secrets GUI — Flathub flatpak, NOT an apk (seahorse conflicts
