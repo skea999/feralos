@@ -1282,21 +1282,28 @@ func (service *Service) bootAndVerifyTarget(ctx context.Context, cfg *RunConfig,
 		return RunResult{}, diagErr
 	}
 
-	// TEST-ONLY autologin for DEs WITHOUT a real-login flow (kde/cosmic):
-	// the VM disk is discarded after the run; the installer never writes
-	// this. niri/niriWayle do NOT autologin anymore (2026-11-18): their
-	// login_readiness check performs a REAL login through regreet (QMP
-	// typing) right after boot — with autologin active the greeter never
-	// spawns and typed credentials could never be accepted.
+	// TEST-ONLY autologin for the VM-verified DEs: the VM disk is discarded
+	// after the run; the installer never writes this. niri/niriWayle/
+	// niriAshell autologin through the greetd [initial_session] (session
+	// command = the DE session launcher; the greeter/regreet flow stays the
+	// REAL-login path — not exercised headless here). With initial_session
+	// active greetd never spawns the greeter, so a broken greeter cannot
+	// fail these runs (run 2026-12-03T00-32-49Z proved the converse: without
+	// the stanza the greeter died on the checkpath-corrected
+	// greetd:greetd /var/lib/greetd ownership — session.log redirect
+	// permission denied — and greetd exited with it).
 	//   kde:    sddm [Autologin] drop-in (Session=plasma, wayland)
 	//   cosmic: greetd [initial_session] in the FeralOS COSMIC greeter
 	//           config (start-cosmic)
 	var autoLoginErr error
 	switch cfg.DesktopEnvironment {
-	case desktopNiri, desktopNiriWayle:
+	case desktopNiri, desktopNiriWayle, desktopNiriAshell:
 		sessionCmd := "niri-session"
 		if cfg.DesktopEnvironment == desktopNiriWayle {
 			sessionCmd = "wayle-session"
+		}
+		if cfg.DesktopEnvironment == desktopNiriAshell {
+			sessionCmd = "ashell-session"
 		}
 		autoLoginErr = enableNiriTestAutologin(ctx, targetGuest, cfg.InstalledUser, sessionCmd)
 	case desktopKDE:
