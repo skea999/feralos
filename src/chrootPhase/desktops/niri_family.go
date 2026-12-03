@@ -1,0 +1,240 @@
+package desktops
+
+import (
+	"feralos/src/utils/config"
+	"feralos/src/utils/shell"
+	"fmt"
+	"strings"
+)
+
+// niriFamilyDE: the per-DE strings of the niri-family session desktops
+// (niriWayle | niriAshell — same install flow, different shell + package
+// names). Extracted 2026-12-03 so the flow lives ONCE (the golangci-lint
+// dupl gate flagged the former copy-paste files as 230 duplicate lines).
+type niriFamilyDE struct {
+	// the DE name as internal_rules/verify know it ("niriWayle" | "niriAshell")
+	label string
+	// the static niri base include dir the DE config package ships
+	baseInclude string
+	// the DE config package (the skel config.toml + the portals + the base.kdl)
+	configPkg string
+	// the DE greetd package (config.toml + the greeter script — the
+	// 2026-12-03 greetd split)
+	greetdPkg string
+	// the DE greeter script (the default_session command)
+	greeterScript string
+	// the /var/log session launcher log name
+	sessionLog string
+}
+
+func setupNiriFamilySessionDE(conf *config.Config, v *niriFamilyDE) error {
+	chroot := conf.Internal.ChrootDir
+	u := conf.User
+	// greeter groups + user dinit boot.d units live in the rules.
+	deRules := conf.Internal.DesktopEnvironments[u.DesktopEnvironment]
+
+	fmt.Printf("[INFO] Configuring %s desktop environment...\n", v.label)
+
+	// the greetd configuration is package-shipped (ADR-013, the 2026-12-03
+	// split): v.greetdPkg ow	// regreet.toml (greetd-config): static, no timezone key — regreet uses
+	// the system tz. Branding: niri-base-config.
+
+	// hide the bare upstream `niri` session from regreet (NoDisplay; the
+	// local edit survives niri upgrades as .apk-new).
+	if _, err := shell.ExecuteCmd(chroot, `grep -q '^NoDisplay=true' /usr/share/wayland-sessions/niri.desktop 2>/dev/null || printf 'NoDisplay=true\n' >> /usr/share/wayland-sessions/niri.desktop`); err != nil {
+		return fmt.Errorf("hide bare niri session from regreet: %w", err)
+	}
+
+	// greeter provisioning = greetd-config post-install. The greeter niri
+	// config stays installer-written (only variable: the layout).
+	greeterNiri := fmt.Sprintf(`input {
+    keyboard {
+        xkb {
+            layout "%s"
+        }
+    }
+}
+
+hotkey-overlay {
+    skip-at-startup
+}
+`, u.Keymap)
+	if err := writeFile(chroot, "/var/lib/greetd/.config/niri/config.kdl", greeterNiri); err != nil {
+		return fmt.Errorf("write greeter niri config: %w", err)
+	}
+
+	// login-shell trick (per-user, idempotent): passwd shell = the
+	// login-shell proxy so niri-session skips its bash re-exec; re-point
+	// it to fish + list in /etc/shells (pkexec requirement).
+	if _, err := shell.ExecuteCmd(chroot, fmt.Sprintf("usermod -s /usr/libexec/login-shell %s", u.UserName)); err != nil {
+		fmt.Printf("[WARNING] Failed to set %s shell to login-shell: %v\n", u.UserName, err)
+	}
+	if _, err := shell.ExecuteCmd(chroot, "ln -sf /usr/bin/fish /usr/libexec/login-shell"); err != nil {
+		fmt.Printf("[WARNING] Failed to re-point login-shell to fish: %v\n", err)
+	}
+	if _, err := shell.ExecuteCmd(chroot, "grep -qxF '/usr/libexec/login-shell' /etc/shells || echo '/usr/libexec/login-shell' >> /etc/shells"); err != nil {
+		fmt.Printf("[WARNING] Failed to list login-shell in /etc/shells: %v\n", err)
+	}
+
+	// session env via /etc/environment (pam_env). XDG_*_DESKTOP stays
+	// "niri": portal resolution + the xdg-su wrapper match on it.
+	environmentFile := fmt.Sprintf(`XDG_SESSION_DESKTOP=niri
+XDG_DATA_DIRS=/home/%s/.local/share/flatpak/exports/share:/var/lib/flatpak/exports/share:/usr/local/share:/usr/share:/home/%s/.nix-profile/share
+`, u.UserName, u.UserName)
+	if err := writeFile(chroot, "/etc/environment", environmentFile); err != nil {
+		return fmt.Errorf("write /etc/environment: %w", err)
+	}
+
+	// portals: the ADMIN-path override ships in v.configPkg
+	// (/etc/xdg-desktop-portal/niri-portals.conf: default=gtk, wlr
+	// Screenshot/ScreenCast, Secret=oo7-portal — no gnome-keyring here, so
+	// the org.freedesktop.secrets D-Bus name must be owned by oo7's
+	// portal). Precedence: user > /etc > /usr/share. The vendor
+	// /usr/share conf (Alpine's niri-portalsconf subpackage:
+	// gnome;gtk + gnome-keyring) is shadowed for the interfaces we pin;
+	// the xdg-desktop-portal-gnome 999 dummy keeps the real gnome backend
+	// out.
+
+	// user niri config = per-install parts only (layout + user-path
+	// XDG_DATA_DIRS); the static base (prefer-no-csd, env, xwayland, the
+	// full binds set) ships in v.configPkg and merges PER-PROPERTY via
+	// the absolute include (niri >=25.11). User edits here merge per-key
+	// over the base; never package-re-asserted on updates. Session
+	// services are supervised by the USER dinit instance turnstile starts
+	// at login — not spawned here.
+	userNiri := fmt.Sprintf(`// FeralOS %s — your niri config (installer-written, user-editable).
+// The STATIC base (prefer-no-csd, env, xwayland, the full binds set)
+// ships in %s and merges PER-PROPERTY via this include:
+//     include "%s/base.kdl"
+// Only the PER-INSTALL parts live here (layout + user-path XDG_DATA_DIRS).
+// To override a single bind, add your own binds block below — only the
+// keys you set change.
+
+include "%s/base.kdl"
+
+input {
+    keyboard {
+        xkb {
+            rules "evdev"
+            model "pc105"
+            layout "%s"
+        }
+    }
+}
+
+environment {
+    XDG_DATA_DIRS "/home/%s/.local/share/flatpak/exports/share:/var/lib/flatpak/exports/share:/usr/local/share:/usr/share:/home/%s/.nix-profile/share"
+}
+`, v.label, v.configPkg, v.baseInclude, u.Keymap, v.baseInclude, u.UserName, u.UserName)
+	if _, err := shell.ExecuteCmd(chroot, fmt.Sprintf("mkdir -p /home/%s/.config/niri", u.UserName)); err != nil {
+		return fmt.Errorf("mkdir user niri config dir: %w", err)
+	}
+	if err := writeFile(chroot, fmt.Sprintf("/home/%s/.config/niri/config.kdl", u.UserName), userNiri); err != nil {
+		return fmt.Errorf("write user niri config: %w", err)
+	}
+	// user dinit log files live under ~/.local/share/dinit (dinit logfile):
+	// dinit does NOT mkdir the parent, so the empty dir ships in the
+	// niri-base-config skel (0.4.0-r1) — busybox adduser copies empty
+	// skel dirs, so EVERY user (install-time via the adduser skel copy +
+	// future users) gets it; nothing to create here.
+	// Ownership BEFORE the seeds below: the mkdir/writes above ran as root.
+	if _, err := shell.ExecuteCmd(chroot, fmt.Sprintf("chown -R %s:%s /home/%s/.config /home/%s/.local", u.UserName, u.UserName, u.UserName, u.UserName)); err != nil {
+		return fmt.Errorf("chown user config: %w", err)
+	}
+
+	// the DE session config.toml: the SKEL copy (v.configPkg) lands at
+	// adduser — identical content, nothing to write here.
+
+	// NO DMS block in this DE (niri.go seeds settings.json/plugin_settings
+	// here): no dms-shell, no customPowerActionReboot, no session.json, no
+	// xdg-terminals.list/mimeapps.list seeds. Apps and defaults are
+	// per-install concerns for niriWayle v1.
+
+	// The sudoers NOPASSWD rule (/etc/sudoers.d/zz-power) ships in the
+	// feralos-reboot package (the wrapper's dinit sudo path needs it).
+
+	// gsettings INFRASTRUCTURE — FULLY package-materialized now:
+	// /etc/dconf/profile/user ships in niri-base-config AND its post-install
+	// compiles the (empty) system db at PACKAGE-install time — the edge/
+	// flatpak install runs BEFORE the desktop setup and the flatpak
+	// dconf writes need the compiled db (proof 2026-11-23T23-15-08Z:
+	// Key Rack hit "unable to open file /etc/dconf/db/local" when the
+	// materialization lived here). Nothing left in the installer.
+
+	// 8. NetworkManager is the network service for the niriWayle desktop
+	// (Wayle network module talks to NM): both statics ship in
+	// niri-base-config — /etc/NetworkManager/conf.d/10-manage.conf
+	// (managed=true) and /etc/network/interfaces reduced to loopback (it
+	// OVERWRITES the eth0-dhcp file internal.setupInterfaces wrote earlier;
+	// that write is dead in the niri-family flow).
+
+	// 10. groups: the session user's groups come from the rules (DE `groups`
+	// — incl. audio for /dev/snd, PipeWire); the greeter joins the DE
+	// `greeterGroups` (greetd re-owns /var/lib/greetd 0750 at boot —
+	// traversal needed). seat access via elogind D-Bus; render group absent
+	// on Alpine.
+	if _, err := shell.ExecuteCmd(chroot, fmt.Sprintf("usermod -aG %s greeter", strings.Join(deRules.GreeterGroups, ","))); err != nil {
+		fmt.Printf("[WARNING] Failed to add greeter to greeterGroups: %v\n", err)
+	}
+
+	// oo7 PAM wiring (the gnome-keyring analogue): greetd `auth` stashes
+	// the password, `session auto_start` (appended LAST so /run/user
+	// exists) hands it to the daemon's socket listener and unlocks the
+	// keyrings; a missing socket → the module execs /usr/bin/oo7-daemon =
+	// OUR recovery wrapper (dinitctl --user only — never unsupervised).
+	// /etc/pam.d/passwd override: a user `passwd` re-encrypts all keyrings
+	// (root chpasswd resets cannot sync — universal limit).
+	// first use: the daemon auto-creates an empty default keyring — any
+	// password binds it, the first secret persists it encrypted.
+	// the two pam_oo7 lines are ensured DETERMINISTICALLY in Go (exact-line
+	// dedupe, one write — never shell appends: user directive 2026-11-28,
+	// shared with niri.go since the DMS runs the same oo7 stack now).
+	if err := ensureOO7PamLines(chroot); err != nil {
+		fmt.Printf("[WARNING] Failed to ensure the oo7 greetd PAM lines: %v\n", err)
+	}
+	// /etc/pam.d/passwd ships in niri-base-config (SHARED by both niri-family
+	// desktops — one owner per path; Alpine ships none).
+	// Daemon log level — the INFO line "Received unlock request" is the
+	// end-to-end delivery proof (the harness oo7_pam_unlock runtime check
+	// greps it), but per user directive only enableDebug installs carry
+	// INFO logging. Written into the ADR-008 config the secrets wrapper
+	// (aports oo7-user-dinit) sources and exports before exec'ing the
+	// daemon, so it survives user-dinit respawns (dinitctl setenv would
+	// apply too late — boot.d starts the daemon before the session
+	// scripts run). Idempotent: set in place or append.
+	if err := ensureSecretsLogLevel(chroot, u.EnableDebug); err != nil {
+		fmt.Printf("[WARNING] Failed to set RUST_LOG for the oo7 daemon: %v\n", err)
+	}
+
+	// 12. turnstiled enablement is RULES-DRIVEN: the DE `services` map
+	// carries "turnstiled": "default" (internal_rules.yaml) — services.go
+	// enables it on both inits (OpenRC: rc-update default, unconditional;
+	// dinit: boot.d symlink resolving /lib/dinit.d first, /etc/dinit.d
+	// fallback — turnstiled ships in /etc/dinit.d). Nothing desktop-specific
+	// left here.
+
+	// 13. user session services: NOTHING to enable here — boot.d is
+	// self-declared by the packages (owner rule): every *-user-dinit that
+	// must autostart ships its own /usr/lib/dinit.d/user/boot.d link, so
+	// membership = "the package is installed" (the DE package lists
+	// already decide that). Session apps (polkit-agent/wayle/veila/wayvnc)
+	// are NOT in boot.d either — the session script (wayle-session, via
+	// niri-session's add-wants model) starts them after niri, so the
+	// greetd greeter session (greeter.sh, which never runs wayle-session)
+	// never gets desktop apps.
+
+	// 14. Final ownership sweep — seeded configs must never stay root-owned
+	// (per-seed chowns cover FILES; the mkdir-created DIRECTORIES need this
+	// sweep AFTER every seed).
+	if _, err := shell.ExecuteCmd(chroot, fmt.Sprintf("chown -R %s:%s /home/%s/.config /home/%s/.local", u.UserName, u.UserName, u.UserName, u.UserName)); err != nil {
+		return fmt.Errorf("final chown user config: %w", err)
+	}
+
+	// /var/log session logs (the 2026-12-03 logs policy): the user-dinit
+	// dir + the launcher log, owned by the primary user + logrotate.
+	if err := ensureSessionLogs(chroot, u.UserName, v.sessionLog); err != nil {
+		fmt.Printf("[WARNING] Failed to provision /var/log session logs: %v\n", err)
+	}
+	fmt.Printf("[INFO] %s desktop environment configured.\n", v.label)
+	return nil
+}
