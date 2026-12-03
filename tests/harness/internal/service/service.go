@@ -35,6 +35,34 @@ const aportsRepoSlug = "skea999/feralos-aports"
 // su login shell (fish) execs the file honoring the #!/bin/sh shebang.
 // Written to /tmp on the target right before the checks loop (quoted
 // heredoc = the content passes verbatim; $ stays for the target shell).
+// wallpaperCheckScript: the wallpaper probe = DE-aware. niriWayle sets
+// the wallpaper through the wayle CLI (D-Bus); niriAshell through awww
+// (the Wayland layer-shell client — issue feralos#16): resolve the
+// compositor socket first (the su -l env carries no WAYLAND_DISPLAY),
+// then img-set. Same 120x2s window for both.
+func wallpaperCheckScript(desktop string) string {
+	if desktop == desktopNiriAshell {
+		return `#!/bin/sh
+export XDG_RUNTIME_DIR=/run/user/$(id -u)
+for s in "$XDG_RUNTIME_DIR"/wayland-*; do
+    [ -S "$s" ] && export WAYLAND_DISPLAY="${s##*/}"
+done
+i=0
+err="(never ran)"
+until awww img /usr/share/wallpapers/feralos-default.png >/dev/null 2>&1; do
+    err=$(awww img /usr/share/wallpapers/feralos-default.png 2>&1 | tail -1)
+    i=$((i + 1))
+    [ $i -ge 120 ] && break
+    sleep 2
+done
+[ $i -lt 120 ] && { echo "wallpaper OK"; exit 0; }
+echo "wallpaper FAILED: $err"
+exit 1
+`
+	}
+	return wayleWallpaperCheckScript
+}
+
 const wayleWallpaperCheckScript = `#!/bin/sh
 export XDG_RUNTIME_DIR=/run/user/$(id -u)
 export DBUS_SESSION_BUS_ADDRESS=unix:path=$XDG_RUNTIME_DIR/bus
@@ -59,6 +87,7 @@ const (
 	sshUserSkea               = "skea"
 	desktopNiri               = "niri"
 	desktopNiriWayle          = "niriWayle"
+	desktopNiriAshell         = "niriAshell"
 	desktopKDE                = "kde"
 	desktopCosmic             = "cosmic"
 	// targetShutdownTimeout bounds the wait for the target VM to power off
@@ -1531,7 +1560,7 @@ func (service *Service) Verify(ctx context.Context, cfg *VerifyConfig) (VerifyRe
 	// /tmp is per-boot on the target. Quoted heredoc: the content passes
 	// verbatim; the $ vars stay for the target shell. The wayle_wallpaper
 	// check then runs it via su -l (user session context).
-	probeCmd := "cat > /tmp/wayle-wallpaper-check.sh <<'WEOF'\n" + wayleWallpaperCheckScript + "\nWEOF\nchmod 755 /tmp/wayle-wallpaper-check.sh"
+	probeCmd := "cat > /tmp/wayle-wallpaper-check.sh <<'WEOF'\n" + wallpaperCheckScript(cfg.DesktopEnvironment) + "\nWEOF\nchmod 755 /tmp/wayle-wallpaper-check.sh"
 	if err := guest.Run(verifyCtx, guestOpts, probeCmd, io.Discard, io.Discard); err != nil {
 		logHarness("WARNING: the wallpaper probe script write failed: %v\n", err)
 	}

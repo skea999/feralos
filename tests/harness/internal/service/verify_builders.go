@@ -747,10 +747,11 @@ echo 'dbus activation units live OK'
 		checks["niri_screenshot"] = fmt.Sprintf("uid=$(id -u %s); i=0; while [ $i -lt 60 ]; do s=$(ls /run/user/$uid/niri*.sock 2>/dev/null | head -1); if [ -n \"$s\" ]; then b=$(ls /home/%s/Pictures/Screenshots/*.png 2>/dev/null | wc -l); XDG_RUNTIME_DIR=/run/user/$uid WAYLAND_DISPLAY=wayland-1 NIRI_SOCKET=\"$s\" niri msg action screenshot-screen >/dev/null 2>&1; sleep 1; a=$(ls /home/%s/Pictures/Screenshots/*.png 2>/dev/null | wc -l); if [ \"$a\" -gt \"$b\" ]; then n=$(ls -t /home/%s/Pictures/Screenshots/*.png 2>/dev/null | head -1); if ! head -c 8 \"$n\" | od -An -tx1 | grep -q '89 50 4e 47 0d 0a 1a 0a'; then echo \"screenshot NOT a valid PNG: $n\"; exit 1; fi; echo \"screenshot OK (valid PNG): $n ($(wc -c < \"$n\") bytes)\"; exit 0; fi; fi; sleep 1; i=$((i+1)); 		done; echo 'screenshot failed'; exit 1", cfg.InstalledUser, cfg.InstalledUser, cfg.InstalledUser, cfg.InstalledUser)
 	}
 	// niriWayle-only checks — Wayle shell, Veila lock daemon, Raffi
-	// oo7 secrets trio — SHARED by both niri-family desktops (2026-11-28:
+	// oo7 secrets trio — SHARED by the niri-family desktops (2026-11-28:
 	// the DMS runs the same oo7 stack as niriWayle — gnome-keyring +
-	// seahorse are gone from the niri DE list).
-	if cfg.DesktopEnvironment == desktopNiriWayle || cfg.DesktopEnvironment == desktopNiri {
+	// seahorse are gone from the niri DE list; 2026-12-03: niriAshell
+	// joins — the same oo7 stack + Key Rack + the awww wallpaper chain).
+	if cfg.DesktopEnvironment == desktopNiriWayle || cfg.DesktopEnvironment == desktopNiri || cfg.DesktopEnvironment == desktopNiriAshell {
 		// oo7_secrets: gnome-keyring replacement — suite core + PAM module
 		// packages present (the unlock wiring has its own runtime check
 		// below).
