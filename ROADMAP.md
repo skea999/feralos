@@ -11,7 +11,7 @@ Standard, hackable Go installer for Alpine Linux with RAID + Btrfs. All four
 layouts Working; harness-verified. Refining for real hardware continues.
 
 ### Phase 2 — Desktop ✅
-Desktop environments Working: **niriWayle** (flagship — niri + Wayle shell +
+Desktop environments Working: **niriAshell** (flagship since 2026-12-03 — niri + Ashell bar + awww wallpaper +
 Veila + Raffi + oo7 secrets), niri, KDE Plasma, COSMIC. Remote desktop via
 wayvnc (loopback). Refining continues alongside real-hardware testing.
 

@@ -12,7 +12,7 @@ import (
 func SetupNiriAshell(conf *config.Config) error {
 	return setupNiriFamilySessionDE(conf, &niriFamilyDE{
 		label:         "niriAshell",
-		baseInclude:   "/usr/share/ashell/niri",
+		baseInclude:   "/usr/share/niri",
 		configPkg:     "ashell-config",
 		greetdPkg:     "greetd-ashell-config",
 		greeterScript: "greeter-ashell.sh",

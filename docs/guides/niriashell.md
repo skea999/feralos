@@ -1,0 +1,48 @@
+# niriAshell — the flagship desktop
+
+> **Flagship since 2026-12-03** (the flagship switch from niriWayle — user
+> directive). niriWayle ships as the previous flagship; nothing was removed.
+
+## Stack
+
+| Piece | Component | Package |
+|---|---|---|
+| Compositor | niri | `niri` (Alpine) |
+| Bar / tray / notifications | Ashell 0.12.1 (Rust, iced_layershell, niri-native) | `ashell` (feralos-aports) |
+| Wallpaper | awww-daemon (the swww successor) — the FeralOS default seeded ONCE per user home (marker `~/.config/wayle/.wallpaper-seeded`) | `awww` (Alpine) + `awww-session` |
+| Lock screen | Veila (ext-session-lock; the veilad daemon supervised by `veila.user`) | `veila` + `veila-session` |
+| Idle manager | stasis (`/etc/stasis/stasis.rune`: lock → niri dpms → loginctl suspend) | `stasis` |
+| Secrets | oo7 (gnome-keyring replacement) + PAM login auto-unlock + Key Rack GUI | `oo7`, `oo7-pam`, `oo7-server-user-dinit` |
+| Greeter | greetd + regreet on plain niri | `greetd`, `greetd-regreet`, `greetd-ashell-config`, `ashell-config` |
+| Session | `ashell-session` launcher (thin — the shared mechanics in `/usr/share/feralos/session-common.sh`) | `ashell-session` + `niri-user-dinit` |
+| Statics | skel config.toml (zero-config ready, hot-reload), niri base include, portals | `ashell-config`, `niri-base-config` |
+
+## Config layout (ADR-013 + the 2026-12-03 splits)
+
+- `/etc/greetd/config.toml` + `/etc/greetd/greeter-ashell.sh` — `greetd-ashell-config` (one greetd package per DE; `greetd-config` keeps only the general regreet.toml + the greeter provisioning).
+- `/etc/skel/.config/ashell/config.toml` — `ashell-config` (every user incl. future ones via the adduser skel copy).
+- `/usr/share/niri/base.kdl` — `niri-base-config` (the ONE static niri base; the per-user `~/.config/niri/config.kdl` includes it per-property).
+- `/var/log/ashell-session.log` — the session launcher log (ADR-015: ALL FeralOS logs under /var/log; installer pre-created, logrotated).
+- `/var/log/dinit/$USER/*.log` — the user dinit service logs.
+
+## Session startup
+
+greetd `[initial_session]` on harness runs, regreet on real installs →
+`ashell-session` → the shared session-common wait/env/start flow → the
+existence-filtered units loop: `ashell.user`, `awww.user`, `veila.user`,
+`polkit-agent.user`, `wayvnc.user`, `stasis.user` → `session_hold` holds the
+script as the greetd session lifetime.
+
+## Harness verification
+
+`tests/fixtures/variables/btrfs_standard_niriashell.yaml` — 103 checks incl.
+`wayle_wallpaper` (the DE-aware probe: `awww img` with the compositor socket
+resolved), `niri_user_dinit_runtime` (the DE stack), `greeter_config` (the
+split greetd packages). The reference fixture for the flagship.
+
+## Wayle differences
+
+No Wayle shell (no OSD/launcher/Raffi): Ashell owns bar/tray/notifications;
+the wallpaper = awww (the Wayle shell ships its own wallpaper management).
+Everything else = the shared niri-family infra: turnstile + per-user dinit,
+pipewire via `*-user-dinit`, portals, polkit agent, wayvnc, stasis, oo7.

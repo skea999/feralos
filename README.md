@@ -138,7 +138,7 @@ FeralOS is designed to be a real desktop distribution. Alpine has always been se
 - Replacing coreutils with uutils (Rust, no more `ls` segfaults)
 - Using fish as default shell (Rust, modern, user-friendly)
 - Using micro as editor (Go, intuitive, fast)
-- Shipping **niriWayle** as the flagship desktop: niri compositor + Wayle shell, Veila lock screen, Raffi launcher, oo7 secrets — see below
+- Shipping **niriAshell** as the flagship desktop: niri compositor + Ashell bar, awww wallpaper, Veila lock screen, oo7 secrets — see below
 - Also installable for convenience: **niri** (DMS shell), **KDE Plasma**, **COSMIC**
 - Remote access via **wayvnc** (user dinit, loopback), firewall via firewalld
 
@@ -193,7 +193,7 @@ Stack: **k3s** + **LINSTOR/Pirateus** as distributed storage backend for **Incus
 
 ## Project Status
 
-**Refined, actively developed.** The installer works and is harness-verified (up to 118 checks per fixture via the QEMU harness — all four desktop environments green; the flagship niriWayle fixture is the reference). Remaining: real-hardware validation and the open goals in `docs/intent/goals.md` (security-standards conformance + enterprise observability OOTB, Smart TV desktop, memory-safe aports builder, apk→Go port).
+**Refined, actively developed.** The installer works and is harness-verified (up to 118 checks per fixture via the QEMU harness — all four desktop environments green; the flagship niriAshell fixture is the reference). Remaining: real-hardware validation and the open goals in `docs/intent/goals.md` (security-standards conformance + enterprise observability OOTB, Smart TV desktop, memory-safe aports builder, apk→Go port).
 
 ### Installer Status
 

@@ -12,7 +12,7 @@ import (
 func SetupNiriWayle(conf *config.Config) error {
 	return setupNiriFamilySessionDE(conf, &niriFamilyDE{
 		label:         "niriWayle",
-		baseInclude:   "/usr/share/wayle/niri",
+		baseInclude:   "/usr/share/niri",
 		configPkg:     "wayle-config",
 		greetdPkg:     "greetd-wayle-config",
 		greeterScript: "greeter-wayle.sh",
