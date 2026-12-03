@@ -545,6 +545,47 @@ desktopEnvironments:
     # bus = raw-exec fallback through the shim).
     groups: ["video", "input", "audio", "plugdev", "netdev", "lpadmin"]
     greeterGroups: [video, input, greetd]
+  niriAshell:
+    packages: ["niri", "niri-portalsconf", "greetd", "greetd-regreet", "elogind", "ursine", "alacritty", "polkit-elogind", "xwayland-satellite", "xwayland", "mesa-dri-gallium", "xdg-desktop-portal-wlr", "xdg-desktop-portal-gtk", "turnstile", "wl-clipboard-rs", "ashell", "ashell-session", "awww", "veila", "stasis", "raffi", "raffi-toggle", "oo7", "matugen", "power-profiles-daemon", "dbus-user-dinit", "pipewire-user-dinit", "pipewire-pulse-user-dinit", "wireplumber-user-dinit", "wayland-wait-user-dinit", "polkit-agent-user-dinit", "wayvnc", "wayvnc-user-dinit", "networkmanager", "networkmanager-cli", "networkmanager-tui", "networkmanager-wifi", "wireless-regdb", "bluez", "wpa_supplicant", "wireguard-tools", "wtype", "i2c-tools", "dconf", "adwaita-icon-theme", "adw-gtk3", "font-inconsolata", "font-dejavu", "font-noto-cjk", "font-noto-emoji", "font-awesome", "font-noto", "font-noto-extra", "cosmic-edit", "cosmic-player", "cosmic-files", "eog", "evince", "file-roller", "libreoffice", "galculator", "firefox", "thunderbird", "gnome-firmware", "gnome-maps", "simple-scan", "obs-studio", "gst-libav", "cups", "cups-filters", "avahi", "sane", "sane-backends", "sane-utils", "sane-airscan", "greetd-config", "niri-base-config", "ashell-config"]
+    # Key Rack (app.drey.KeyRack) = the niriAshell secrets GUI — Flathub
+    # flatpak, NOT an apk: oo7-server and seahorse both ship
+    # /usr/share/dbus-1/services/org.freedesktop.secrets.service, so the
+    # seahorse apk CANNOT coexist with the oo7 stack (file conflict = the
+    # apk world stays permanently broken). nixpkgs only has Key Rack 0.4.0
+    # (too old). Flathub ships current 0.6.x (Rust + native oo7 client).
+    flatpakPackages: ["app.drey.KeyRack", "io.github.zarestia_dev.rclone-manager", "com.github.tchx84.Flatseal", "com.logseq.Logseq"]
+    # niriAshell: niri compositor + Ashell bar (status/tray/notifications/media/power menu)
+    # + Veila lock screen + Raffi launcher + oo7 secrets (gnome-keyring replacement).
+    # Shares the session infra with niri: turnstile + per-user dinit, pipewire
+    # stack via *-user-dinit, portals, polkit agent, wayvnc.
+    # ashell-session depends on niri-user-dinit (login-shell + niri user service)
+    # + stasis, and ships the ashell-session script + ashell.user/veila.user
+    # (veilad runs through the veilad-session env wrapper) + niriashell.desktop.
+    # stasis (context-aware idle manager; supervised stasis.user session service
+    # started by the session script; FeralOS system config /etc/stasis/stasis.rune
+    # = veila lock -> niri dpms -> loginctl suspend) is listed EXPLICITLY and
+    # also pulled via the ashell-session dependency; veila remains the lock
+    # screen (ext-session-lock; idle timing owned by stasis).
+    # Apps = productivity/media set + support (printing, scanning, Qt/KDE
+    # image+media plugins, adw-gtk3) + rclone-manager + Flatseal alongside
+    # Key Rack. Admin GUIs (cron/logs/disks/firewall) are NOT installed:
+    # ursine is the control center for those; Flatseal stays because Ursine
+    # does not edit Flatpak session-bus policies. simple-scan stays
+    # (Ursine's scanner page is SANE setup only; image scanning was removed
+    # upstream). NOT copied: the DMS shell packages (niri-only) and
+    # seahorse/gnome-keyring (oo7 + Key Rack own secrets; seahorse conflicts
+    # on org.freedesktop.secrets.service).
+    services: {"greetd": "default", "elogind": "default", "firewalld": "default", "polkit": "default", "cupsd": "default", "networkmanager": "default", "bluetooth": "default", "ursined": "default", "turnstiled": "default"}
+    # turnstiled: same dual-init wiring as niri (see above) — PAM → per-user
+    # dinit at login; enablement driven by services.go on both inits.
+    # ADR-010 R1 amendment: services alone drives both inits (see niri). PPD =
+    # dbus-activated on demand. upowerd/udisksd etc. are dbus system-activated
+    # on demand (Ashell queries org.freedesktop.UPower) — the supervision
+    # package (upower-dinit, daemon-named per R1b) is auto-installed by
+    # feralos-dbus-audit, never listed here; both inits work (OpenRC system
+    # bus = raw-exec fallback through the shim).
+    groups: ["video", "input", "audio", "plugdev", "netdev", "lpadmin"]
+    greeterGroups: [video, input, greetd]
   cosmic:
     packages: ["cosmic-session", "cosmic-term", "cosmic-greeter", "cosmic-edit", "cosmic-player", "cosmic-store", "cosmic-settings", "cosmic-screenshot", "cosmic-icons", "cosmic-initial-setup", "adwaita-icon-theme", "desktop-file-utils", "hicolor-icon-theme", "elogind", "dbus", "polkit", "ursine", "pipewire", "xdg-desktop-portal-cosmic", "turnstile", "dbus-session-materializer-user-dinit", "cosmic-applets-user-dinit"]
     services: {"cosmic-greeter": "default", "elogind": "default", "dbus": "default", "turnstiled": "default", "ursined": "default"}
