@@ -170,7 +170,28 @@ func buildGreeterChecks(cfg *VerifyConfig, checks map[string]string) {
 	if cfg.DesktopEnvironment != desktopNiri && cfg.DesktopEnvironment != desktopNiriWayle && cfg.DesktopEnvironment != desktopNiriAshell {
 		return
 	}
-	checks["greeter_config"] = `test -f /etc/greetd/config.toml && grep -q '^vt = 7' /etc/greetd/config.toml && grep -q 'command = "/etc/greetd/greeter.sh"' /etc/greetd/config.toml && grep -q 'user = "greeter"' /etc/greetd/config.toml && test -x /etc/greetd/greeter.sh && grep -q 'greeter-niri.sh' /etc/greetd/greeter.sh && s=/etc/greetd/greeter-niri.sh && { test -x "$s" || s=/etc/greetd/greeter-wayle.sh; } && test -x "$s" && grep -q regreet "$s" && grep -q niri "$s" && test -f /etc/greetd/regreet.toml && grep -q font_name /etc/greetd/regreet.toml && command -v regreet >/dev/null && command -v niri >/dev/null && id greeter >/dev/null 2>&1 && apk info -e greetd-config >/dev/null && { apk info -e dms-config >/dev/null || apk info -e wayle-config >/dev/null; } && test -L /usr/share/icons/hicolor/scalable/apps/feralos-logo.svg && echo 'greetd+regreet config valid' || echo 'greeter config INVALID'`
+	// DE-aware greeter script chain (ADR-013): the dispatcher probes all
+	// three DE scripts; the DE-specific script + package = whichever the
+	// install carries (dms-config | wayle-config | ashell-config — mutually
+	// exclusive, so exactly one is installed).
+	// DE-aware greeter validation (the 2026-12-03 greetd package split):
+	// greetd-config ships ONLY the general pieces (regreet.toml + the
+	// greeter provisioning post-install); each DE greetd package
+	// (greetd-wayle-config | greetd-dux-config | greetd-ashell-config)
+	// ships /etc/greetd/config.toml with the default_session command =
+	// its OWN greeter script directly — no dispatcher probing other
+	// desktops' scripts. One DE per install, so the check = per-DE.
+	greeterScript := map[string]string{
+		desktopNiri:       "greeter-niri.sh",
+		desktopNiriWayle:  "greeter-wayle.sh",
+		desktopNiriAshell: "greeter-ashell.sh",
+	}[cfg.DesktopEnvironment]
+	greetdPkg := map[string]string{
+		desktopNiri:       "greetd-dux-config",
+		desktopNiriWayle:  "greetd-wayle-config",
+		desktopNiriAshell: "greetd-ashell-config",
+	}[cfg.DesktopEnvironment]
+	checks["greeter_config"] = fmt.Sprintf(`test -f /etc/greetd/config.toml && grep -q '^vt = 7' /etc/greetd/config.toml && grep -q 'command = "/etc/greetd/%s"' /etc/greetd/config.toml && grep -q 'user = "greeter"' /etc/greetd/config.toml && test -x /etc/greetd/%s && grep -q regreet /etc/greetd/%s && grep -q niri /etc/greetd/%s && test -f /etc/greetd/regreet.toml && grep -q font_name /etc/greetd/regreet.toml && command -v regreet >/dev/null && command -v niri >/dev/null && id greeter >/dev/null 2>&1 && apk info -e greetd-config >/dev/null && apk info -e %s >/dev/null && test -f /var/log/greetd-session.log && test -L /usr/share/icons/hicolor/scalable/apps/feralos-logo.svg && echo 'greetd+regreet config valid' || echo 'greeter config INVALID'`, greeterScript, greeterScript, greeterScript, greeterScript, greetdPkg)
 	// Real-login timing: measured by the special-cased verifyLoginReadiness
 	// (login_readiness.go) — a real greetd->regreet->Wayle login with QMP
 	// keyboard input. This string is a placeholder (never executed as a

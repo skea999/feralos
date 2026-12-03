@@ -38,6 +38,42 @@ func Setup(conf *config.Config) error {
 	return fn(conf)
 }
 
+// ensureSessionLogs provisions the /var/log session log paths for a
+// desktop (the 2026-12-03 logs policy: ALL FeralOS logs under /var/log):
+// the user-dinit log dir (the *-user-dinit units log to
+// /var/log/dinit/$USER — turnstile guarantees USER= in the spawned
+// daemon env) and the DE session launcher log, both owned by the primary
+// user, plus the logrotate drop-in (idempotent — written in full every
+// run). sessionLogFile = "" skips the launcher log (the niri DE has no
+// launcher script log; niri logs through the niri user service unit).
+func ensureSessionLogs(chroot, username, sessionLogFile string) error {
+	if _, err := shell.ExecuteCmd(chroot, fmt.Sprintf(
+		"install -d -o %s -g %s -m 750 /var/log/dinit/%s", username, username, username)); err != nil {
+		return fmt.Errorf("create the user dinit log dir: %w", err)
+	}
+	if sessionLogFile != "" {
+		if _, err := shell.ExecuteCmd(chroot, fmt.Sprintf(
+			"touch /var/log/%s && chown %s:%s /var/log/%s && chmod 644 /var/log/%s",
+			sessionLogFile, username, username, sessionLogFile, sessionLogFile)); err != nil {
+			return fmt.Errorf("create the session log: %w", err)
+		}
+	}
+	const rotateConf = `/var/log/dinit/*/*.log /var/log/greetd-session.log /var/log/wayle-session.log /var/log/ashell-session.log {
+	weekly
+	rotate 4
+	size 10M
+	compress
+	missingok
+	notifempty
+	copytruncate
+}
+`
+	if err := shell.WriteFile(chroot, "/etc/logrotate.d/feralos-session-logs", []byte(rotateConf), 0644); err != nil {
+		return fmt.Errorf("write the session logrotate drop-in: %w", err)
+	}
+	return nil
+}
+
 // ensureOO7PamLines makes /etc/pam.d/greetd carry the oo7 keyring lines
 // EXACTLY ONCE (both niri-family desktops): the file is read, every
 // existing line is NORMALIZED (whitespace-collapsed) and compared against

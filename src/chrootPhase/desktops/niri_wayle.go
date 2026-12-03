@@ -21,8 +21,10 @@ func SetupNiriWayle(conf *config.Config) error {
 
 	fmt.Println("[INFO] Configuring niriWayle desktop environment...")
 
-	// greetd config.toml + greeter.sh are package-shipped (ADR-013):
-	// greetd-config (common) + dms-config/wayle-config (DE-specific script).
+	// the greetd configuration is package-shipped (ADR-013, the 2026-12-03
+	// split): greetd-wayle-config owns config.toml + greeter-wayle.sh for
+	// niriWayle; greetd-config keeps the general bits (regreet.toml + the
+	// greeter provisioning post-install).
 
 	// regreet.toml (greetd-config): static, no timezone key — regreet uses
 	// the system tz. Branding: niri-base-config.
@@ -218,6 +220,11 @@ environment {
 		return fmt.Errorf("final chown user config: %w", err)
 	}
 
+	// /var/log session logs (the 2026-12-03 logs policy): the user-dinit
+	// dir + the launcher log, owned by the primary user + logrotate.
+	if err := ensureSessionLogs(chroot, u.UserName, "wayle-session.log"); err != nil {
+		fmt.Printf("[WARNING] Failed to provision /var/log session logs: %v\n", err)
+	}
 	fmt.Println("[INFO] niriWayle desktop environment configured.")
 	return nil
 }

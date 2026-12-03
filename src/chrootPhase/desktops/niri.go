@@ -30,8 +30,10 @@ func SetupNiri(conf *config.Config) error {
 
 	fmt.Println("[INFO] Configuring niri desktop environment...")
 
-	// greetd config.toml + greeter.sh are package-shipped (ADR-013):
-	// greetd-config (common) + dms-config/wayle-config (DE-specific script).
+	// the greetd configuration is package-shipped (ADR-013, the 2026-12-03
+	// split): greetd-dux-config owns config.toml + greeter-niri.sh for the
+	// niri DE; greetd-config keeps the general bits (regreet.toml + the
+	// greeter provisioning post-install).
 
 	// regreet.toml (greetd-config): ONE shared static file, no timezone
 	// key — regreet uses the system tz. Branding + greeter provisioning:
@@ -259,6 +261,11 @@ XDG_DATA_DIRS=/home/%s/.local/share/flatpak/exports/share:/var/lib/flatpak/expor
 		return fmt.Errorf("final chown user config: %w", err)
 	}
 
+	// /var/log session logs (the 2026-12-03 logs policy): the user-dinit
+	// dir (the niri DE has no launcher script log).
+	if err := ensureSessionLogs(chroot, u.UserName, ""); err != nil {
+		fmt.Printf("[WARNING] Failed to provision /var/log session logs: %v\n", err)
+	}
 	fmt.Println("[INFO] niri desktop environment configured.")
 	return nil
 }
