@@ -944,6 +944,12 @@ func (service *Service) RunInstall(ctx context.Context, cfg *RunConfig) (RunResu
 	}
 	defer installerLogFile.Close()
 
+	// SKEA_NONINTERACTIVE_DECISION=fail (2026-12-03 user directive): the
+	// installer's non-interactive error gate (shell.ExecuteCmd) must ABORT
+	// on a failed step, not "ignore and continue" — the ignore choice let a
+	// broken install reach verification (the bootstrap integrity failures
+	// kept a run alive with a half-installed alpine-base). ignoreErrors and
+	// the non-interactive decision = BOTH fail-loud now.
 	installScript := `set -eu
 cd ` + shellQuote(remoteRepoRoot) + `
 chmod +x ./setup.sh
@@ -956,7 +962,7 @@ setupStatus=0
 env -u http_proxy -u https_proxy -u HTTP_PROXY -u HTTPS_PROXY -u ALL_PROXY -u all_proxy -u no_proxy -u NO_PROXY \
 	sudo env PATH="$(pwd)/.skea-harness-bin:/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin" \
 	SKEA_HARNESS_LOCAL_REPO="$(pwd)" \
-	SKEA_NONINTERACTIVE=1 SKEA_NONINTERACTIVE_DECISION=ignore \
+	SKEA_NONINTERACTIVE=1 SKEA_NONINTERACTIVE_DECISION=fail \\
 	bash ./setup.sh --test "$(pwd)" -config "$(pwd)/variables.yaml" || setupStatus=$?
 
 if [ "$setupStatus" -ne 0 ]; then
