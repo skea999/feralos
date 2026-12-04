@@ -81,7 +81,7 @@ func ExecuteCmd(chroot string, cmd string) (string, error) {
 
 // ExecuteCmdWithAllowFail executes a command and optionally treats exit code != 0 as success.
 // Use allowFail=true for commands like "apk del" that may legitimately fail.
-// Use critical=true to force failure even when SKEA_NONINTERACTIVE=ignore (for luksFormat, passwd, etc.).
+// Use critical=true for steps that must ALWAYS abort on failure (luksFormat, passwd, ... — they bypass ignoreErrors and the non-interactive no-prompt rule).
 func ExecuteCmdWithAllowFail(chroot string, cmd string, allowFail bool, critical bool) (string, error) {
 	tag, prefix := logContext(chroot)
 	return runWithRetry(cmd, tag, prefix, func(ctx context.Context) *exec.Cmd {
@@ -212,24 +212,30 @@ func runWithRetry(logCmd, tag, prefix string, buildCmd func(context.Context) *ex
 			continue
 		}
 
-		// After 3 failures
+		// After 3 failures — the UNIFIED error decision (ADR-016, the
+		// 2026-12-03 unification: the former SECOND gate
+		// SKEA_NONINTERACTIVE_DECISION=ignore|skip did exactly what
+		// SKEA_IGNORE_ERRORS does and the two flags could disagree).
+		// Order:
+		//   1. critical steps (luksFormat, passwd, ...) ALWAYS abort — a
+		//      failed data-destroying step can never yield an installable
+		//      system, best-effort or not;
+		//   2. SKEA_IGNORE_ERRORS=1 (the config ignoreErrors) = best-effort:
+		//      log [ERROR][IGNORED] and continue;
+		//   3. SKEA_NONINTERACTIVE=1 = no human to ask: follow the same
+		//      ignoreErrors flag (abort unless best-effort);
+		//   4. otherwise interactive: ask retry/continue.
+		if critical {
+			return "", fmt.Errorf("critical command failed after %d attempts: %s: %w", MaxRetries, logCmd, lastErr)
+		}
 		if os.Getenv("SKEA_IGNORE_ERRORS") == "1" {
 			fmt.Printf("[ERROR][IGNORED] command failed (ignoreErrors=true): %s: %v\n", logCmd, lastErr)
 			return lastStdout, nil
 		}
-
-		if os.Getenv("SKEA_NONINTERACTIVE") == "1" && !critical {
-			decision := strings.ToLower(os.Getenv("SKEA_NONINTERACTIVE_DECISION"))
-			switch decision {
-			case "ignore", "skip":
-				fmt.Printf("[WARNING] Non-interactive mode: ignoring error and continuing.\n")
-				return lastStdout, nil
-			default:
-				fmt.Printf("[CRITICAL] Non-interactive mode: aborting script.\n")
-				return "", fmt.Errorf("command failed after %d attempts: %s: %w", MaxRetries, logCmd, lastErr)
-			}
+		if os.Getenv("SKEA_NONINTERACTIVE") == "1" {
+			fmt.Printf("[CRITICAL] Non-interactive mode: aborting script.\n")
+			return "", fmt.Errorf("command failed after %d attempts: %s: %w", MaxRetries, logCmd, lastErr)
 		}
-
 		// Ask user
 		if askUserDecision() {
 			attempt = 0 // outer for increments back to 1

@@ -14,9 +14,8 @@ import (
 // Environment knobs driving the failure-handling branches (constants to keep
 // goconst quiet and the tests readable).
 const (
-	envIgnoreErrors           = "SKEA_IGNORE_ERRORS"
-	envNonInteractive         = "SKEA_NONINTERACTIVE"
-	envNonInteractiveDecision = "SKEA_NONINTERACTIVE_DECISION"
+	envIgnoreErrors   = "SKEA_IGNORE_ERRORS"
+	envNonInteractive = "SKEA_NONINTERACTIVE"
 
 	// promptText is the interactive ask-loop prompt (asserted to prove the
 	// branch was actually reached).
@@ -192,7 +191,6 @@ func TestExecuteCmdIgnoreErrors(t *testing.T) {
 func TestExecuteCmdNonInteractiveAbort(t *testing.T) {
 	t.Setenv(envIgnoreErrors, "")
 	t.Setenv(envNonInteractive, "1")
-	t.Setenv(envNonInteractiveDecision, "")
 	stdin := setTestStdin(t, "SHOULD-NOT-BE-READ\n")
 	snapshot := captureOutput(t)
 	cmd, attempts := retryCounter(t)
@@ -215,15 +213,18 @@ func TestExecuteCmdNonInteractiveAbort(t *testing.T) {
 	}
 }
 
-func TestExecuteCmdNonInteractiveIgnoreDecision(t *testing.T) {
+func TestExecuteCmdNonInteractiveFailsLoud(t *testing.T) {
+	// ADR-016: SKEA_NONINTERACTIVE=1 alone (no best-effort flag) = the
+	// failed step ABORTS — there is no human to ask and the ignoreErrors
+	// flag was not set. The former SKEA_NONINTERACTIVE_DECISION=ignore
+	// second gate was removed (it duplicated SKEA_IGNORE_ERRORS).
 	t.Setenv(envIgnoreErrors, "")
 	t.Setenv(envNonInteractive, "1")
-	t.Setenv(envNonInteractiveDecision, "ignore")
 	captureOutput(t)
 	cmd, attempts := retryCounter(t)
 
-	if _, err := ExecuteCmd("", cmd); err != nil {
-		t.Fatalf("ExecuteCmd with decision=ignore = %v, want nil", err)
+	if _, err := ExecuteCmd("", cmd); err == nil {
+		t.Fatal("ExecuteCmd non-interactive without ignoreErrors = nil, want the abort error")
 	}
 	if n := attempts(); n != MaxRetries {
 		t.Errorf("attempts = %d, want %d", n, MaxRetries)
@@ -344,7 +345,6 @@ func TestExecuteCmdStopAbortsViaHook(t *testing.T) {
 func TestExecuteCmdTimeoutRetryThenError(t *testing.T) {
 	t.Setenv(envIgnoreErrors, "")
 	t.Setenv(envNonInteractive, "1")
-	t.Setenv(envNonInteractiveDecision, "")
 	setShortTimeout(t)
 	snapshot := captureOutput(t)
 	cmd, attempts := timeoutCounter(t)
@@ -421,7 +421,6 @@ func TestExecuteCmdTimeoutIgnoreErrors(t *testing.T) {
 func TestExecuteCmdArgsTimeout(t *testing.T) {
 	t.Setenv(envIgnoreErrors, "")
 	t.Setenv(envNonInteractive, "1")
-	t.Setenv(envNonInteractiveDecision, "")
 	setShortTimeout(t)
 	captureOutput(t)
 

@@ -93,7 +93,7 @@ func main() {
 	// The SB activation itself = the PK write that enroll-keys performs
 	// right after.
 	// The check = OUTPUT-BASED on purpose: ExecuteCmd SWALLOWS command
-	// errors under SKEA_NONINTERACTIVE=ignore (the harness mode), so an
+	// errors under SKEA_IGNORE_ERRORS=1 (the harness best-effort mode — ADR-016), so an
 	// err-based gate never fires. The ls prints the matched filename when
 	// the variable exists and NOTHING when it does not.
 	lsOut, _ := shell.ExecuteCmd("", "ls /sys/firmware/efi/efivars/SetupMode-* 2>/dev/null")

@@ -944,12 +944,11 @@ func (service *Service) RunInstall(ctx context.Context, cfg *RunConfig) (RunResu
 	}
 	defer installerLogFile.Close()
 
-	// SKEA_NONINTERACTIVE_DECISION=fail (2026-12-03 user directive): the
-	// installer's non-interactive error gate (shell.ExecuteCmd) must ABORT
-	// on a failed step, not "ignore and continue" — the ignore choice let a
-	// broken install reach verification (the bootstrap integrity failures
-	// kept a run alive with a half-installed alpine-base). ignoreErrors and
-	// the non-interactive decision = BOTH fail-loud now.
+	// SKEA_NONINTERACTIVE=1 = no prompts (a machine cannot answer). The
+	// ERROR decision = ONE flag: SKEA_IGNORE_ERRORS, forwarded by the
+	// installer config from the fixture's ignoreErrors (ADR-016 — the
+	// former DECISION=ignore second gate let a broken install reach
+	// verification; user directive 2026-12-03: fail-loud).
 	installScript := `set -eu
 cd ` + shellQuote(remoteRepoRoot) + `
 chmod +x ./setup.sh
@@ -962,7 +961,7 @@ setupStatus=0
 env -u http_proxy -u https_proxy -u HTTP_PROXY -u HTTPS_PROXY -u ALL_PROXY -u all_proxy -u no_proxy -u NO_PROXY \
 	sudo env PATH="$(pwd)/.skea-harness-bin:/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin" \
 	SKEA_HARNESS_LOCAL_REPO="$(pwd)" \
-	SKEA_NONINTERACTIVE=1 SKEA_NONINTERACTIVE_DECISION=fail \\
+	SKEA_NONINTERACTIVE=1 \
 	bash ./setup.sh --test "$(pwd)" -config "$(pwd)/variables.yaml" || setupStatus=$?
 
 if [ "$setupStatus" -ne 0 ]; then
@@ -3544,7 +3543,7 @@ func runSbctlOnTarget(ctx context.Context, targetGuest guest.Options, repoRoot s
 	// /opt/feralos/bin/feralos-secureboot — no build/copy needed.
 	script := `set -eu
 export SKEA_NONINTERACTIVE=1
-export SKEA_NONINTERACTIVE_DECISION=ignore
+export SKEA_IGNORE_ERRORS=1
 [ -x /root/debug.sh ] && sh /root/debug.sh || true
 [ -x /opt/feralos/bin/feralos-secureboot ] && /opt/feralos/bin/feralos-secureboot || true
 `
@@ -3576,7 +3575,7 @@ func runTPMOnTarget(ctx context.Context, targetGuest guest.Options, password str
 	// kills the binding (server stabilization, user request 2026-11-29).
 	script := `set -eu
 export SKEA_NONINTERACTIVE=1
-export SKEA_NONINTERACTIVE_DECISION=ignore
+export SKEA_IGNORE_ERRORS=1
 export SKEA_LUKS_PASSWORD=` + shellQuote(password) + `
 rm -f /var/log/feralos-tpm.log
 setsid sh -c '/opt/feralos/bin/feralos-tpm > /var/log/feralos-tpm.log 2>&1' </dev/null >/dev/null 2>&1 &

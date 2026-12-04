@@ -142,7 +142,7 @@ Standard core, pluggable data — installer logic never changes, storage layouts
 
 ## Error Handling (`unattended` vs `ignoreErrors`)
 
-**`unattended: true`** skips manual input prompts ONLY. **`ignoreErrors: true`** (default `false`) = best-effort install: failures logged (`[ERROR][IGNORED] ...`) and install CONTINUES (env `SKEA_IGNORE_ERRORS=1`, honored by `shell.ExecuteCmd`/`WriteFile`). Harness runs are ALWAYS best-effort — verification judges what works.
+**`unattended: true`** skips manual input prompts ONLY. **`ignoreErrors`** (default **`false` = FAIL-LOUD, user directive 2026-12-03 — ADR-016**) = best-effort install: failures logged (`[ERROR][IGNORED] ...`) and install CONTINUES (env `SKEA_IGNORE_ERRORS=1`, honored by `shell.ExecuteCmd`/`WriteFile`). **`ignoreErrors` = the ONLY error decision flag** — the former `SKEA_NONINTERACTIVE_DECISION` second gate was REMOVED (ADR-016; `SKEA_NONINTERACTIVE` = no-prompts only, and it follows `ignoreErrors`). The harness forwards the fixture's value to the runner; an installer error fails the harness run. Every fixture in `tests/fixtures/variables/` = `false` explicitly; `critical` steps (luksFormat, passwd) always abort.
 
 → Details: `docs/architecture/overview.md#Error Handling`, `docs/guides/variables.md` (Options table), `src/utils/config/config.go`, `src/utils/shell/execute.go`
 

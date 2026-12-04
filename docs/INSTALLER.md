@@ -407,7 +407,7 @@ nothing dbus-activatable may run unsupervised:
 
 ## Error Handling
 
-- **Non-interactive mode**: `SKEA_NONINTERACTIVE=1` + `SKEA_NONINTERACTIVE_DECISION=ignore|stop`
+- **Non-interactive mode**: `SKEA_NONINTERACTIVE=1` (no prompts); the error decision = ONE flag, `SKEA_IGNORE_ERRORS` (ADR-016)
 - **ExecuteCmd**: Unified command execution with logging, retry (3 attempts), and user feedback
 - **File writes**: `shell.WriteFile`/`shell.WriteFileAppend` — logged direct writes on the chroot mount (ADR-004); the `echo '<escaped>' > path` shell pattern is forbidden for new code
 - **Logging**: Timestamp + command, stdout/stderr, exit code, duration
@@ -436,5 +436,6 @@ cd src && go build -o ../feralos_tpm ./firstBoot/tpm/
 sudo ./feralos_installer -config variables.yaml
 
 # Run with non-interactive mode
-SKEA_NONINTERACTIVE=1 SKEA_NONINTERACTIVE_DECISION=ignore sudo ./feralos_installer -config variables.yaml
+SKEA_NONINTERACTIVE=1 sudo ./feralos_installer -config variables.yaml            # aborts on the first failed step
+SKEA_IGNORE_ERRORS=1 sudo ./feralos_installer -config variables.yaml            # best-effort: logs and continues
 ```

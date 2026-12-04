@@ -58,7 +58,7 @@ sudo bash <(curl -fsSL https://raw.githubusercontent.com/skea999/feralos/main/se
 
 5. **Wait** — partitioning → LUKS → Btrfs → bootstrap → chroot → UKI. ~5-10 min. Reboot, remove USB.
 
-Non-interactive: `SKEA_NONINTERACTIVE=1 SKEA_NONINTERACTIVE_DECISION=ignore sudo ./feralos_installer -config variables.yaml` (see `docs/INSTALLER.md#non-interactive`)
+Non-interactive: `SKEA_NONINTERACTIVE=1 sudo ./feralos_installer -config variables.yaml` (see `docs/INSTALLER.md#non-interactive`)
 
 ## Post-Install — First Boot
 
