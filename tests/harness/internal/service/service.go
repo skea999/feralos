@@ -2909,7 +2909,7 @@ func writeHarnessVariables(cfg *RunConfig, keyPair guest.KeyPair, outputPath, al
 	}
 	content := fmt.Sprintf(`variables:
   unattended: true
-  ignoreErrors: true
+  ignoreErrors: %s
   enableEdgeRepos: %s
 
 %s
@@ -2956,6 +2956,7 @@ func writeHarnessVariables(cfg *RunConfig, keyPair guest.KeyPair, outputPath, al
     - qemu-img
     - qemu-modules
 `,
+		yn(cfg.IgnoreErrors),
 		yn(cfg.EnableEdgeRepos),
 		disksYaml,
 		cfg.InstalledUser,
