@@ -4099,6 +4099,17 @@ func formatCheckTable(checks map[string]CheckResult) string {
 			status = "🔴 FAIL"
 		}
 		detail := strings.ReplaceAll(check.Detail, "Warning: Permanently added '[127.0.0.1]:2223' (ED25519) to the list of known hosts.", "")
+		if name == "session_logs" {
+			// the diagnosis row: render IN FULL — the launcher milestones =
+			// the reason a session died (ADR-015 evidence); newlines = <br>
+			// for the markdown table.
+			detail = strings.TrimSpace(strings.Join(strings.Split(strings.TrimSpace(detail), "\n"), "<br>"))
+			if detail == "" {
+				detail = "—"
+			}
+			sb.WriteString(fmt.Sprintf("| %s | %s | %s |\n", name, status, detail))
+			continue
+		}
 		detail = strings.ReplaceAll(detail, "\n", " ")
 		detail = strings.Join(strings.Fields(detail), " ")
 		detail = strings.TrimSpace(detail)
