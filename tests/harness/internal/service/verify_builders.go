@@ -197,6 +197,15 @@ func buildGreeterChecks(cfg *VerifyConfig, checks map[string]string) {
 	// keyboard input. This string is a placeholder (never executed as a
 	// shell command; Verify intercepts it before guest.Output).
 	checks["login_readiness"] = "special-case: verifyLoginReadiness"
+	// session_logs: the launcher's own milestones (the /var/log policy =
+	// ADR-015: the logs SURVIVE the session death — this check = why).
+	// The DE launcher log + the user dinit state at check time.
+	sessionLog := map[string]string{
+		desktopNiri:       "niri-session.log",
+		desktopNiriWayle:  "wayle-session.log",
+		desktopNiriAshell: "ashell-session.log",
+	}[cfg.DesktopEnvironment]
+	checks["session_logs"] = fmt.Sprintf(`echo '=== /var/log/%s (launcher milestones) ==='; cat /var/log/%s 2>/dev/null || echo '(no launcher log — the launcher never ran or the pre-create failed)'; echo '=== user dinit services ==='; su -l %s -s /bin/sh -c 'dinitctl --user list 2>&1 | head -20' || echo '(no user dinit control socket)'; echo '=== /run/user ==='; ls /run/user/ 2>/dev/null; echo '=== greeter session log ==='; tail -5 /var/log/greetd-session.log 2>/dev/null | cut -c1-160`, sessionLog, sessionLog, cfg.InstalledUser)
 }
 
 // buildSecurityStackChecks — security-variable domains (ADR-014, the
