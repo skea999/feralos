@@ -1583,7 +1583,11 @@ func (service *Service) Verify(ctx context.Context, cfg *VerifyConfig) (VerifyRe
 	// At-rest footprint: GUARANTEED-FIRST pre-pass (Go map iteration order is
 	// random — these two must measure the pristine post-boot state before any
 	// other check touches the system). Absolute values, informational.
-	for _, name := range []string{"rest_disk_usage", "rest_ram_usage"} {
+	// session_logs first-of-all: the launcher milestones = the diagnosis
+	// for a dead session (run 2026-12-04T21-25-31Z: registered as a normal
+	// check it landed AFTER the budget in the random map order — the
+	// evidence check itself died of the flood it was meant to explain).
+	for _, name := range []string{"session_logs", "rest_disk_usage", "rest_ram_usage"} {
 		if command, ok := checks[name]; ok {
 			delete(checks, name)
 			output, err := guest.Output(verifyCtx, guestOpts, command)
