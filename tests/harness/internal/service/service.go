@@ -4116,8 +4116,8 @@ func formatCheckTable(checks map[string]CheckResult) string {
 		if detail == "" {
 			detail = "—"
 		}
-		if len(detail) > 100 {
-			detail = detail[:97] + "..."
+		if len(detail) > 500 {
+			detail = detail[:497] + "..."
 		}
 		detail = strings.ReplaceAll(detail, "|", "\\|")
 		sb.WriteString(fmt.Sprintf("| %s | %s | %s |\n", name, status, detail))
