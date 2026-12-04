@@ -2929,7 +2929,7 @@ func writeHarnessVariables(cfg *RunConfig, keyPair guest.KeyPair, outputPath, al
 
   mirror: "%s"
   arch: "x86_64"
-  branch: "latest-stable"
+  branch: "v3.24"
 %s
 
   diskLayout: "%s"

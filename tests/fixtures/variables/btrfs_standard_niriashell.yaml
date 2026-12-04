@@ -14,7 +14,7 @@ variables:
   keymap: it
   mirror: https://dl-cdn.alpinelinux.org/alpine
   arch: x86_64
-  branch: latest-stable
+  branch: v3.24
   diskLayout: btrfsStandard
   desktopEnvironment: "niriAshell"
   videoDriver: virtio
