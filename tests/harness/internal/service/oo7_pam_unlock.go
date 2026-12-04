@@ -106,7 +106,7 @@ func resolveInstalledPassword(cfg *VerifyConfig) (string, error) {
 // (grep prints "0" AND exits 1, so the fallback appends another). Runs
 // under the verify transport's `sh -lc`.
 func oo7UnlockRequestCountCmd(user string) string {
-	return fmt.Sprintf("c=$(grep -cF 'Received unlock request' /home/%s/.local/share/dinit/secrets.log 2>/dev/null); echo ${c:-0}", user)
+	return fmt.Sprintf("c=$(grep -cF 'Received unlock request' /var/log/dinit/%s/secrets.log 2>/dev/null); echo ${c:-0}", user)
 }
 
 // oo7UnlockRequestCount runs the snippet and parses the number. Parses the

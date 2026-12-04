@@ -422,10 +422,11 @@ func buildDesktopChecks(cfg *VerifyConfig, checks map[string]string) {
 	if isNiriFamily {
 		var base string
 		switch cfg.DesktopEnvironment {
-		case desktopNiriWayle:
-			base = "/usr/share/wayle/niri/base.kdl"
-		case desktopNiriAshell:
-			base = "/usr/share/ashell/niri/base.kdl"
+		case desktopNiriWayle, desktopNiriAshell:
+			// the 2026-12-03 base.kdl dedup: ONE shared static base
+			// (niri-base-config ships /usr/share/niri/base.kdl; the wayle
+			// and ashell copies were byte-identical, diff-proven)
+			base = "/usr/share/niri/base.kdl"
 		default:
 			base = "/usr/share/dms/niri/base.kdl"
 		}
@@ -475,7 +476,15 @@ exit $fail`
 		[ $fail -eq 0 ] && echo 'dms config packages OK (niri base.kdl + shared static regreet + greeter provisioning)'
 		exit $fail`
 		}
-		checks["greetd_config"] = "ls /etc/greetd/config.toml /etc/greetd/greeter.sh /etc/greetd/regreet.toml /var/lib/greetd/.config/niri/config.kdl && test -x /etc/greetd/greeter.sh && [ \"$(id -u greeter)\" -lt 1000 ] && echo \"greeter is a system user (hidden from ReGreet's UID-filtered list)\""
+		// the 2026-12-03 greetd split: greeter.sh dispatcher = GONE; the
+		// default_session command = the DE greeter script directly
+		// (greetd-<de>-config owns config.toml + the script).
+		deGreeter := map[string]string{
+			desktopNiri:       "greeter-niri.sh",
+			desktopNiriWayle:  "greeter-wayle.sh",
+			desktopNiriAshell: "greeter-ashell.sh",
+		}[cfg.DesktopEnvironment]
+		checks["greetd_config"] = fmt.Sprintf("ls /etc/greetd/config.toml /etc/greetd/regreet.toml /var/lib/greetd/.config/niri/config.kdl && grep -q 'command = \"/etc/greetd/%s\"' /etc/greetd/config.toml && test -x /etc/greetd/%s && [ \"$(id -u greeter)\" -lt 1000 ] && echo \"greeter is a system user (hidden from ReGreet's UID-filtered list)\"", deGreeter, deGreeter)
 		// greetd_socket: greetd daemon alive (IPC socket). Runtime complement
 		// to the static greetd_config check. Works on BOTH init systems —
 		// regreet itself cannot be runtime-checked on verify boots (the
@@ -1109,7 +1118,7 @@ diag() {
     sleep 2
     dinitctl --user status ca.desrt.dconf.user 2>&1 || true
     pgrep -f "^/usr/libexec/dconf-service$" || true
-    tail -20 "$HOME/.local/share/dinit/ca.desrt.dconf.log" 2>&1 || true
+    tail -20 "/var/log/dinit/$USER/ca.desrt.dconf.log" 2>&1 || true
 }
 stop_out=$(dinitctl --user stop ca.desrt.dconf.user 2>&1 || true)
 env_out=$(dbus-update-activation-environment --all 2>&1 || true)

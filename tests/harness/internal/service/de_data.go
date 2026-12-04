@@ -101,7 +101,7 @@ var (
 	wayleSessionAppUnits = []string{"wayle.user", "veila.user", "stasis.user"}
 	// niriAshell: the bar + the wallpaper daemon + the same lock/idle stack
 	// (veila/stasis are DE-agnostic wayland apps).
-	ashellSessionAppUnits = []string{"ashell.user", "awww.user", "veila-ashell.user", "stasis.user"}
+	ashellSessionAppUnits = []string{"ashell.user", "awww.user", "veila.user", "stasis.user"}
 	wayleAppUnits         = []string{"org.gnome.Maps.user", "org.gnome.Firmware.user", "org.gnome.evince.Daemon.user", "file-roller.user"}
 	niriSessionAppUnits   = []string{"polkit-agent.user", "dms.user"}
 	wayvncUnit            = []string{"wayvnc.user"}
