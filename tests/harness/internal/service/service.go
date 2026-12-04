@@ -178,6 +178,7 @@ type RunConfig struct {
 	TargetMemoryMiB  int
 	CPUs             int
 	EnableTPM        bool
+	Unattended       bool
 	IgnoreErrors     bool
 	EnableEdgeRepos  bool
 	EnableSecureboot bool
@@ -279,6 +280,7 @@ func LoadVariablesFile(cfg *RunConfig, filePath string) error {
 	// the whole run judging a system that was never complete). Fixtures
 	// that want best-effort set ignoreErrors: true explicitly; every
 	// fixture in tests/fixtures/variables/ carries it explicitly.
+	cfg.Unattended = v.Unattended
 	cfg.IgnoreErrors = v.IgnoreErrors
 
 	// Apply values from YAML
@@ -944,11 +946,11 @@ func (service *Service) RunInstall(ctx context.Context, cfg *RunConfig) (RunResu
 	}
 	defer installerLogFile.Close()
 
-	// SKEA_NONINTERACTIVE=1 = no prompts (a machine cannot answer). The
-	// ERROR decision = ONE flag: SKEA_IGNORE_ERRORS, forwarded by the
-	// installer config from the fixture's ignoreErrors (ADR-016 — the
-	// former DECISION=ignore second gate let a broken install reach
-	// verification; user directive 2026-12-03: fail-loud).
+	// The error/prompt policy = fixture-driven end to end: unattended →
+	// SKEA_NONINTERACTIVE (no prompts), ignoreErrors → SKEA_IGNORE_ERRORS
+	// (best-effort vs fail-loud) — both set by the installer config from
+	// the runner variables.yaml (ADR-016: ONE decision flag = ignoreErrors;
+	// user directive 2026-12-04: the fixtures control it directly).
 	installScript := `set -eu
 cd ` + shellQuote(remoteRepoRoot) + `
 chmod +x ./setup.sh
@@ -961,7 +963,6 @@ setupStatus=0
 env -u http_proxy -u https_proxy -u HTTP_PROXY -u HTTPS_PROXY -u ALL_PROXY -u all_proxy -u no_proxy -u NO_PROXY \
 	sudo env PATH="$(pwd)/.skea-harness-bin:/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin" \
 	SKEA_HARNESS_LOCAL_REPO="$(pwd)" \
-	SKEA_NONINTERACTIVE=1 \
 	bash ./setup.sh --test "$(pwd)" -config "$(pwd)/variables.yaml" || setupStatus=$?
 
 if [ "$setupStatus" -ne 0 ]; then
@@ -2913,7 +2914,7 @@ func writeHarnessVariables(cfg *RunConfig, keyPair guest.KeyPair, outputPath, al
 		repoOverride = fmt.Sprintf("  feralosRepoUrl: %q", cfg.FeralosRepoMirror)
 	}
 	content := fmt.Sprintf(`variables:
-  unattended: true
+  unattended: %s
   ignoreErrors: %s
   enableEdgeRepos: %s
 
@@ -2961,6 +2962,7 @@ func writeHarnessVariables(cfg *RunConfig, keyPair guest.KeyPair, outputPath, al
     - qemu-img
     - qemu-modules
 `,
+		yn(cfg.Unattended),
 		yn(cfg.IgnoreErrors),
 		yn(cfg.EnableEdgeRepos),
 		disksYaml,
@@ -3542,6 +3544,9 @@ func runSbctlOnTarget(ctx context.Context, targetGuest guest.Options, repoRoot s
 	// Secureboot binary is pre-installed by the installer at
 	// /opt/feralos/bin/feralos-secureboot — no build/copy needed.
 	script := `set -eu
+# the FIRST-BOOT binaries = best-effort BY DESIGN (ADR-016): the
+# secureboot/tpm binding = optional feature provisioning, judged by the
+# verification — NOT the installer path the fixture's fail-loud governs.
 export SKEA_NONINTERACTIVE=1
 export SKEA_IGNORE_ERRORS=1
 [ -x /root/debug.sh ] && sh /root/debug.sh || true
@@ -3574,6 +3579,9 @@ func runTPMOnTarget(ctx context.Context, targetGuest guest.Options, password str
 	// and poll for the completion marker: the session dying no longer
 	// kills the binding (server stabilization, user request 2026-11-29).
 	script := `set -eu
+# the FIRST-BOOT binaries = best-effort BY DESIGN (ADR-016): the
+# secureboot/tpm binding = optional feature provisioning, judged by the
+# verification — NOT the installer path the fixture's fail-loud governs.
 export SKEA_NONINTERACTIVE=1
 export SKEA_IGNORE_ERRORS=1
 export SKEA_LUKS_PASSWORD=` + shellQuote(password) + `

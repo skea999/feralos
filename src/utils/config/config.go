@@ -220,11 +220,14 @@ func LoadConfig(userPath string) (*Config, error) {
 		conf.User.LuksPassword = conf.User.Password
 	}
 
-	// ignoreErrors: best-effort mode — command failures are logged and the
-	// installation continues (SKEA_IGNORE_ERRORS is honored by shell.ExecuteCmd).
-	// unattended only skips manual input; this flag governs error handling.
+	// ADR-016: ONE error decision flag (ignoreErrors → SKEA_IGNORE_ERRORS);
+	// unattended → SKEA_NONINTERACTIVE = no prompts, and its errors follow
+	// the same flag (both honored by shell.ExecuteCmd/WriteFile).
 	if conf.User.IgnoreErrors {
 		os.Setenv("SKEA_IGNORE_ERRORS", "1")
+	}
+	if conf.User.Unattended {
+		os.Setenv("SKEA_NONINTERACTIVE", "1")
 	}
 
 	return conf, nil
