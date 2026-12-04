@@ -1,7 +1,7 @@
 # btrfs_unencrypted_full_stack.yaml: btrfsUnencrypted server 1disk hard zswap nix podman dinit dbg — full variables.yaml template mirror (machine-consumed)
 variables:
   unattended: true
-  ignoreErrors: true
+  ignoreErrors: false
   enableEdgeRepos: false
   disks:
   - /dev/sda

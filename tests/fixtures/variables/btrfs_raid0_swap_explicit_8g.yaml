@@ -1,7 +1,7 @@
 # btrfs_raid0_swap_explicit_8g.yaml: btrfsRaid0 server 2disk dbg swap8G — full variables.yaml template mirror (machine-consumed)
 variables:
   unattended: true
-  ignoreErrors: true
+  ignoreErrors: false
   enableEdgeRepos: false
   disks:
   - /dev/sda

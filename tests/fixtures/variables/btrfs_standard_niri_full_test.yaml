@@ -1,7 +1,7 @@
 # btrfs_standard_niri_full_test.yaml: btrfsStandard niri 1disk sb tpm hard zswap podman dinit dbg edgeRepos — full variables.yaml template mirror (machine-consumed)
 variables:
   unattended: true
-  ignoreErrors: true
+  ignoreErrors: false
   enableEdgeRepos: true
   disks:
   - /dev/sda

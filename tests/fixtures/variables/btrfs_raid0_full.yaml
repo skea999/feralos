@@ -1,7 +1,7 @@
 # btrfs_raid0_full.yaml: btrfsRaid0 niri 2disk sb tpm hard zswap nix dbg edgeRepos — full variables.yaml template mirror (machine-consumed)
 variables:
   unattended: true
-  ignoreErrors: true
+  ignoreErrors: false
   enableEdgeRepos: true
   disks:
   - /dev/sda

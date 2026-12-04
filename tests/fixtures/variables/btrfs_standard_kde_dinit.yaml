@@ -1,7 +1,7 @@
 # btrfs_standard_kde_dinit.yaml: btrfsStandard kde 1disk sb tpm hard zswap dinit dbg — full variables.yaml template mirror (machine-consumed)
 variables:
   unattended: true
-  ignoreErrors: true
+  ignoreErrors: false
   enableEdgeRepos: false
   disks:
   - /dev/sda

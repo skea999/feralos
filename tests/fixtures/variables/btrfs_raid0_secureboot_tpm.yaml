@@ -1,7 +1,7 @@
 # btrfs_raid0_secureboot_tpm.yaml: btrfsRaid0 server 2disk sb tpm dbg — full variables.yaml template mirror (machine-consumed)
 variables:
   unattended: true
-  ignoreErrors: true
+  ignoreErrors: false
   enableEdgeRepos: false
   disks:
   - /dev/sda

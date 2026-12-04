@@ -1,7 +1,7 @@
 # btrfs_standard_niriwayle.yaml: btrfsStandard niriWayle 1disk dbg edgeRepos OpenRC — full variables.yaml template mirror (machine-consumed)
 variables:
   unattended: true
-  ignoreErrors: true
+  ignoreErrors: false
   enableEdgeRepos: true
   disks:
   - /dev/sda

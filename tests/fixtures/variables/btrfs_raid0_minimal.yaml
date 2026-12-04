@@ -1,7 +1,7 @@
 # btrfs_raid0_minimal.yaml: btrfsRaid0 server 2disk dbg — full variables.yaml template mirror (machine-consumed)
 variables:
   unattended: true
-  ignoreErrors: true
+  ignoreErrors: false
   enableEdgeRepos: false
   disks:
   - /dev/sda

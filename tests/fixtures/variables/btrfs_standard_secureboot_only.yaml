@@ -1,7 +1,7 @@
 # btrfs_standard_secureboot_only.yaml: btrfsStandard server 1disk sb dbg — full variables.yaml template mirror (machine-consumed)
 variables:
   unattended: true
-  ignoreErrors: true
+  ignoreErrors: false
   enableEdgeRepos: false
   disks:
   - /dev/sda

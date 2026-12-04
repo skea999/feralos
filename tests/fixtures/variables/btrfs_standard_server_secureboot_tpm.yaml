@@ -6,7 +6,7 @@
 # ships, this configuration is valid as-is — NO code or fixture change.
 variables:
   unattended: true
-  ignoreErrors: true
+  ignoreErrors: false
   enableEdgeRepos: false
   disks:
   - /dev/sda
