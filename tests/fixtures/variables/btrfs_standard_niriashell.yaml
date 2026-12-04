@@ -1,7 +1,7 @@
 # btrfs_standard_niriashell.yaml: btrfsStandard niriWayle 1disk dbg edgeRepos OpenRC — full variables.yaml template mirror (machine-consumed)
 variables:
   unattended: true
-  ignoreErrors: true
+  ignoreErrors: false  # the flagship verification = FAIL-LOUD (ADR-grade: an installer error fails the run; user directive 2026-12-03)
   enableEdgeRepos: true
   disks:
   - /dev/sda
