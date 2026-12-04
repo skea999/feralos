@@ -273,11 +273,13 @@ func LoadVariablesFile(cfg *RunConfig, filePath string) error {
 
 	v := vars.Variables
 
-	// Harness runs are ALWAYS best-effort: a failing optional step must not
-	// abort the run — the verification phase judges what actually works.
-	// Force IgnoreErrors regardless of what the fixture says.
+	// IgnoreErrors = the fixture's choice (2026-12-03 user directive: an
+	// installer error must FAIL the harness — the former unconditional
+	// best-effort force let a broken install reach verification and waste
+	// the whole run judging a system that was never complete). Fixtures
+	// that want best-effort set ignoreErrors: true explicitly; every
+	// fixture in tests/fixtures/variables/ carries it explicitly.
 	cfg.IgnoreErrors = v.IgnoreErrors
-	cfg.IgnoreErrors = true
 
 	// Apply values from YAML
 	if v.UserName != "" {

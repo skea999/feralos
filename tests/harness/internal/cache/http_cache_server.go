@@ -12,6 +12,7 @@ import (
 	"os"
 	"path/filepath"
 	"strings"
+	"sync"
 	"time"
 )
 
@@ -210,7 +211,19 @@ func (server *HTTPMirrorServer) fetchAndCache(writer http.ResponseWriter, reques
 	server.storeAndRespond(writer, request, response, bodyPath, metaPath)
 }
 
+// fetchMu: one store at a time. apk 3 downloads packages concurrently and
+// the former shared `bodyPath + ".tmp"` name let two concurrent misses of
+// the SAME package interleave their writes into one temp file — the atomic
+// rename then published a corrupted body and every consumer got
+// "v2 package integrity error" (the cold-cache runs 2026-12-03T23:37+;
+// the warm pre-purge cache never raced). The lock = process-wide: the
+// temp file name is unique per store anyway, the lock removes the wasted
+// duplicate upstream fetch and the rename race entirely.
+var storeMu sync.Mutex
+
 func (server *HTTPMirrorServer) storeAndRespond(writer http.ResponseWriter, request *http.Request, response *http.Response, bodyPath, metaPath string) {
+	storeMu.Lock()
+	defer storeMu.Unlock()
 	if mkdirErr := os.MkdirAll(filepath.Dir(bodyPath), 0o755); mkdirErr != nil {
 		http.Error(writer, mkdirErr.Error(), http.StatusInternalServerError)
 		return
