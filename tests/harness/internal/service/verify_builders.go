@@ -951,9 +951,9 @@ exit $fail`
 		// ashell-session; the wrapper seeds the FeralOS default once per
 		// user home). Process check + the daemon socket present.
 		checks["awww_running"] = fmt.Sprintf("i=0; while [ $i -lt 60 ]; do pgrep -u %s -f 'awww-daemon' >/dev/null && ls /run/user/%s/wayland-[0-9]-awww-daemon.sock >/dev/null 2>&1 && { echo 'awww daemon running (wallpaper socket present)'; exit 0; }; sleep 1; i=$((i+1)); done; aerr=$(su -l %s -s /bin/sh -c 'awww img /usr/share/wallpapers/feralos-default.png 2>&1 | tail -1' 2>/dev/null); echo \"awww daemon not running; awww img says: $aerr\"; exit 1", cfg.InstalledUser, cfg.InstalledUser, cfg.InstalledUser)
-		// ashell_ipc: the Ashell IPC socket (ashell msg consumers). Present
-		// once the bar is up.
-		checks["ashell_ipc"] = fmt.Sprintf("i=0; while [ $i -lt 60 ]; do test -S /run/user/%s/ashell.sock && { echo 'ashell IPC socket OK'; exit 0; }; sleep 1; i=$((i+1)); done; echo 'no ashell IPC socket'; exit 1", cfg.InstalledUser)
+		// ashell_ipc: NOT checked — ashell 0.12.1 has no IPC feature (the
+		// ashell.msg socket landed after 0.12.1; re-add the check when the
+		// package bumps to an IPC-capable release).
 		// satty_installed: the Print screenshot annotator (the niri
 		// interactive screenshot UI piped to satty — the shared base.kdl
 		// Print bind).

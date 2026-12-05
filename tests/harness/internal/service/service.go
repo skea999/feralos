@@ -1617,7 +1617,7 @@ tail -5 /var/log/greetd-session.log 2>/dev/null | cut -c1-160
 	if _, sessErr := guest.Output(verifyCtx, guestOpts, sessLogCmd); sessErr != nil {
 		logHarness("WARNING: the session-logs script write failed: %v\n", sessErr)
 	}
-	for _, name := range []string{"session_logs", "rest_disk_usage", "rest_ram_usage"} {
+	for _, name := range []string{"rest_disk_usage", "rest_ram_usage"} {
 		if command, ok := checks[name]; ok {
 			delete(checks, name)
 			output, err := guest.Output(verifyCtx, guestOpts, command)
@@ -1652,6 +1652,19 @@ tail -5 /var/log/greetd-session.log 2>/dev/null | cut -c1-160
 		result.Checks["login_readiness"] = CheckResult{Pass: loginErr == nil, Detail: detail}
 		if loginErr != nil {
 			result.Success = false
+		}
+		// session_logs AFTER the login: the evidence = the LIVE session
+		// (the launcher milestones + the user dinit + the sockets), not a
+		// pre-login snapshot (run 2026-12-05T14-56-46Z caught the pre-login
+		// state — no wayland socket yet — and misdiagnosed the session).
+		if command, ok := checks["session_logs"]; ok {
+			delete(checks, "session_logs")
+			output, err := guest.Output(verifyCtx, guestOpts, command)
+			check := CheckResult{Pass: err == nil, Detail: strings.TrimSpace(string(output))}
+			if err != nil {
+				check.Detail = err.Error()
+			}
+			result.Checks["session_logs"] = check
 		}
 	}
 
