@@ -1604,6 +1604,8 @@ U=$(id -u %s)
 pgrep -u "$U" -af 'ashell|awww-daemon|veilad|raffi|stasis' | head -12
 echo "=== /run/user/$U full ==="
 ls -la "/run/user/$U/" 2>/dev/null
+echo "=== wait-wayland visibility test (the session user shell) ==="
+su -l %s -s /bin/sh -c 'echo "the uid = $(id -u)"; echo "the XDG_RUNTIME_DIR = [$XDG_RUNTIME_DIR]"; ls /run/user/$(id -u)/ 2>&1 | head -10; echo "--- the wrapper glob:"; for s in "/run/user/$(id -u)"/wayland-*; do echo "$s"; done; echo "--- the env glob:"; for s in "$XDG_RUNTIME_DIR"/wayland-*; do echo "$s"; done; true'
 echo "=== user dinit log tails (/var/log/dinit/$U) ==="
 for f in "/var/log/dinit/$U"/*.log; do echo "--- $f"; tail -5 "$f" 2>/dev/null | cut -c1-140; done
 echo "=== /run/user ==="
@@ -1611,7 +1613,7 @@ ls /run/user/ 2>/dev/null
 echo "=== greeter session log ==="
 tail -5 /var/log/greetd-session.log 2>/dev/null | cut -c1-160
 `
-	sessLogCmd := "cat > /tmp/session-logs-check.sh <<'SEOF'\n" + sessLogScript + "SEOF\nchmod 755 /tmp/session-logs-check.sh"
+	sessLogCmd := "cat > /tmp/session-logs-check.sh <<'SEOF'\n" + fmt.Sprintf(sessLogScript, cfg.InstalledUser, cfg.InstalledUser, cfg.InstalledUser) + "SEOF\nchmod 755 /tmp/session-logs-check.sh"
 	if _, sessErr := guest.Output(verifyCtx, guestOpts, sessLogCmd); sessErr != nil {
 		logHarness("WARNING: the session-logs script write failed: %v\n", sessErr)
 	}
