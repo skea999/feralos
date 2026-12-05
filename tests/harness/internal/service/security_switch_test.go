@@ -5,7 +5,10 @@ package service
 // and buildSecurityStackChecks (issue #12: none of the security-switch
 // branches were ever exercised by a test).
 
-import "testing"
+import (
+	"os"
+	"testing"
+)
 
 // securityCombo = one (base, complete, hardening) combination.
 type securityCombo struct {
@@ -213,5 +216,68 @@ func TestMissingSecurityKeysDefault(t *testing.T) {
 	}
 	if len(checks) != 2 {
 		t.Errorf("missing keys default: %d checks registered, want exactly the 2 always-on checks", len(checks))
+	}
+}
+
+func TestMissingSecurityKeysConfigFile(t *testing.T) {
+	// Issue #12: "a configuration test for a file that omits the keys —
+	// it should pin whichever default the owner chooses in brief 8".
+	// Pinned default: a variables file WITHOUT enableBaseSecurity /
+	// enableCompleteSecurity / enableHardening parses to all three OFF
+	// (zero values, no default injection — the documented ADR-014 default
+	// is the fixture's responsibility; issue #8 tracks the doc mismatch).
+	dir := t.TempDir()
+	path := dir + "/no_security_keys.yaml"
+	yaml := `variables:
+  unattended: true
+  ignoreErrors: false
+  disks:
+  - /dev/sda
+  userName: skea999
+  password: Alpine.1
+  hostname: skea-server
+  diskLayout: btrfsStandard
+  desktopEnvironment: none
+  enableSwap: true
+`
+	if err := os.WriteFile(path, []byte(yaml), 0o644); err != nil {
+		t.Fatalf("write fixture: %v", err)
+	}
+	cfg := &RunConfig{}
+	if err := LoadVariablesFile(cfg, path); err != nil {
+		t.Fatalf("LoadVariablesFile: %v", err)
+	}
+	if cfg.EnableBaseSecurity || cfg.EnableCompleteSecurity || cfg.EnableHardening {
+		t.Errorf("missing keys: base=%v complete=%v hardening=%v, want all false (zero values, no injection)",
+			cfg.EnableBaseSecurity, cfg.EnableCompleteSecurity, cfg.EnableHardening)
+	}
+	// the same file through the runtime VerifyConfig conversion (the
+	// field set the verifier builds in cmd/skea_harness): the expected
+	// services and the security checks must carry nothing gated.
+	vc := &VerifyConfig{
+		DesktopEnvironment:     cfg.DesktopEnvironment,
+		DiskLayout:             cfg.DiskLayout,
+		EnableSwap:             cfg.EnableSwap,
+		EnableBaseSecurity:     cfg.EnableBaseSecurity,
+		EnableCompleteSecurity: cfg.EnableCompleteSecurity,
+		EnableHardening:        cfg.EnableHardening,
+	}
+	for _, svc := range []string{"auditd", "fail2ban", "tracee", "set-permissions"} {
+		if contains(dinitExpectedServices(vc), svc) {
+			t.Errorf("missing keys: %s must not be expected on dinit", svc)
+		}
+		if contains(openrcExpectedServices(vc), svc) {
+			t.Errorf("missing keys: %s must not be expected on openrc", svc)
+		}
+	}
+	checks := map[string]string{}
+	buildSecurityStackChecks(vc, checks)
+	for _, key := range []string{"auditd_service", "fail2ban_service", "tracee_running", "aide_baseline", "config_packages_hardening", "config_packages_base_security", "config_packages_complete_security"} {
+		if _, found := checks[key]; found {
+			t.Errorf("missing keys: check %s must not be registered", key)
+		}
+	}
+	if _, found := checks["config_packages_static"]; !found {
+		t.Errorf("missing keys: config_packages_static must stay registered (always-on)")
 	}
 }
