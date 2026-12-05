@@ -1,0 +1,217 @@
+package service
+
+// security_switch_test.go — table tests over the 8 (base, complete,
+// hardening) combinations for dinitExpectedServices, openrcExpectedServices
+// and buildSecurityStackChecks (issue #12: none of the security-switch
+// branches were ever exercised by a test).
+
+import "testing"
+
+// securityCombo = one (base, complete, hardening) combination.
+type securityCombo struct {
+	base     bool
+	complete bool
+	harden   bool
+}
+
+func (c securityCombo) name() string {
+	return "base=" + onOff(c.base) + " complete=" + onOff(c.complete) + " hardening=" + onOff(c.harden)
+}
+
+func onOff(b bool) string {
+	if b {
+		return "on"
+	}
+	return "off"
+}
+
+// cfgFor returns a VerifyConfig with the combo flags + a niri-family DE.
+func cfgFor(c securityCombo) *VerifyConfig {
+	return &VerifyConfig{
+		DesktopEnvironment:     "niriAshell",
+		DiskLayout:             "btrfsStandard",
+		EnableSwap:             true,
+		EnableBaseSecurity:     c.base,
+		EnableCompleteSecurity: c.complete,
+		EnableHardening:        c.harden,
+	}
+}
+
+// contains reports whether the slice contains the element.
+func contains(list []string, elem string) bool {
+	for _, e := range list {
+		if e == elem {
+			return true
+		}
+	}
+	return false
+}
+
+var allCombos = []securityCombo{
+	{false, false, false},
+	{true, false, false},
+	{false, true, false},
+	{true, true, false},
+	{false, false, true},
+	{true, false, true},
+	{false, true, true},
+	{true, true, true},
+}
+
+func TestDinitExpectedServicesSecuritySwitches(t *testing.T) {
+	for _, combo := range allCombos {
+		cfg := cfgFor(combo)
+		got := dinitExpectedServices(cfg)
+
+		// the enterprise stack rides enableCompleteSecurity (de_data.go)
+		for _, svc := range []string{"auditd", "fail2ban", "tracee"} {
+			found := contains(got, svc)
+			if combo.complete && !found {
+				t.Errorf("complete=on: %s missing from dinitExpectedServices", svc)
+			}
+			if !combo.complete && found {
+				t.Errorf("complete=off: %s must not appear in dinitExpectedServices", svc)
+			}
+		}
+		// set-permissions rides enableHardening
+		found := contains(got, "set-permissions")
+		if combo.harden && !found {
+			t.Errorf("hardening=on: set-permissions missing from dinitExpectedServices")
+		}
+		if !combo.harden && found {
+			t.Errorf("hardening=off: set-permissions must not appear in dinitExpectedServices")
+		}
+		// the base entries = always present regardless of the flags
+		for _, svc := range dinitExpectedServicesBase {
+			if !contains(got, svc) {
+				t.Errorf("%s: base service %s missing", combo.name(), svc)
+			}
+		}
+		// the niri-family services = always present (the DE = niriAshell)
+		for _, svc := range dinitExpectedServicesNiriFamily {
+			if !contains(got, svc) {
+				t.Errorf("%s: niri-family service %s missing", combo.name(), svc)
+			}
+		}
+	}
+}
+
+func TestOpenrcExpectedServicesSecuritySwitches(t *testing.T) {
+	for _, combo := range allCombos {
+		cfg := cfgFor(combo)
+		got := openrcExpectedServices(cfg)
+
+		// the enterprise stack rides enableCompleteSecurity
+		for _, svc := range []string{"auditd", "fail2ban", "tracee"} {
+			found := contains(got, svc)
+			if combo.complete && !found {
+				t.Errorf("complete=on: %s missing from openrcExpectedServices", svc)
+			}
+			if !combo.complete && found {
+				t.Errorf("complete=off: %s must not appear in openrcExpectedServices", svc)
+			}
+		}
+		// the base entries = always present
+		for _, svc := range openrcExpectedServicesBase {
+			if !contains(got, svc) {
+				t.Errorf("%s: base service %s missing", combo.name(), svc)
+			}
+		}
+		// swap: EnableSwap=true in the test cfg = always expected
+		if !contains(got, "swap") {
+			t.Errorf("%s: swap missing (EnableSwap=true)", combo.name())
+		}
+		// the niri-family services = always present (the DE = niriAshell)
+		for _, svc := range openrcExpectedServicesNiriFamily {
+			if !contains(got, svc) {
+				t.Errorf("%s: niri-family service %s missing", combo.name(), svc)
+			}
+		}
+	}
+}
+
+func TestBuildSecurityStackChecks(t *testing.T) {
+	// the checks registered per flag
+	completeChecks := []string{
+		"auditd_service", "auditd_rules", "auditd_immutable",
+		"fail2ban_service", "fail2ban_sshd",
+		"tracee_running", "tracee_log",
+		"aide_baseline", "aide_cron", "lynis_present",
+		"config_packages_complete_security",
+	}
+	baseChecks := []string{
+		"config_packages_base_security",
+	}
+	hardenChecks := []string{
+		"config_packages_hardening",
+	}
+
+	for _, combo := range allCombos {
+		cfg := cfgFor(combo)
+		checks := map[string]string{}
+		buildSecurityStackChecks(cfg, checks)
+
+		for _, key := range completeChecks {
+			_, found := checks[key]
+			if combo.complete && !found {
+				t.Errorf("complete=on: check %s not registered", key)
+			}
+			if !combo.complete && found {
+				t.Errorf("complete=off: check %s must not be registered", key)
+			}
+		}
+		for _, key := range baseChecks {
+			_, found := checks[key]
+			if combo.base && !found {
+				t.Errorf("base=on: check %s not registered", key)
+			}
+			if !combo.base && found {
+				t.Errorf("base=off: check %s must not be registered", key)
+			}
+		}
+		for _, key := range hardenChecks {
+			_, found := checks[key]
+			if combo.harden && !found {
+				t.Errorf("hardening=on: check %s not registered", key)
+			}
+			if !combo.harden && found {
+				t.Errorf("hardening=off: check %s must not be registered", key)
+			}
+		}
+	}
+}
+
+func TestMissingSecurityKeysDefault(t *testing.T) {
+	// ADR-014: the documented default = base on, complete on, hardening off.
+	// A config file WITHOUT the keys must default to this.
+	// (The owner decision: the struct zero values = false = the config
+	// parser does NOT inject defaults for missing keys — the default is
+	// the fixture's responsibility. This test pins the current behavior.)
+	cfg := &VerifyConfig{
+		DesktopEnvironment: "niriAshell",
+		DiskLayout:         "btrfsStandard",
+		EnableSwap:         true,
+		// EnableBaseSecurity, EnableCompleteSecurity, EnableHardening
+		// = NOT SET = zero values (false)
+	}
+	got := dinitExpectedServices(cfg)
+	for _, svc := range []string{"auditd", "fail2ban", "tracee", "set-permissions"} {
+		if contains(got, svc) {
+			t.Errorf("missing keys default: %s must not appear (all switches zero)", svc)
+		}
+	}
+	checks := map[string]string{}
+	buildSecurityStackChecks(cfg, checks)
+	// config_packages_static (pager/editor/smartd — ADR-013 apk-owned static
+	// configs) and os_identity (feralos-branding-cli) verify packages shipped
+	// on EVERY install: they sit in buildSecurityStackChecks for code
+	// organization, not under a security switch. Always-on, by design.
+	for _, key := range []string{"config_packages_static", "os_identity"} {
+		if _, found := checks[key]; !found {
+			t.Errorf("missing keys default: check %s must always be registered", key)
+		}
+	}
+	if len(checks) != 2 {
+		t.Errorf("missing keys default: %d checks registered, want exactly the 2 always-on checks", len(checks))
+	}
+}
