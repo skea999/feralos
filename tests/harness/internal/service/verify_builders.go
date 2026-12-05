@@ -861,7 +861,7 @@ grep -q '/run/dinitctl' /usr/bin/feralos-reboot || { echo "FAIL: wrapper dinit p
 grep -q 'exec loginctl reboot' /usr/bin/feralos-reboot || { echo "FAIL: wrapper OpenRC path missing"; fail=1; }
 test -f /usr/share/niri/base.kdl || { echo "FAIL: niri base.kdl missing (the 2026-12-03 dedup: niri-base-config ships /usr/share/niri/base.kdl)"; fail=1; }
 grep -q '^prefer-no-csd' /usr/share/niri/base.kdl || { echo "FAIL: base.kdl prefer-no-csd missing"; fail=1; }
-grep -q 'Mod+T' /usr/share/wayle/niri/base.kdl || { echo "FAIL: base.kdl binds missing"; fail=1; }
+grep -q 'Mod+T' /usr/share/niri/base.kdl || { echo "FAIL: base.kdl binds missing"; fail=1; }
 [ $fail -eq 0 ] && echo 'wayle config packages OK (reboot wrapper + niri base.kdl)'
 exit $fail`
 		// wayle_running: the Wayle shell process (bar/notifications/OSD/
