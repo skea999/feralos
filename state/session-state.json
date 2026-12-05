@@ -749,7 +749,7 @@
   "last_updated": "2026-12-02",
   "lastSession": {
     "date": "2026-12-05",
-    "summary": "niriAshell flagship GREEN 97/97 (RUN 2026-12-05T00-46-27Z, issue #16 closed). Alpine pinned v3.24 (ADR-017, the 3.25 apk v3 migration broke the bootstrap). ALL logs under /var/log (ADR-015). ONE error flag (ADR-016, SKEA_NONINTERACTIVE_DECISION removed, ignoreErrors fixture-driven, 31 fixtures fail-loud). greetd config split per DE (greetd-wayle/dux/ashell-config). Session dedup: veila-session + awww-session + the shared base.kdl + session-common lib. Flagship switch niriWayle→niriAshell. smoke skips the non-flagship DE chains.",
+    "summary": "niriAshell flagship GREEN 96/96 FINAL (RUN 2026-12-05T00-46-27Z, issue #16 closed). Alpine pinned v3.24 (ADR-017, the 3.25 apk v3 migration broke the bootstrap). ALL logs under /var/log (ADR-015). ONE error flag (ADR-016, SKEA_NONINTERACTIVE_DECISION removed, ignoreErrors fixture-driven, 31 fixtures fail-loud). greetd config split per DE (greetd-wayle/dux/ashell-config). Session dedup: veila-session + awww-session + the shared base.kdl + session-common lib. Flagship switch niriWayle→niriAshell. smoke skips the non-flagship DE chains. FINAL: RUN 2026-12-05T11-15-30Z 96/96 ZERO failures (the matugen check gated out with the package; the ashell Settings wired r5; the userNiri include arg-order bug fixed).",
     "headFeralos": "develop=ad38fc3+ (27fcc0f..), main=synced",
     "headAports": "main=d11804d (awww-session r1 glob fix, alpine:3.24 CI containers)",
     "known": [

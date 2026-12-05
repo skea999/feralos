@@ -9,7 +9,7 @@ All notable changes to FeralOS will be documented in this file.
 ## [Unreleased]
 ### Round 2026-12-03/05 — niriAshell flagship GREEN 97/97 (was issue #16)
 - **The flagship switches from niriWayle to niriAshell** (user directive): niri + Ashell bar + awww wallpaper + Veila + oo7.
-- **niriAshell verified end-to-end: RUN 2026-12-05T00-46-27Z = 97/97 PASS** (bootstrap v3.24, session up in 3s, all 6 session units, screenshot valid PNG, wallpaper seeded).
+- **niriAshell verified end-to-end: RUN 2026-12-05T11-15-30Z = 96/96 PASS, ZERO failures** (bootstrap v3.24, session up in 3s, all 6 session units, niri config valid, screenshot valid PNG, wallpaper seeded, Settings wired to veila/loginctl, satty on Print, raffi on Mod+D, matugen removed — not supported on ashell).
 - **greetd config split per DE** (ADR-013 evolution): greetd-config = slimmed to the general (regreet.toml + provisioning); greetd-wayle-config / greetd-dux-config / greetd-ashell-config own config.toml + the greeter script each — NO dispatcher (the dispatcher miss = the original greeter death).
 - **ALL logs under /var/log** (ADR-015): greeter session, launcher logs, all 87 user-dinit units → /var/log/dinit/$USER (turnstile guarantees USER=); installer pre-creates + chowns + logrotates.
 - **One error decision flag** (ADR-016): SKEA_NONINTERACTIVE_DECISION REMOVED; ignoreErrors = the only knob, fixture-driven (writeHarnessVariables had true HARDCODED); the harness runner forwards it; 31 fixtures = false (fail-loud).
