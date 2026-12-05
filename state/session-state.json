@@ -757,6 +757,9 @@
       "the firstBoot wrappers = best-effort hardcoded by design (ADR-016 exception)",
       "niri_screenshot = borderline flaky (passed in 23, failed in 22/24 — the timing)"
     ],
-    "next": "the 3.25 pass per ADR-017 checklist when the upstream repo stabilizes; the dms/niri DE chain = untested with the greetd split"
+    "next": "the 3.25 pass per ADR-017; the dms/niri + niriWayle chains = untested after the greetd split; package desktop-settings when tagged",
+    "pending": [
+      "desktop-settings aports pkg: WAITING the upstream first tag (skea999/desktop-settings, no tags yet — the pinning policy blocks); the draft pattern = in docs/ideas/backlog.md; the add = niriAshell only"
+    ]
   }
 }
