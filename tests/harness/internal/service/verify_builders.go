@@ -867,17 +867,6 @@ exit $fail`
 		// session checks — the shell starts after greetd + turnstile +
 		// user dinit + niri.
 		checks["wayle_running"] = fmt.Sprintf("i=0; while [ $i -lt 90 ]; do pgrep -u %s -f '/usr/bin/wayle' >/dev/null && { echo 'wayle shell running'; exit 0; }; sleep 1; i=$((i+1)); done; echo 'wayle not running'; exit 1", cfg.InstalledUser)
-		// veila_daemon: the Veila lock-screen daemon behind `veila lock`
-		// (stasis idle plan + Super+Alt+L keybind + dashboard dropdown).
-		// Runs through the veilad-session env wrapper (WAYLAND_DISPLAY/
-		// NIRI_SOCKET resolution — the user-dinit env carries neither;
-		// upstream's veilad.service PassEnvironment's the same variables).
-		checks["veila_daemon"] = fmt.Sprintf("test -f /etc/dinit.d/user/scripts/veilad-session && grep -q 'command = /etc/dinit.d/user/scripts/veilad-session' /etc/dinit.d/user/veila.user && grep -q 'exec veilad' /etc/dinit.d/user/scripts/veilad-session && i=0; while [ $i -lt 90 ]; do pgrep -u %s -f 'veilad' >/dev/null && { echo 'veila daemon running (veilad-session wrapper)'; exit 0; }; sleep 1; i=$((i+1)); done; echo 'veilad not running'; exit 1", cfg.InstalledUser)
-		// raffi_installed: launcher package + binary on PATH + the toggle
-		// script (feralos-aports raffi-toggle; raffi r1 depends on it —
-		// Mod+D and the Wayle bar button both toggle, they never spawn
-		// raffi directly).
-		checks["raffi_installed"] = "apk info -e raffi raffi-toggle && test -x /usr/bin/raffi && test -x /usr/bin/raffi-toggle && echo 'raffi + raffi-toggle installed'"
 		// wayle_session_actions: the Wayle session-action seed (installer
 		// step 7b). v0.7.0 source-verified: the dashboard dropdown's
 		// user-row buttons run `sh -c <dashboard.dropdown_*_command>` —
@@ -900,6 +889,35 @@ exit $fail`
 		// (asserted by dinit_shutdown_commands — same rule/rationale as
 		// niri/DMS); no init-aware branch anymore.
 		checks["wayle_session_actions"] = fmt.Sprintf("f=/home/%s/.config/wayle/config.toml; test -f \"$f\" || { echo 'wayle config.toml missing'; exit 1; }; grep -q 'dropdown-lock-command = \"veila lock\"' \"$f\" || { echo 'lock command missing'; exit 1; }; grep -q 'dropdown-logout-command = \"niri msg action quit --skip-confirmation\"' \"$f\" || { echo 'logout command missing'; exit 1; }; grep -q 'dropdown-reboot-command = \"feralos-reboot\"' \"$f\" || { echo 'reboot command missing'; exit 1; }; grep -q 'dropdown-poweroff-command = \"loginctl poweroff\"' \"$f\" || { echo 'poweroff command missing'; exit 1; }; grep -q 'left-click = \"dropdown:dashboard\"' \"$f\" || { echo 'dashboard left-click missing'; exit 1; }; grep -q 'location = \"bottom\"' \"$f\" || { echo 'bar not at bottom'; exit 1; }; grep -q 'theme-provider = \"matugen\"' \"$f\" || { echo 'matugen theme provider missing'; exit 1; }; grep -qF 'left = [\"custom-launcher\", \"niri-workspaces\", \"window-title\"]' \"$f\" || { echo 'launcher+workspaces+window-title layout missing'; exit 1; }; grep -qF 'right = [\"systray\", \"battery\", \"bluetooth\", \"network\", \"microphone\", \"volume\", \"notifications\", \"custom-windows\", \"clock\", \"dashboard\"]' \"$f\" || { echo 'right layout mismatch'; exit 1; }; grep -qF 'id = \"windows\"' \"$f\" || { echo 'window-list custom module missing'; exit 1; }; grep -qF \"left-click = \\\"raffi -i 'win '\\\"\" \"$f\" || { echo 'window switcher (raffi -i win) not wired'; exit 1; }; grep -q 'label-show = false' \"$f\" || { echo 'icon-only status modules missing'; exit 1; }; grep -q 'border-show = true' \"$f\" || { echo 'dashboard borders missing'; exit 1; }; grep -q 'left-click = \"/usr/bin/raffi-toggle\"' \"$f\" || { echo 'launcher toggle not wired'; exit 1; }; echo 'wayle session actions OK (Windows-style bottom bar + dashboard dropdown + raffi-toggle launcher + window-list switcher)'", cfg.InstalledUser)
+		// niriwayle_session_unique: ONE greeter session entry (real-hw
+		// finding — regreet listed BOTH the upstream bare `niri` session
+		// from the niri package and the FeralOS niriWayle one from
+		// wayle-session). ReGreet 0.2.0 respects the Desktop Entry
+		// Hidden/NoDisplay fields (src/sysutil.rs); the installer appends
+		// NoDisplay=true to niri.desktop on niriWayle installs. Static
+		// asserts: the niriwayle session file exists, the bare niri session
+		// is NoDisplay-hidden, the niriwayle Name= line is intact. (No
+		// inverse assert needed on the niri DE — there the bare niri session
+		// IS the session.) No DMI guard: the desktop files are static
+		// on-disk state on every host.
+		checks["niriwayle_session_unique"] = "test -f /usr/share/wayland-sessions/niriwayle.desktop || { echo 'niriwayle.desktop missing'; exit 1; }; grep -q '^NoDisplay=true' /usr/share/wayland-sessions/niri.desktop || { echo 'bare niri session not hidden (NoDisplay=true missing from niri.desktop)'; exit 1; }; grep -q '^Name=niriWayle' /usr/share/wayland-sessions/niriwayle.desktop || { echo 'niriwayle.desktop Name= line missing'; exit 1; }; echo 'niriWayle session unique OK (niriwayle.desktop + bare niri NoDisplay-hidden)'"
+	}
+	// SHARED niri-session-desktop components (niriWayle + niriAshell): the
+	// Veila lock daemon, the Raffi launcher, the stasis idle manager —
+	// the same packages, unit paths and wrappers on both desktops
+	// (veila-session / raffi+raffi-toggle / stasis).
+	if cfg.DesktopEnvironment == desktopNiriWayle || cfg.DesktopEnvironment == desktopNiriAshell {
+		// veila_daemon: the Veila lock-screen daemon behind `veila lock`
+		// (stasis idle plan + Super+Alt+L keybind + dashboard dropdown).
+		// Runs through the veilad-session env wrapper (WAYLAND_DISPLAY/
+		// NIRI_SOCKET resolution — the user-dinit env carries neither;
+		// upstream's veilad.service PassEnvironment's the same variables).
+		checks["veila_daemon"] = fmt.Sprintf("test -f /etc/dinit.d/user/scripts/veilad-session && grep -q 'command = /etc/dinit.d/user/scripts/veilad-session' /etc/dinit.d/user/veila.user && grep -q 'exec veilad' /etc/dinit.d/user/scripts/veilad-session && i=0; while [ $i -lt 90 ]; do pgrep -u %s -f 'veilad' >/dev/null && { echo 'veila daemon running (veilad-session wrapper)'; exit 0; }; sleep 1; i=$((i+1)); done; echo 'veilad not running'; exit 1", cfg.InstalledUser)
+		// raffi_installed: launcher package + binary on PATH + the toggle
+		// script (feralos-aports raffi-toggle; raffi r1 depends on it —
+		// Mod+D and the Wayle bar button both toggle, they never spawn
+		// raffi directly).
+		checks["raffi_installed"] = "apk info -e raffi raffi-toggle && test -x /usr/bin/raffi && test -x /usr/bin/raffi-toggle && echo 'raffi + raffi-toggle installed'"
 		// stasis_idle: the stasis context-aware idle manager (feralos-aports
 		// 1.6.3, dependency of wayle-session) — package + supervised
 		// session service stasis.user (started by the wayle-session script
@@ -913,18 +931,36 @@ exit $fail`
 		// dinit + `stasis info` as the session user (IPC round trip against
 		// the live daemon — only possible with a loaded config).
 		checks["stasis_idle"] = fmt.Sprintf("apk info -e stasis >/dev/null && test -f /etc/dinit.d/user/stasis.user || { echo 'stasis package or stasis.user service missing'; exit 1; }; test -f /etc/stasis/stasis.rune || { echo '/etc/stasis/stasis.rune missing'; exit 1; }; grep -q 'command \"veila lock\"' /etc/stasis/stasis.rune || { echo 'veila lock missing from stasis config'; exit 1; }; grep -q 'loginctl suspend' /etc/stasis/stasis.rune || { echo 'loginctl suspend missing from stasis config'; exit 1; }; grep -q -- '-c /etc/stasis/stasis.rune' /etc/dinit.d/user/scripts/stasis-session || { echo 'stasis-session does not use -c /etc/stasis/stasis.rune'; exit 1; }; test ! -f /home/%s/.config/stasis/stasis.rune || { echo 'user stasis config exists (bootstrap ran?)'; exit 1; }; uid=$(id -u %s); export XDG_RUNTIME_DIR=/run/user/$uid; i=0; ok=0; while [ $i -lt 90 ]; do out=$(dinitctl --user list 2>/dev/null) || { sleep 1; i=$((i+1)); continue; }; echo \"$out\" | grep -Eq '(\\{\\+|\\[\\+).*\\] stasis\\.user( |$)' && { ok=1; break; }; sleep 1; i=$((i+1)); done; [ \"$ok\" = 1 ] || { echo 'stasis.user not running'; exit 1; }; su - %s -s /bin/sh -c 'export XDG_RUNTIME_DIR=/run/user/$(id -u); for s in $XDG_RUNTIME_DIR/wayland-*; do [ -S \"$s\" ] && export WAYLAND_DISPLAY=\"${s##*/}\"; done; stasis info >/dev/null 2>&1' && echo 'stasis idle manager OK (system config + stasis.user started + info IPC)' || { echo 'stasis info failed'; exit 1; }", cfg.InstalledUser, cfg.InstalledUser, cfg.InstalledUser)
-		// niriwayle_session_unique: ONE greeter session entry (real-hw
-		// finding — regreet listed BOTH the upstream bare `niri` session
-		// from the niri package and the FeralOS niriWayle one from
-		// wayle-session). ReGreet 0.2.0 respects the Desktop Entry
-		// Hidden/NoDisplay fields (src/sysutil.rs); the installer appends
-		// NoDisplay=true to niri.desktop on niriWayle installs. Static
-		// asserts: the niriwayle session file exists, the bare niri session
-		// is NoDisplay-hidden, the niriwayle Name= line is intact. (No
-		// inverse assert needed on the niri DE — there the bare niri session
-		// IS the session.) No DMI guard: the desktop files are static
-		// on-disk state on every host.
-		checks["niriwayle_session_unique"] = "test -f /usr/share/wayland-sessions/niriwayle.desktop || { echo 'niriwayle.desktop missing'; exit 1; }; grep -q '^NoDisplay=true' /usr/share/wayland-sessions/niri.desktop || { echo 'bare niri session not hidden (NoDisplay=true missing from niri.desktop)'; exit 1; }; grep -q '^Name=niriWayle' /usr/share/wayland-sessions/niriwayle.desktop || { echo 'niriwayle.desktop Name= line missing'; exit 1; }; echo 'niriWayle session unique OK (niriwayle.desktop + bare niri NoDisplay-hidden)'"
+	}
+	// niriAshell-only: the Ashell bar runtime, the awww wallpaper daemon,
+	// the ashell IPC socket, the satty annotator and the ashell-config
+	// statics (the Settings wiring + the skel).
+	if cfg.DesktopEnvironment == desktopNiriAshell {
+		checks["config_packages_ashell"] = `fail=0
+apk info -e ashell-config >/dev/null 2>&1 || { echo "FAIL: ashell-config not installed"; fail=1; }
+test -f /etc/skel/.config/ashell/config.toml || { echo "FAIL: ashell skel config.toml missing"; fail=1; }
+grep -q 'lock_cmd = "veila lock"' /etc/skel/.config/ashell/config.toml || { echo "FAIL: ashell skel lock_cmd (veila) missing"; fail=1; }
+grep -q 'suspend_cmd = "loginctl suspend"' /etc/skel/.config/ashell/config.toml || { echo "FAIL: ashell skel suspend_cmd (loginctl) missing"; fail=1; }
+grep -q 'logout_cmd = "loginctl kill-user' /etc/skel/.config/ashell/config.toml || { echo "FAIL: ashell skel logout_cmd missing"; fail=1; }
+test -f /var/log/ashell-session.log || { echo "FAIL: /var/log/ashell-session.log missing (ensureSessionLogs)"; fail=1; }
+test -d /var/log/dinit/greeter || { echo "FAIL: /var/log/dinit/greeter missing (greetd-config post-install)"; fail=1; }
+[ $fail -eq 0 ] && echo 'ashell config packages OK (skel settings wiring + /var/log session logs + greeter dinit log dir)'
+exit $fail`
+		// ashell_running: the Ashell bar process alive for the session user
+		// (poll 90s — the bar starts after greetd + turnstile + the user
+		// dinit + niri, like the Wayle shell poll above).
+		checks["ashell_running"] = fmt.Sprintf("i=0; while [ $i -lt 90 ]; do pgrep -u %s -f '/usr/bin/ashell' >/dev/null && { echo 'ashell bar running'; exit 0; }; sleep 1; i=$((i+1)); done; echo 'ashell not running'; exit 1", cfg.InstalledUser)
+		// awww_running: the awww wallpaper daemon (awww.user, started by
+		// ashell-session; the wrapper seeds the FeralOS default once per
+		// user home). Process check + the daemon socket present.
+		checks["awww_running"] = fmt.Sprintf("i=0; while [ $i -lt 60 ]; do pgrep -u %s -f 'awww-daemon' >/dev/null && ls /run/user/%s/wayland-[0-9]-awww-daemon.sock >/dev/null 2>&1 && { echo 'awww daemon running (wallpaper socket present)'; exit 0; }; sleep 1; i=$((i+1)); done; echo 'awww daemon not running'; exit 1", cfg.InstalledUser, cfg.InstalledUser)
+		// ashell_ipc: the Ashell IPC socket (ashell msg consumers). Present
+		// once the bar is up.
+		checks["ashell_ipc"] = fmt.Sprintf("i=0; while [ $i -lt 60 ]; do test -S /run/user/%s/ashell.sock && { echo 'ashell IPC socket OK'; exit 0; }; sleep 1; i=$((i+1)); done; echo 'no ashell IPC socket'; exit 1", cfg.InstalledUser)
+		// satty_installed: the Print screenshot annotator (the niri
+		// interactive screenshot UI piped to satty — the shared base.kdl
+		// Print bind).
+		checks["satty_installed"] = "apk info -e satty && test -x /usr/bin/satty && echo 'satty installed'"
 	}
 }
 
