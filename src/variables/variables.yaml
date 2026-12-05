@@ -55,8 +55,8 @@ variables:
 
   # Extra Packages
   # Adding these will trigger dynamic rules (groups, services, etc.)
-  extraPackages:
-    - satty
+  # (satty = in the niri-family DE lists — no extraPackages needed)
+  extraPackages: []
   # Packages from the @edge tagged repos (auto-enables enableEdgeRepos),
   # installed LAST after all other packages (e.g. mesa-dri-gallium@edge)
   extraPackagesEdge:
