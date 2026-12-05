@@ -44,7 +44,10 @@ func wallpaperCheckScript(desktop string) string {
 	if desktop == desktopNiriAshell {
 		return `#!/bin/sh
 export XDG_RUNTIME_DIR=/run/user/$(id -u)
-for s in "$XDG_RUNTIME_DIR"/wayland-*; do
+# wayland-[0-9] EXACT: wayland-* would also match the awww-daemon socket
+# (wayland-1-awww-daemon.sock) and the client would derive its daemon
+# socket with the suffix twice (RUN-ASHELL24).
+for s in "$XDG_RUNTIME_DIR"/wayland-[0-9]; do
     [ -S "$s" ] && export WAYLAND_DISPLAY="${s##*/}"
 done
 i=0
