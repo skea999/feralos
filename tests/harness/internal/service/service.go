@@ -1590,6 +1590,31 @@ func (service *Service) Verify(ctx context.Context, cfg *VerifyConfig) (VerifyRe
 	// for a dead session (run 2026-12-04T21-25-31Z: registered as a normal
 	// check it landed AFTER the budget in the random map order — the
 	// evidence check itself died of the flood it was meant to explain).
+	// session-logs script: written verbatim (heredoc-quoted) so the POSIX
+	// constructs survive ANY remote login shell — the target root shell is
+	// fish (RUN-ASHELL-DINIT5: the fish rejected the inline POSIX for/$()).
+	sessLogScript := `#!/bin/sh
+LOG=/var/log/ashell-session.log
+echo "=== $LOG (launcher milestones) ==="
+cat "$LOG" 2>/dev/null || echo "(no launcher log — the launcher never ran or the pre-create failed)"
+echo "=== user dinit services (the session user shell) ==="
+su -l %s -s /bin/sh -c 'export XDG_RUNTIME_DIR=/run/user/$(id -u); dinitctl --user list 2>&1 | head -30' || echo "(no user dinit control socket)"
+echo "=== processes (the session user) ==="
+U=$(id -u %s)
+pgrep -u "$U" -af 'ashell|awww-daemon|veilad|raffi|stasis' | head -12
+echo "=== /run/user/$U full ==="
+ls -la "/run/user/$U/" 2>/dev/null
+echo "=== user dinit log tails (/var/log/dinit/$U) ==="
+for f in "/var/log/dinit/$U"/*.log; do echo "--- $f"; tail -5 "$f" 2>/dev/null | cut -c1-140; done
+echo "=== /run/user ==="
+ls /run/user/ 2>/dev/null
+echo "=== greeter session log ==="
+tail -5 /var/log/greetd-session.log 2>/dev/null | cut -c1-160
+`
+	sessLogCmd := "cat > /tmp/session-logs-check.sh <<'SEOF'\n" + sessLogScript + "SEOF\nchmod 755 /tmp/session-logs-check.sh"
+	if _, sessErr := guest.Output(verifyCtx, guestOpts, sessLogCmd); sessErr != nil {
+		logHarness("WARNING: the session-logs script write failed: %v\n", sessErr)
+	}
 	for _, name := range []string{"session_logs", "rest_disk_usage", "rest_ram_usage"} {
 		if command, ok := checks[name]; ok {
 			delete(checks, name)
