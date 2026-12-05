@@ -804,7 +804,12 @@ echo 'dbus activation units live OK'
 		// probe script = /tmp/wayle-wallpaper-check.sh, written by the
 		// harness before the checks loop (POSIX sh — the su login shell is
 		// fish, which execs the file honoring the #!/bin/sh shebang).
-		checks["wayle_wallpaper"] = fmt.Sprintf("su -l %s -c /tmp/wayle-wallpaper-check.sh", cfg.InstalledUser)
+		// wayle_wallpaper: niriWayle (the wayle CLI) + niriAshell (awww via
+		// wallpaperCheckScript). NOT niri (DMS): the dms-shell owns its
+		// wallpaper (matugen palettes) — no probe, no tool.
+		if cfg.DesktopEnvironment != desktopNiri {
+			checks["wayle_wallpaper"] = fmt.Sprintf("su -l %s -c /tmp/wayle-wallpaper-check.sh", cfg.InstalledUser)
+		}
 		// keyrack_flatpak: Key Rack (app.drey.KeyRack) is the niriWayle
 		// secrets GUI — Flathub flatpak, NOT an apk (seahorse conflicts
 		// with oo7-server on org.freedesktop.secrets.service; nixpkgs too
@@ -854,8 +859,8 @@ apk info -e wayle-config >/dev/null 2>&1 || { echo "FAIL: wayle-config not insta
 test -x /usr/bin/feralos-reboot || { echo "FAIL: feralos-reboot wrapper missing"; fail=1; }
 grep -q '/run/dinitctl' /usr/bin/feralos-reboot || { echo "FAIL: wrapper dinit path missing"; fail=1; }
 grep -q 'exec loginctl reboot' /usr/bin/feralos-reboot || { echo "FAIL: wrapper OpenRC path missing"; fail=1; }
-test -f /usr/share/wayle/niri/base.kdl || { echo "FAIL: niri base.kdl missing"; fail=1; }
-grep -q '^prefer-no-csd' /usr/share/wayle/niri/base.kdl || { echo "FAIL: base.kdl prefer-no-csd missing"; fail=1; }
+test -f /usr/share/niri/base.kdl || { echo "FAIL: niri base.kdl missing (the 2026-12-03 dedup: niri-base-config ships /usr/share/niri/base.kdl)"; fail=1; }
+grep -q '^prefer-no-csd' /usr/share/niri/base.kdl || { echo "FAIL: base.kdl prefer-no-csd missing"; fail=1; }
 grep -q 'Mod+T' /usr/share/wayle/niri/base.kdl || { echo "FAIL: base.kdl binds missing"; fail=1; }
 [ $fail -eq 0 ] && echo 'wayle config packages OK (reboot wrapper + niri base.kdl)'
 exit $fail`
