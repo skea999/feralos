@@ -7,6 +7,16 @@ All notable changes to FeralOS will be documented in this file.
 `log_errors` shows QEMU-only noise (`smartd`/`fsck` whitelisted; netns `mount/umount /run/netns ... Invalid argument` QEMU early-chain noise allowlisted; udevd `/bin/false` module install errors — parport/psmouse/intel_gtt/input_leds/intel_pmc_bxt — from OpenRC udev path, harmless in QEMU, nix pivot fix landed). Resolved 2026-09-30: dinit shutdown ordering — `turnstiled` pam_elogind bus error at shutdown (dinit releases dependencies at dependent stop-start, not exit) fixed via feralos-aports `stop-command` guards on `dbus`/`elogind` (ADR-007, commit `75c566a`; harness 63/63 run 2026-09-30T00-08-04Z).
 
 ## [Unreleased]
+### Round 2026-12-03/05 — niriAshell flagship GREEN 97/97 (was issue #16)
+- **The flagship switches from niriWayle to niriAshell** (user directive): niri + Ashell bar + awww wallpaper + Veila + oo7.
+- **niriAshell verified end-to-end: RUN 2026-12-05T00-46-27Z = 97/97 PASS** (bootstrap v3.24, session up in 3s, all 6 session units, screenshot valid PNG, wallpaper seeded).
+- **greetd config split per DE** (ADR-013 evolution): greetd-config = slimmed to the general (regreet.toml + provisioning); greetd-wayle-config / greetd-dux-config / greetd-ashell-config own config.toml + the greeter script each — NO dispatcher (the dispatcher miss = the original greeter death).
+- **ALL logs under /var/log** (ADR-015): greeter session, launcher logs, all 87 user-dinit units → /var/log/dinit/$USER (turnstile guarantees USER=); installer pre-creates + chowns + logrotates.
+- **One error decision flag** (ADR-016): SKEA_NONINTERACTIVE_DECISION REMOVED; ignoreErrors = the only knob, fixture-driven (writeHarnessVariables had true HARDCODED); the harness runner forwards it; 31 fixtures = false (fail-loud).
+- **Alpine branch PINNED to v3.24** (ADR-017): latest-stable drifted to 3.25 (the mid-migration apk v3 repo — "v2 package integrity error" upstream-confirmed); v3.24 = 27/27 proven.
+- **Session dedup**: veila-session + awww-session (the rename hacks gone), niri-base-config ships the ONE /usr/share/niri/base.kdl, niri-user-dinit ships /usr/share/feralos/session-common.sh (the launchers = thin; the .sh suffix bug caught by the session_logs check), CI containers pinned alpine:3.24.
+- **Harness evidence**: session_logs = the guaranteed-first check, renders IN FULL (ADR-015 made the dying launcher leave its autopsy behind); the FAIL detail cap 100 → 500.
+- smoke shared-root = the flagship chain kept, the non-flagship DE chains skipped (the skip = whole chains — the DE config packages PULL their greetd configs).
 ### Added
 - Go installer with btrfsStandardServer layout (2-disk RAID1)
 - Go installer with btrfsStandard layout (single disk, swapfile)
