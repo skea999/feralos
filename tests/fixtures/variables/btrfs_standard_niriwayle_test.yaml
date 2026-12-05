@@ -32,8 +32,7 @@ variables:
   enableDebug: true
   enablePodman: true
   enableDinit: true
-  extraPackages:
-  - satty
+  extraPackages: []
   extraPackagesEdge:
   - mesa@edge
   - mesa-gl@edge
