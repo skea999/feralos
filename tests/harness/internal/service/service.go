@@ -1607,7 +1607,7 @@ ls -la "/run/user/$U/" 2>/dev/null
 echo "=== wait-wayland visibility test (the session user shell) ==="
 su -l %s -s /bin/sh -c 'echo "the uid = $(id -u)"; echo "the XDG_RUNTIME_DIR = [$XDG_RUNTIME_DIR]"; ls /run/user/$(id -u)/ 2>&1 | head -10; echo "--- the wrapper glob:"; for s in "/run/user/$(id -u)"/wayland-*; do echo "$s"; done; echo "--- the env glob:"; for s in "$XDG_RUNTIME_DIR"/wayland-*; do echo "$s"; done; true'
 echo "=== user dinit log tails (/var/log/dinit/$U) ==="
-for f in /var/log/dinit/*.log; do echo "--- $f"; tail -5 "$f" 2>/dev/null | cut -c1-140; done
+for f in /var/log/dinit/*/*.log /var/log/dinit/*.log; do echo "--- $f"; tail -5 "$f" 2>/dev/null | cut -c1-140; done
 echo "=== /run/user ==="
 ls /run/user/ 2>/dev/null
 echo "=== greeter session log ==="
