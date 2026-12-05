@@ -205,7 +205,10 @@ func buildGreeterChecks(cfg *VerifyConfig, checks map[string]string) {
 		desktopNiriWayle:  "wayle-session.log",
 		desktopNiriAshell: "ashell-session.log",
 	}[cfg.DesktopEnvironment]
-	checks["session_logs"] = fmt.Sprintf(`echo '=== /var/log/%s (launcher milestones) ==='; cat /var/log/%s 2>/dev/null || echo '(no launcher log — the launcher never ran or the pre-create failed)'; echo '=== user dinit services (XDG_RUNTIME_DIR env) ==='; su -l %s -s /bin/sh -c 'export XDG_RUNTIME_DIR=/run/user/$(id -u); dinitctl --user list 2>&1 | head -30' || echo '(no user dinit control socket)'; echo '=== processes ==='; pgrep -u $(id -u %s) -af 'ashell|awww-daemon|veilad|raffi|stasis|dinit' | head -12; echo '=== /run/user/<uid> FULL ==='; ls -la /run/user/$(id -u %s)/ 2>/dev/null; echo '=== user dinit log tails ==='; for f in /var/log/dinit/$(id -u %s)/*.log; do echo "--- $f"; tail -5 "$f" 2>/dev/null | cut -c1-140; done; echo '=== greeter session log ==='; tail -5 /var/log/greetd-session.log 2>/dev/null | cut -c1-160`, sessionLog, sessionLog, cfg.InstalledUser, cfg.InstalledUser, cfg.InstalledUser, cfg.InstalledUser, cfg.InstalledUser)
+	checks["session_logs"] = fmt.Sprintf("sh -c %s",
+		shellQuote(fmt.Sprintf(`echo '=== /var/log/%s (launcher milestones) ==='; cat /var/log/%s 2>/dev/null || echo '(no launcher log — the launcher never ran or the pre-create failed)'; echo '=== user dinit services (the session user shell) ==='; su -l %s -s /bin/sh -c 'export XDG_RUNTIME_DIR=/run/user/$(id -u); dinitctl --user list 2>&1 | head -30' || echo '(no user dinit control socket)'; echo '=== processes (the session user) ==='; pgrep -u "$(id -u %s)" -af 'ashell|awww-daemon|veilad|raffi|stasis' | head -12; echo '=== /run/user/<uid> full ==='; ls -la "/run/user/$(id -u %s)/" 2>/dev/null; echo '=== user dinit log tails (/var/log/dinit/<uid>) ==='; for f in "/var/log/dinit/$(id -u %s)"/*.log; do echo "--- $f"; tail -5 "$f" 2>/dev/null | cut -c1-140; done; echo '=== /run/user ==='; ls /run/user/ 2>/dev/null; echo '=== greeter session log ==='; tail -5 /var/log/greetd-session.log 2>/dev/null | cut -c1-160`,
+			sessionLog, sessionLog, cfg.InstalledUser, cfg.InstalledUser, cfg.InstalledUser, cfg.InstalledUser)))
+
 }
 
 // buildSecurityStackChecks — security-variable domains (ADR-014, the
