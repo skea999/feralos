@@ -612,7 +612,13 @@ echo 'dbus activation units live OK'
 		// in Alpine). dms-shell runs it for wallpaper palettes; the generated
 		// DankMatugen KColorScheme export is what the theme-sync plugin
 		// propagates to GTK/Qt/KDE. Package present + binary runs (musl).
-		checks["matugen_installed"] = `apk info -e matugen >/dev/null && v=$(matugen --version 2>&1) && echo "matugen OK ($v)" || { echo "matugen BROKEN"; exit 1; }`
+		// niriAshell = OUT (2026-12-05 user directive: matugen is not
+		// supported on ashell — removed from the DE list): the check runs
+		// for niri (DMS) and niriWayle only. The wayle shell consumes the
+		// generated palette for the wallpaper theming.
+		if cfg.DesktopEnvironment != desktopNiriAshell {
+			checks["matugen_installed"] = `apk info -e matugen >/dev/null && v=$(matugen --version 2>&1) && echo "matugen OK ($v)" || { echo "matugen BROKEN"; exit 1; }`
+		}
 		// dms_icons: the DMS icon chain end-to-end. DMS resolves icons via
 		// QT_QPA_PLATFORMTHEME=gtk3 → ~/.config/gtk-3.0/settings.ini →
 		// gtk-icon-theme-name — unset it falls back to hicolor generics
