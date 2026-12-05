@@ -239,6 +239,20 @@ test -f /etc/aide.conf || { echo "FAIL: aide.conf missing"; fail=1; }
 test -x /etc/periodic/daily/aide-check || { echo "FAIL: aide-check cron missing"; fail=1; }
 [ $fail -eq 0 ] && echo 'complete security config packages OK (audit.rules + aide.conf + cron)'
 exit $fail`
+		// security_log_posture: the ADR-018 warn-and-above posture (issue
+		// #5). The shipped defaults: tracee scoped to the signature
+		// detections + sched_process_exec with --log warn, fail2ban at
+		// WARNING, auditd rules lean (immutable, no all-syscall watch).
+		// Detection capability is NOT part of the trim: the signature
+		// engine derives from base events internally.
+		checks["security_log_posture"] = `fail=0
+grep -q -- '--log warn' /etc/dinit.d/config/tracee.conf 2>/dev/null || grep -q -- '--log warn' /etc/conf.d/tracee 2>/dev/null || { echo "FAIL: tracee --log warn missing"; fail=1; }
+grep -q 'sched_process_exec' /etc/dinit.d/config/tracee.conf 2>/dev/null || grep -q 'sched_process_exec' /etc/conf.d/tracee 2>/dev/null || { echo "FAIL: tracee event scope missing"; fail=1; }
+grep -qiE '^loglevel[[:space:]]*=[[:space:]]*WARNING' /etc/fail2ban/jail.d/50-feralos.conf 2>/dev/null || { echo "FAIL: fail2ban loglevel WARNING missing"; fail=1; }
+grep -q -- '-e 2' /etc/audit/audit.rules 2>/dev/null || { echo "FAIL: audit rules not immutable"; fail=1; }
+grep -qE -- '-S all([^,a-z]|$)' /etc/audit/audit.rules 2>/dev/null && { echo "FAIL: audit watches all syscalls"; fail=1; }
+[ $fail -eq 0 ] && echo 'security log posture OK (tracee scoped + --log warn, fail2ban WARNING, auditd lean)'
+exit $fail`
 	}
 	if cfg.EnableBaseSecurity {
 		// base-security-config (ADR-014): the AppArmor family + the LSM

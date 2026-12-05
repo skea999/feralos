@@ -140,7 +140,7 @@ func TestBuildSecurityStackChecks(t *testing.T) {
 		"fail2ban_service", "fail2ban_sshd",
 		"tracee_running", "tracee_log",
 		"aide_baseline", "aide_cron", "lynis_present",
-		"config_packages_complete_security",
+		"config_packages_complete_security", "security_log_posture",
 	}
 	baseChecks := []string{
 		"config_packages_base_security",
