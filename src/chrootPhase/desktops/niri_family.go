@@ -125,7 +125,7 @@ input {
 environment {
     XDG_DATA_DIRS "/home/%s/.local/share/flatpak/exports/share:/var/lib/flatpak/exports/share:/usr/local/share:/usr/share:/home/%s/.nix-profile/share"
 }
-`, v.label, v.configPkg, v.baseInclude, u.Keymap, v.baseInclude, u.UserName, u.UserName)
+`, v.label, v.configPkg, v.baseInclude, v.baseInclude, u.Keymap, u.UserName, u.UserName)
 	if _, err := shell.ExecuteCmd(chroot, fmt.Sprintf("mkdir -p /home/%s/.config/niri", u.UserName)); err != nil {
 		return fmt.Errorf("mkdir user niri config dir: %w", err)
 	}
