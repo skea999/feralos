@@ -1,6 +1,6 @@
 # ADR-012: Base Security Stack — auditd + AIDE + fail2ban + Tracee + lynis
 
-- **Status**: Accepted (2026-11-15)
+- **Status**: Accepted (2026-11-15) — PARTLY SUPERSEDED by ADR-014 (2026-11-22): the stack is no longer base-installed; auditd/AIDE/fail2ban/Tracee/lynis + ClamAV ride `enableCompleteSecurity`/`enableHardening`, AppArmor rides `enableBaseSecurity`
 - **Context**: `docs/intent/goals.md` open TODO — "formal security-standards conformance and enterprise observability out of the box". FeralOS already ships hardening (AppArmor, kernel cmdline discipline, LUKS2, Secure Boot) and Vector logging (local), but no runtime detection, no integrity monitoring, no brute-force response, no conformance reporting.
 - **Decision**: a six-tool, LOCAL-ONLY security stack shipped by the BASE installer (every target, no flag) + ClamAV gated behind `enableHardening`:
 

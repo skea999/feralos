@@ -179,7 +179,7 @@ standardPackages:
   # (dinit unit + OpenRC initd in the package). The installer RUNS this
   # packaged binary (chroot step 8a, --no-fail) — it does NOT compile it:
   # the aports package is the single source of truth, bump its _commit pin
-  # whenever src/firstBoot/dbus-audit changes.
+  # when the upstream feralos-dbus-audit repository tags a new release.
   - feralos-dbus-audit
   - shadow
   - eudev

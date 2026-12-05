@@ -215,8 +215,7 @@ Runs AFTER chrootPhase completes (needs kernel cmdline from chroot).
    - Configure Nix directories and permissions
 
 7. **Apply Hardening** (`hardening.go`)
-   - Enable AppArmor
-   - Configure sysctl parameters
+   - Configure sysctl parameters (AppArmor left the family with ADR-014: it rides `enableBaseSecurity`)
    - Set permissions on sensitive files
    - Apply security policies
 
