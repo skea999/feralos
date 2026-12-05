@@ -17,6 +17,7 @@ All notable changes to FeralOS will be documented in this file.
 - **Session dedup**: veila-session + awww-session (the rename hacks gone), niri-base-config ships the ONE /usr/share/niri/base.kdl, niri-user-dinit ships /usr/share/feralos/session-common.sh (the launchers = thin; the .sh suffix bug caught by the session_logs check), CI containers pinned alpine:3.24.
 - **Harness evidence**: session_logs = the guaranteed-first check, renders IN FULL (ADR-015 made the dying launcher leave its autopsy behind); the FAIL detail cap 100 → 500.
 - smoke shared-root = the flagship chain kept, the non-flagship DE chains skipped (the skip = whole chains — the DE config packages PULL their greetd configs).
+- **NON-REGRESSION MATRIX ALL GREEN (2026-12-05)**: niriAshell dinit 119/119, niri (DMS) dinit 116/116, niri (DMS) OpenRC 101/101, niriWayle dinit 143/143, niriWayle OpenRC 104/104. New fixture: btrfs_standard_niri_dinit. Harness fixes surfaced by the matrix: the wallpaper probe gated out of niri/DMS (no awww, no wayle CLI there), 3 stale /usr/share/wayle/niri/base.kdl paths in config_packages_wayle (the dedup moved the file), ashell_ipc/awww_running = the runtime path via id -u (the username/uid confusion), session_logs = after the login + wrapped in sh -c (the fish root shell) + the dinit log tails.
 ### Added
 - Go installer with btrfsStandardServer layout (2-disk RAID1)
 - Go installer with btrfsStandard layout (single disk, swapfile)

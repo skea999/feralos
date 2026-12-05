@@ -749,7 +749,7 @@
   "last_updated": "2026-12-02",
   "lastSession": {
     "date": "2026-12-05",
-    "summary": "niriAshell flagship GREEN 96/96 FINAL (RUN 2026-12-05T00-46-27Z, issue #16 closed). Alpine pinned v3.24 (ADR-017, the 3.25 apk v3 migration broke the bootstrap). ALL logs under /var/log (ADR-015). ONE error flag (ADR-016, SKEA_NONINTERACTIVE_DECISION removed, ignoreErrors fixture-driven, 31 fixtures fail-loud). greetd config split per DE (greetd-wayle/dux/ashell-config). Session dedup: veila-session + awww-session + the shared base.kdl + session-common lib. Flagship switch niriWayle→niriAshell. smoke skips the non-flagship DE chains. FINAL: RUN 2026-12-05T11-15-30Z 96/96 ZERO failures (the matugen check gated out with the package; the ashell Settings wired r5; the userNiri include arg-order bug fixed).",
+    "summary": "niriAshell flagship GREEN 96/96 FINAL (RUN 2026-12-05T00-46-27Z, issue #16 closed). Alpine pinned v3.24 (ADR-017, the 3.25 apk v3 migration broke the bootstrap). ALL logs under /var/log (ADR-015). ONE error flag (ADR-016, SKEA_NONINTERACTIVE_DECISION removed, ignoreErrors fixture-driven, 31 fixtures fail-loud). greetd config split per DE (greetd-wayle/dux/ashell-config). Session dedup: veila-session + awww-session + the shared base.kdl + session-common lib. Flagship switch niriWayle→niriAshell. smoke skips the non-flagship DE chains. FINAL: RUN 2026-12-05T11-15-30Z 96/96 ZERO failures (the matugen check gated out with the package; the ashell Settings wired r5; the userNiri include arg-order bug fixed). REGRESSION MATRIX ALL GREEN: niriAshell dinit 119/119, niri dinit 116/116, niri OpenRC 101/101, niriWayle dinit 143/143, niriWayle OpenRC 104/104.",
     "headFeralos": "develop=ad38fc3+ (27fcc0f..), main=synced",
     "headAports": "main=d11804d (awww-session r1 glob fix, alpine:3.24 CI containers)",
     "known": [
@@ -757,7 +757,7 @@
       "the firstBoot wrappers = best-effort hardcoded by design (ADR-016 exception)",
       "niri_screenshot = borderline flaky (passed in 23, failed in 22/24 — the timing)"
     ],
-    "next": "the 3.25 pass per ADR-017; the dms/niri + niriWayle chains = untested after the greetd split; package desktop-settings when tagged",
+    "next": "package desktop-settings when the upstream tag lands; the 3.25 pass per ADR-017",
     "pending": [
       "desktop-settings aports pkg: WAITING the upstream first tag (skea999/desktop-settings, no tags yet — the pinning policy blocks); the draft pattern = in docs/ideas/backlog.md; the add = niriAshell only"
     ]
