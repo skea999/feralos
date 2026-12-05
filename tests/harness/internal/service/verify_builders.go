@@ -225,7 +225,12 @@ func buildSecurityStackChecks(cfg *VerifyConfig, checks map[string]string) {
 		// check grepped the wrong output).
 		checks["fail2ban_sshd"] = "fail2ban-client status 2>/dev/null | grep -q 'Jail list.*sshd' && echo 'sshd jail active' || echo 'sshd jail MISSING'; fail2ban-client status 2>&1 | head -3; ls -la /var/log/auth.log 2>&1"
 		checks["tracee_running"] = "pgrep -f '[/]usr/libexec/tracee/tracee' >/dev/null && echo 'tracee running' || echo 'tracee NOT running'"
-		checks["tracee_log"] = "for f in /var/log/dinit/tracee.log /var/log/tracee.log; do [ -s \"$f\" ] && echo \"$f has events\" && exit 0; done; echo 'tracee log MISSING or empty'"
+		// tracee_log: a JSON event line required, not just a non-empty file —
+		// a startup error text (e.g. an unknown --events name kills tracee at
+		// arg parse) also lands in the dinit logfile and would make "-s" a
+		// false PASS. The --output json schema = one trace.Event per line,
+		// "timestamp" first (types/trace: trace.go).
+		checks["tracee_log"] = "for f in /var/log/dinit/tracee.log /var/log/tracee.log; do head -c 200000 \"$f\" 2>/dev/null | grep -q '\"timestamp\"' && { echo \"$f has JSON events\"; exit 0; }; done; echo 'tracee log has no JSON events (missing, empty or startup error text only)'"
 		checks["aide_baseline"] = "test -f /var/lib/aide/aide.db && echo 'aide baseline db present' || echo 'aide baseline db MISSING'"
 		checks["aide_cron"] = "test -x /etc/periodic/daily/aide-check && echo 'aide daily check installed' || echo 'aide daily check MISSING'"
 		checks["lynis_present"] = "test -x /usr/sbin/lynis && test -e /etc/periodic/daily/lynis && echo 'lynis + daily cron installed' || echo 'lynis MISSING'"
