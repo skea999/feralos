@@ -72,7 +72,11 @@ func BuildUKI(conf *config.Config) error {
 	} else {
 		ukiCmd += fmt.Sprintf("efi-mkuki -k \"${KERNEL_VER}\" -c \"${CMDLINE}\" -o /boot/efi/Alpine/%s %s %s", ukiEfi, vmlinuz, boosterImg)
 	}
-	if _, err := shell.ExecuteCmd(chroot, ukiCmd); err != nil {
+	// Issue #10: critical — under ignoreErrors a swallowed guard failure
+	// reported success while NO unified kernel image existed (the guard
+	// stops efi-mkuki, runWithRetry swallowed it). No UKI = the machine
+	// does not boot: a failing build must abort the install.
+	if _, err := shell.ExecuteCmdWithAllowFail(chroot, ukiCmd, false, true); err != nil {
 		return fmt.Errorf("efi-mkuki failed: %w", err)
 	}
 
