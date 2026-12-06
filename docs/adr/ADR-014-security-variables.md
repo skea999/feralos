@@ -45,9 +45,10 @@ the toggles do not imply each other):
   always-on anymore; only infrastructure (klogd, vector, feralos-dbus-audit).
 - `internal/security_stack.go` is DELETED: `writeAuditRules`/`writeAideConfig`
   move to the `complete-security-config` package (the vendor audit package
-  ships no `audit.rules`; the existence-filtered sudo/doas/ssh watches
-  materialize at POST-INSTALL — an install-time fact, idempotent, above the
-  `-e 2` immutable marker). `BaselineAide` stays Go in
+  ships no `audit.rules`; r1 makes the file FULLY static — sudo-rs and
+  openssh are always in the FeralOS base, so the sudo/ssh watches ship in
+  the file above the `-e 2` immutable marker and no post-install exists;
+  feralos-aports issue #2). `BaselineAide` stays Go in
   `features/completesecurity.go` (step 18: the baseline must capture the
   FINAL filesystem state — not packageable).
 - Service enablement for dep-installed packages rides the FAMILY keys in
