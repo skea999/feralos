@@ -1571,9 +1571,13 @@ func (service *Service) Verify(ctx context.Context, cfg *VerifyConfig) (VerifyRe
 	// with neither a runDir nor explicit switches must not pass silently
 	// with the security-stack checks absent.
 	if cfg.RunDir == "" && !cfg.EnableBaseSecurity && !cfg.EnableCompleteSecurity && !cfg.EnableHardening {
-		checks["security_switches"] = "switches NOT provided (no runDir): the security-stack checks are SKIPPED — this verify says nothing about AppArmor/auditd/AIDE/fail2ban/Tracee/ClamAV"
+		// Every check string is EXECUTED on the target and pass = rc 0
+		// (run 2026-12-06T23-19-30Z: the bare prose here became
+		// `sh: security: not found` → exit 127 → FAIL on every verify).
+		// The informational strings must be commands — echo them.
+		checks["security_switches"] = "echo 'switches NOT provided (no runDir): the security-stack checks are SKIPPED — this verify says nothing about AppArmor/auditd/AIDE/fail2ban/Tracee/ClamAV'"
 	} else {
-		checks["security_switches"] = fmt.Sprintf("security switches from %s: base=%t complete=%t hardening=%t", switchSource, cfg.EnableBaseSecurity, cfg.EnableCompleteSecurity, cfg.EnableHardening)
+		checks["security_switches"] = fmt.Sprintf("echo 'security switches from %s: base=%t complete=%t hardening=%t'", switchSource, cfg.EnableBaseSecurity, cfg.EnableCompleteSecurity, cfg.EnableHardening)
 	}
 	buildStorageChecks(checks)
 	buildBootChecks(cfg, checks)
