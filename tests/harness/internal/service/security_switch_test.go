@@ -222,10 +222,11 @@ func TestMissingSecurityKeysDefault(t *testing.T) {
 func TestMissingSecurityKeysConfigFile(t *testing.T) {
 	// Issue #12: "a configuration test for a file that omits the keys —
 	// it should pin whichever default the owner chooses in brief 8".
-	// Pinned default: a variables file WITHOUT enableBaseSecurity /
-	// enableCompleteSecurity / enableHardening parses to all three OFF
-	// (zero values, no default injection — the documented ADR-014 default
-	// is the fixture's responsibility; issue #8 tracks the doc mismatch).
+	// Pinned default (issue #8 resolution, the ADR-014 intent): a variables
+	// file WITHOUT the keys parses to base on, complete on, hardening off —
+	// BOTH loaders (the installer's LoadConfig and this harness's
+	// LoadVariablesFile) prefill the documented default BEFORE Unmarshal;
+	// explicit values (including false) always win.
 	dir := t.TempDir()
 	path := dir + "/no_security_keys.yaml"
 	yaml := `variables:
@@ -247,13 +248,14 @@ func TestMissingSecurityKeysConfigFile(t *testing.T) {
 	if err := LoadVariablesFile(cfg, path); err != nil {
 		t.Fatalf("LoadVariablesFile: %v", err)
 	}
-	if cfg.EnableBaseSecurity || cfg.EnableCompleteSecurity || cfg.EnableHardening {
-		t.Errorf("missing keys: base=%v complete=%v hardening=%v, want all false (zero values, no injection)",
+	if !cfg.EnableBaseSecurity || !cfg.EnableCompleteSecurity || cfg.EnableHardening {
+		t.Errorf("missing keys: base=%v complete=%v hardening=%v, want base on, complete on, hardening off (the ADR-014 documented default)",
 			cfg.EnableBaseSecurity, cfg.EnableCompleteSecurity, cfg.EnableHardening)
 	}
 	// the same file through the runtime VerifyConfig conversion (the
-	// field set the verifier builds in cmd/skea_harness): the expected
-	// services and the security checks must carry nothing gated.
+	// field set the verifier builds in cmd/skea_harness): the enterprise
+	// stack is EXPECTED (complete on); set-permissions/clamd stay out
+	// (hardening off).
 	vc := &VerifyConfig{
 		DesktopEnvironment:     cfg.DesktopEnvironment,
 		DiskLayout:             cfg.DiskLayout,
@@ -262,19 +264,29 @@ func TestMissingSecurityKeysConfigFile(t *testing.T) {
 		EnableCompleteSecurity: cfg.EnableCompleteSecurity,
 		EnableHardening:        cfg.EnableHardening,
 	}
-	for _, svc := range []string{"auditd", "fail2ban", "tracee", "set-permissions"} {
-		if contains(dinitExpectedServices(vc), svc) {
-			t.Errorf("missing keys: %s must not be expected on dinit", svc)
+	for _, svc := range []string{"auditd", "fail2ban", "tracee"} {
+		if !contains(dinitExpectedServices(vc), svc) {
+			t.Errorf("missing keys: %s must be expected on dinit (complete on)", svc)
 		}
-		if contains(openrcExpectedServices(vc), svc) {
-			t.Errorf("missing keys: %s must not be expected on openrc", svc)
+		if !contains(openrcExpectedServices(vc), svc) {
+			t.Errorf("missing keys: %s must be expected on openrc (complete on)", svc)
+		}
+	}
+	for _, svc := range []string{"set-permissions", "clamd", "freshclam"} {
+		if contains(dinitExpectedServices(vc), svc) {
+			t.Errorf("missing keys: %s must not be expected (hardening off)", svc)
 		}
 	}
 	checks := map[string]string{}
 	buildSecurityStackChecks(vc, checks)
-	for _, key := range []string{"auditd_service", "fail2ban_service", "tracee_running", "aide_baseline", "config_packages_hardening", "config_packages_base_security", "config_packages_complete_security"} {
+	for _, key := range []string{"auditd_service", "fail2ban_service", "tracee_running", "aide_baseline", "config_packages_complete_security", "config_packages_base_security", "security_log_posture"} {
+		if _, found := checks[key]; !found {
+			t.Errorf("missing keys: check %s must be registered (complete on)", key)
+		}
+	}
+	for _, key := range []string{"config_packages_hardening", "clamd_service", "freshclam_service"} {
 		if _, found := checks[key]; found {
-			t.Errorf("missing keys: check %s must not be registered", key)
+			t.Errorf("missing keys: check %s must not be registered (hardening off)", key)
 		}
 	}
 	if _, found := checks["config_packages_static"]; !found {

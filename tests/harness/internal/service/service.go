@@ -271,6 +271,14 @@ func LoadVariablesFile(cfg *RunConfig, filePath string) error {
 	}
 
 	var vars VariablesYAML
+	// Issue #8: the ADR-014 documented default = base on, complete on —
+	// the SAME prefill the installer's LoadConfig applies (config.go
+	// ApplySecurityDefaults). The two loaders must agree: the harness
+	// expectations are gated on the same switches the installer uses to
+	// install the stack. yaml.Unmarshal leaves absent keys untouched, so
+	// explicit values (including false) always win.
+	vars.Variables.EnableBaseSecurity = true
+	vars.Variables.EnableCompleteSecurity = true
 	if err := yaml.Unmarshal(data, &vars); err != nil {
 		return fmt.Errorf("parse variables file: %w", err)
 	}

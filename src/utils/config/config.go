@@ -181,12 +181,27 @@ type DynamicPackageRules struct {
 	GreeterGroups []string `yaml:"greeterGroups"`
 }
 
+// ApplySecurityDefaults — issue #8: the ADR-014 documented default = base
+// on, complete on, hardening off (the stack ships OOTB via the default).
+// The security switches are the only security-relevant keys with NO
+// validator, so a variables.yaml that omits them (pre-split files, the
+// guide example) silently installed nothing under unattended:true — the
+// wizard that could catch it never runs. Prefill BEFORE Unmarshal:
+// yaml.Unmarshal leaves absent keys untouched, explicit values (including
+// explicit false) always win. Hardening keeps its zero value (the
+// documented default = off).
+func ApplySecurityDefaults(conf *Config) {
+	conf.User.EnableBaseSecurity = true
+	conf.User.EnableCompleteSecurity = true
+}
+
 func LoadConfig(userPath string) (*Config, error) {
 	conf := &Config{}
 	uData, err := os.ReadFile(userPath)
 	if err != nil {
 		return nil, fmt.Errorf("error reading %s: %w", userPath, err)
 	}
+	ApplySecurityDefaults(conf)
 	if err := yaml.Unmarshal(uData, conf); err != nil {
 		return nil, err
 	}

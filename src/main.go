@@ -43,6 +43,9 @@ func main() {
 			// does not unwrap, only errors.Is walks the chain.
 			fmt.Println("[WARN] No configuration file found. Starting with defaults...")
 			conf = &config.Config{}
+			// Issue #8: the documented ADR-014 default (base on, complete
+			// on) — the wizard's askBool shows it as the default answer.
+			config.ApplySecurityDefaults(conf)
 			// Rules needed by the wizard (enum options for layout/DE/video)
 			if rulesErr := config.LoadInternalRules(conf); rulesErr != nil {
 				log.Fatalf("[ERROR] Configuration loading failed: %v", rulesErr)

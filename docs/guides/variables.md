@@ -26,6 +26,8 @@ variables:
   sshAuthorizedKey: ""
   enableSecureboot: false
   enableTPM: false
+  enableBaseSecurity: true         # ADR-014: AppArmor baseline (default true — see the table)
+  enableCompleteSecurity: true     # ADR-014: auditd + AIDE + fail2ban + Tracee + lynis (default true)
   enableHardening: false
   enableZswap: false
   enableNix: false

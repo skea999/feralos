@@ -79,3 +79,19 @@ the toggles do not imply each other):
   the stack ships OOTB via the DEFAULT (`true`), but a user variables.yaml
   without the new keys gets zero-value `false` (YAML semantics) — document
   the defaults in the template and `variables.md`.
+
+
+## Amendment 2026-12-06 (issue #8)
+
+The zero-value fallback this ADR documented for files without the keys
+contradicted the intent above ("the stack ships OOTB via the DEFAULT"):
+the security switches have no validator, and an unattended run with a
+pre-split or guide-copied variables.yaml installed nothing, silently.
+Resolution: BOTH config loaders now prefill the documented default
+BEFORE yaml.Unmarshal — `ApplySecurityDefaults` in the installer's
+LoadConfig (src/utils/config/config.go), the same prefill in the
+harness's LoadVariablesFile (the expectations are gated on the same
+switches), and the no-file wizard path in main.go. Absent keys now
+resolve to base on, complete on, hardening off; explicit values —
+including explicit false — always win. Pinned by
+TestMissingSecurityKeysConfigFile.
