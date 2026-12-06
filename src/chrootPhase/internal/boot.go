@@ -77,7 +77,7 @@ func SetupBoot(conf *config.Config) error {
 	// error propagates regardless of ignoreErrors (the harness runs every
 	// install with it on; a comment-only file must stop the install here,
 	// before the UKI build trusts it).
-	if data, err := os.ReadFile(filepath.Join(chroot, "/etc/kernel/cmdline")); err != nil {
+	if data, err := os.ReadFile(filepath.Join(chroot, "etc/kernel/cmdline")); err != nil {
 		return fmt.Errorf("read assembled kernel cmdline: %w", err)
 	} else if strings.TrimSpace(strings.SplitN(string(data), "\n", 2)[0]) == "" {
 		return fmt.Errorf("assembled kernel cmdline is blank (comment-only or empty)")
