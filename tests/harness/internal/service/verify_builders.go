@@ -934,6 +934,34 @@ exit $fail`
 		// NIRI_SOCKET resolution — the user-dinit env carries neither;
 		// upstream's veilad.service PassEnvironment's the same variables).
 		checks["veila_daemon"] = fmt.Sprintf("test -f /etc/dinit.d/user/scripts/veilad-session && grep -q 'command = /etc/dinit.d/user/scripts/veilad-session' /etc/dinit.d/user/veila.user && grep -q 'exec veilad' /etc/dinit.d/user/scripts/veilad-session && i=0; while [ $i -lt 90 ]; do pgrep -u %s -f 'veilad' >/dev/null && { echo 'veila daemon running (veilad-session wrapper)'; exit 0; }; sleep 1; i=$((i+1)); done; echo 'veilad not running'; exit 1", cfg.InstalledUser)
+		// veila_unlock_pam: the lock-screen UNLOCK path (feralos-aports
+		// issue #4 — the set-permissions boot sweep stripped the pam_unix
+		// helper's setgid shadow bit, so veilad refused every password).
+		// The GUI cannot be driven over SSH, so the check exercises the
+		// layer that was broken, right after the final boot (the
+		// set-permissions boot service has already run):
+		//   (1) /usr/sbin/unix_chkpwd is 2755 root:shadow — the bit stands
+		//       whether set-permissions restored it (r2) or the package is
+		//       absent (hardening off = the upstream mode);
+		//   (2) the REAL pam_unix protocol as the session user: the helper
+		//       takes <user> <nullok|nonull> argv + the password on stdin
+		//       NUL-terminated (pam_read_passwords splits on '\0' — a
+		//       trailing newline becomes part of the password and yields
+		//       AUTH_ERR 7; empirically rc 0/7/9 in alpine:3.24), stdin
+		//       must not be a tty, and the caller uid must match the
+		//       target user (the helper refuses otherwise — that is why it
+		//       runs as the desktop user, exactly like veilad). rc=0
+		//       proves the whole non-root unlock chain (setgid shadow →
+		//       /etc/shadow 0640) works for the fixture password.
+		checks["veila_unlock_pam"] = fmt.Sprintf(`fail=0
+[ "$(stat -c '%%a %%U %%G' /usr/sbin/unix_chkpwd 2>/dev/null)" = '2755 root shadow' ] || { echo 'FAIL: /usr/sbin/unix_chkpwd is not 2755 root:shadow (setgid shadow bit missing)'; fail=1; }
+if su - %s -s /bin/sh -c 'printf "%%s\0" "%s" | /usr/sbin/unix_chkpwd %s nullok'; then
+	echo 'pam_unix unlock path OK (the session user validates through the setgid shadow helper)'
+else
+	echo 'FAIL: the session-user password check failed (setgid/shadow path broken)'
+	fail=1
+fi
+exit $fail`, cfg.InstalledUser, cfg.InstalledPassword, cfg.InstalledUser)
 		// raffi_installed: launcher package + binary on PATH + the toggle
 		// script (feralos-aports raffi-toggle; raffi r1 depends on it —
 		// Mod+D and the Wayle bar button both toggle, they never spawn
