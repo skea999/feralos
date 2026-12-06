@@ -157,7 +157,18 @@ func applyInstallCouplings(chroot string, conf *config.Config) error {
 				if listErr != nil {
 					return fmt.Errorf("pkg list refresh: %w", listErr)
 				}
-				added = true
+				// Issue #7: a pass counts as progress only when the package
+				// is REALLY installed now. A best-effort run (ignoreErrors)
+				// swallows the apk add error (runWithRetry returns nil after
+				// 3 failed attempts), so a failing repository would set
+				// added=true on a package that never landed and retry the
+				// same pass forever. A failed coupling = one WARNING, the
+				// loop ends, the missing package surfaces in verification.
+				if installed(pkgList, p) {
+					added = true
+				} else {
+					fmt.Printf("[WARNING] Install coupling failed: %s (from %s) not installed — continuing\n", p, name)
+				}
 			}
 		}
 		if !added {

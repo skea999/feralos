@@ -60,7 +60,12 @@ func BaselineAide(conf *config.Config, pkgList string) {
 	// Outcome via ls OUTPUT, not exit code: best-effort runs (harness) swallow
 	// command failures — even a `test -f` reports error=nil there, and an
 	// exit-based check would print a false success (run7, line 5074).
-	out, _ := shell.ExecuteCmd(chroot, "ls /var/lib/aide/aide.db 2>/dev/null")
+	// Issue #7 (same family): the probe runs when the database is missing
+	// — a failure BY DESIGN — so it must not burn the 3-attempt retry
+	// cycle or (interactively) ask the user retry/continue. allowFail
+	// returns on the first attempt; the missing-DB verdict stays on the
+	// OUTPUT (empty ls output = absent), unchanged below.
+	out, _ := shell.ExecuteCmdWithAllowFail(chroot, "ls /var/lib/aide/aide.db 2>/dev/null", true, false)
 	if !strings.Contains(out, "aide.db") {
 		fmt.Printf("[WARNING] AIDE baseline database MISSING (integrity monitoring inactive until the daily check writes one)\n")
 		return
