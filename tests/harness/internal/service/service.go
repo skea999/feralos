@@ -1567,23 +1567,6 @@ func (service *Service) Verify(ctx context.Context, cfg *VerifyConfig) (VerifyRe
 	// code produced (byte-identity proven by golden_test.go). Per-DE
 	// session data lives in de_data.go.
 	checks := make(map[string]string, 96)
-	// Issue #11: every verify SAYS where its switches came from — a verify
-	// with neither a runDir nor explicit switches must not pass silently
-	// with the security-stack checks absent.
-	if cfg.RunDir == "" && !cfg.EnableBaseSecurity && !cfg.EnableCompleteSecurity && !cfg.EnableHardening {
-		// Issue #11: a verify with neither a runDir nor explicit switches
-		// must NOT pass silently — the security-stack checks are absent
-		// and the result says nothing about the stack. This check FAILS
-		// LOUD with the diagnosis in the detail. Every check string is
-		// EXECUTED on the target (pass = rc 0), so the strings must be
-		// commands: the old bare prose died as `sh: switches: not found`,
-		// exit 127 — failing by accident with a garbage error instead of
-		// the diagnosis (run 2026-12-06T23-19-30Z).
-		checks["security_switches"] = "echo 'switches NOT provided (no runDir): the security-stack checks are SKIPPED — this verify says nothing about AppArmor/auditd/AIDE/fail2ban/Tracee/ClamAV'; exit 1"
-	} else {
-		// Switches known: report the source (informational, rc 0).
-		checks["security_switches"] = fmt.Sprintf("echo 'security switches from %s: base=%t complete=%t hardening=%t'", switchSource, cfg.EnableBaseSecurity, cfg.EnableCompleteSecurity, cfg.EnableHardening)
-	}
 	buildStorageChecks(checks)
 	buildBootChecks(cfg, checks)
 	buildLogChecks(cfg, checks)
@@ -1597,6 +1580,21 @@ func (service *Service) Verify(ctx context.Context, cfg *VerifyConfig) (VerifyRe
 	buildDBusActivationChecks(cfg, checks)
 
 	result := VerifyResult{RunDir: cfg.RunDir, Success: true, Checks: map[string]CheckResult{}}
+	// security_switches: HARNESS-SIDE metadata, never a target command
+	// (issue #11). Registered CONDITIONALLY on the switches, like every
+	// other check is gated on its feature: known switches (a runDir or
+	// explicit flags) = report the source and pass; a verify with neither
+	// a runDir nor explicit switches has NO security-stack checks and must
+	// NOT pass silently — it fails LOUD with the diagnosis in the detail.
+	// It must never live in the checks map: every map entry is EXECUTED on
+	// the target with pass = rc 0 (the bare prose died as
+	// `sh: security: not found`, exit 127 — run 2026-12-06T23-19-30Z).
+	if cfg.RunDir != "" || cfg.EnableBaseSecurity || cfg.EnableCompleteSecurity || cfg.EnableHardening {
+		result.Checks["security_switches"] = CheckResult{Pass: true, Detail: fmt.Sprintf("security switches from %s: base=%t complete=%t hardening=%t", switchSource, cfg.EnableBaseSecurity, cfg.EnableCompleteSecurity, cfg.EnableHardening)}
+	} else {
+		result.Checks["security_switches"] = CheckResult{Pass: false, Detail: "switches NOT provided (no runDir): the security-stack checks are SKIPPED — this verify says nothing about AppArmor/auditd/AIDE/fail2ban/Tracee/ClamAV"}
+		result.Success = false
+	}
 	// ssh_preflight: GUARANTEED-FIRST fast-fail gate (user request
 	// 2026-11-28). If the target is unreachable over SSH, every other
 	// check would burn its full deadline one by one — minutes of pure
