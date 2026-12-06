@@ -143,26 +143,34 @@ func (server *Server) handleToolCall(ctx context.Context, req *request) *respons
 	case "run_install_async":
 		job := server.newJob("run-install")
 		cfg := service.RunConfig{
-			RepoRoot:            stringArg(params.Arguments, "repoRoot", server.repoRoot),
-			ArtifactsRoot:       stringArg(params.Arguments, "artifactsRoot", server.artifactsRoot),
-			RunnerImage:         stringArg(params.Arguments, "runnerImage", filepath.Join(server.artifactsRoot, "cache", "runner-images", "skea-runner.qcow2")),
-			QemuBinary:          stringArg(params.Arguments, "qemuBinary", "qemu-system-x86_64"),
-			QemuImgBinary:       stringArg(params.Arguments, "qemuImgBinary", "qemu-img"),
-			RunnerSSHUser:       stringArg(params.Arguments, "runnerSshUser", "skea"),
-			RunnerSSHPort:       intArg(params.Arguments, "runnerSshPort", 2222),
-			TargetSSHPort:       intArg(params.Arguments, "targetSshPort", 2223),
-			MemoryMiB:           intArg(params.Arguments, "memory", 4096),
-			TargetMemoryMiB:     intArg(params.Arguments, "targetMemory", 4096),
-			CPUs:                intArg(params.Arguments, "cpus", 2),
-			EnableKVM:           boolArg(params.Arguments, "enableKvm", true),
-			EnableTPM:           boolArg(params.Arguments, "enableTpm", false),
-			DiskSize:            stringArg(params.Arguments, "diskSize", "32G"),
-			AlpineMirror:        stringArg(params.Arguments, "alpineMirror", ""),
-			InstalledUser:       stringArg(params.Arguments, "installedUser", "skea"),
-			InstalledPassword:   stringArg(params.Arguments, "installedPassword", "Alpine.1"),
-			KeepTargetRunning:   boolArg(params.Arguments, "keepTargetRunning", false),
-			BootTimeout:         time.Duration(intArg(params.Arguments, "bootTimeoutSeconds", 300)) * time.Second,
-			VerificationTimeout: time.Duration(intArg(params.Arguments, "verifyTimeoutSeconds", 120)) * time.Second,
+			RepoRoot:        stringArg(params.Arguments, "repoRoot", server.repoRoot),
+			ArtifactsRoot:   stringArg(params.Arguments, "artifactsRoot", server.artifactsRoot),
+			RunnerImage:     stringArg(params.Arguments, "runnerImage", filepath.Join(server.artifactsRoot, "cache", "runner-images", "skea-runner.qcow2")),
+			QemuBinary:      stringArg(params.Arguments, "qemuBinary", "qemu-system-x86_64"),
+			QemuImgBinary:   stringArg(params.Arguments, "qemuImgBinary", "qemu-img"),
+			RunnerSSHUser:   stringArg(params.Arguments, "runnerSshUser", "skea"),
+			RunnerSSHPort:   intArg(params.Arguments, "runnerSshPort", 2222),
+			TargetSSHPort:   intArg(params.Arguments, "targetSshPort", 2223),
+			MemoryMiB:       intArg(params.Arguments, "memory", 4096),
+			TargetMemoryMiB: intArg(params.Arguments, "targetMemory", 4096),
+			CPUs:            intArg(params.Arguments, "cpus", 2),
+			EnableKVM:       boolArg(params.Arguments, "enableKvm", true),
+			EnableTPM:       boolArg(params.Arguments, "enableTpm", false),
+			// Issue #11: the install tool offered NO way to ask for the
+			// security stack — writeHarnessVariables then wrote all three
+			// switches false and the install shipped without it, while the
+			// documented default (ADR-014) = base on, complete on.
+			// Defaults = the documented default; an explicit false wins.
+			EnableBaseSecurity:     boolArg(params.Arguments, "enableBaseSecurity", true),
+			EnableCompleteSecurity: boolArg(params.Arguments, "enableCompleteSecurity", true),
+			EnableHardening:        boolArg(params.Arguments, "enableHardening", false),
+			DiskSize:               stringArg(params.Arguments, "diskSize", "32G"),
+			AlpineMirror:           stringArg(params.Arguments, "alpineMirror", ""),
+			InstalledUser:          stringArg(params.Arguments, "installedUser", "skea"),
+			InstalledPassword:      stringArg(params.Arguments, "installedPassword", "Alpine.1"),
+			KeepTargetRunning:      boolArg(params.Arguments, "keepTargetRunning", false),
+			BootTimeout:            time.Duration(intArg(params.Arguments, "bootTimeoutSeconds", 300)) * time.Second,
+			VerificationTimeout:    time.Duration(intArg(params.Arguments, "verifyTimeoutSeconds", 120)) * time.Second,
 		}
 
 		go server.runAsyncJob(ctx, job.ID, &cfg)

@@ -1520,6 +1520,23 @@ func (service *Service) Verify(ctx context.Context, cfg *VerifyConfig) (VerifyRe
 	if cfg.Timeout <= 0 {
 		cfg.Timeout = 2 * time.Minute
 	}
+	// Issue #11: the security switches were reachable ONLY through the full
+	// run path — the standalone verify (CLI and MCP verify_target) left
+	// them zero, so every security-stack check was silently skipped and the
+	// result passed on a machine with none of the stack. ONE inheritance
+	// point here: a RunDir carries variables.yaml — load it (LoadVariablesFile
+	// applies the #8 documented-default prefill) and take the three switches
+	// from it. The run path passes the same file, so the values agree.
+	switchSource := "explicit"
+	if cfg.RunDir != "" {
+		var rc RunConfig
+		if err := LoadVariablesFile(&rc, filepath.Join(cfg.RunDir, "variables.yaml")); err == nil {
+			cfg.EnableBaseSecurity = rc.EnableBaseSecurity
+			cfg.EnableCompleteSecurity = rc.EnableCompleteSecurity
+			cfg.EnableHardening = rc.EnableHardening
+			switchSource = "runDir " + cfg.RunDir
+		}
+	}
 	// niri-family runtime checks (real typed login + session polls) and the
 	// sequential check count far exceed the 2min default verify budget.
 	// kde/cosmic run 77 sequential checks too — run 2026-11-05T21-47-39Z
@@ -1550,6 +1567,14 @@ func (service *Service) Verify(ctx context.Context, cfg *VerifyConfig) (VerifyRe
 	// code produced (byte-identity proven by golden_test.go). Per-DE
 	// session data lives in de_data.go.
 	checks := make(map[string]string, 96)
+	// Issue #11: every verify SAYS where its switches came from — a verify
+	// with neither a runDir nor explicit switches must not pass silently
+	// with the security-stack checks absent.
+	if cfg.RunDir == "" && !cfg.EnableBaseSecurity && !cfg.EnableCompleteSecurity && !cfg.EnableHardening {
+		checks["security_switches"] = "switches NOT provided (no runDir): the security-stack checks are SKIPPED — this verify says nothing about AppArmor/auditd/AIDE/fail2ban/Tracee/ClamAV"
+	} else {
+		checks["security_switches"] = fmt.Sprintf("security switches from %s: base=%t complete=%t hardening=%t", switchSource, cfg.EnableBaseSecurity, cfg.EnableCompleteSecurity, cfg.EnableHardening)
+	}
 	buildStorageChecks(checks)
 	buildBootChecks(cfg, checks)
 	buildLogChecks(cfg, checks)
