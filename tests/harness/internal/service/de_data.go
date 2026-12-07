@@ -102,33 +102,37 @@ var (
 	// niriAshell: the bar + the wallpaper daemon + the same lock/idle stack
 	// (veila/stasis are DE-agnostic wayland apps).
 	ashellSessionAppUnits = []string{"ashell.user", "awww.user", "veila.user", "stasis.user"}
-	wayleAppUnits         = []string{"org.gnome.Maps.user", "org.gnome.Firmware.user", "org.gnome.evince.Daemon.user", "file-roller.user"}
-	niriSessionAppUnits   = []string{"polkit-agent.user", "dms.user"}
-	wayvncUnit            = []string{"wayvnc.user"}
+	// log-notify: the audit-notification session daemon — ALWAYS installed
+	// (the base config is missing-source-safe: security stack or not, the
+	// unit runs and keeps the absent sources warned + watched).
+	logNotifyUnit       = []string{"log-notify.user"}
+	wayleAppUnits       = []string{"org.gnome.Maps.user", "org.gnome.Firmware.user", "org.gnome.evince.Daemon.user", "file-roller.user"}
+	niriSessionAppUnits = []string{"polkit-agent.user", "dms.user"}
+	wayvncUnit          = []string{"wayvnc.user"}
 )
 
 var deSessionStacks = map[string]deSessionStack{
 	desktopNiri: {
 		dinitUserSvcFiles: joinUnits(concatUnits(
-			sessionStackInfra, niriSessionAppUnits, sessionStackGTKTail, sessionStackKDETail)...),
-		sessionAppsAbsent:    joinUnits(concatUnits(niriSessionAppUnits, wayvncUnit)...),
-		userDinitRuntimeSvcs: joinUnits(concatUnits(sessionStackRuntimeInfra, niriSessionAppUnits, wayvncUnit)...),
+			sessionStackInfra, niriSessionAppUnits, logNotifyUnit, sessionStackGTKTail, sessionStackKDETail)...),
+		sessionAppsAbsent:    joinUnits(concatUnits(niriSessionAppUnits, logNotifyUnit, wayvncUnit)...),
+		userDinitRuntimeSvcs: joinUnits(concatUnits(sessionStackRuntimeInfra, niriSessionAppUnits, logNotifyUnit, wayvncUnit)...),
 		userSvcBootLinks:     joinUnits(sessionStackInfra...),
 	},
 	desktopNiriWayle: {
 		dinitUserSvcFiles: joinUnits(concatUnits(
-			sessionStackInfra, wayleSecretsUnits, []string{"polkit-agent.user"}, wayleSessionAppUnits,
+			sessionStackInfra, wayleSecretsUnits, []string{"polkit-agent.user"}, wayleSessionAppUnits, logNotifyUnit,
 			sessionStackGTKTail, wayleAppUnits)...),
-		sessionAppsAbsent:    joinUnits(concatUnits(wayleSessionAppUnits, []string{"polkit-agent.user"})...),
-		userDinitRuntimeSvcs: joinUnits(concatUnits(sessionStackRuntimeInfra, wayleSecretsUnits, []string{"polkit-agent.user"}, wayleSessionAppUnits, wayvncUnit)...),
+		sessionAppsAbsent:    joinUnits(concatUnits(wayleSessionAppUnits, logNotifyUnit, []string{"polkit-agent.user"})...),
+		userDinitRuntimeSvcs: joinUnits(concatUnits(sessionStackRuntimeInfra, wayleSecretsUnits, []string{"polkit-agent.user"}, wayleSessionAppUnits, logNotifyUnit, wayvncUnit)...),
 		userSvcBootLinks:     joinUnits(concatUnits(sessionStackInfra, wayleSecretsUnits)...),
 	},
 	desktopNiriAshell: {
 		dinitUserSvcFiles: joinUnits(concatUnits(
-			sessionStackInfra, wayleSecretsUnits, []string{"awww.user", "polkit-agent.user"}, ashellSessionAppUnits,
+			sessionStackInfra, wayleSecretsUnits, []string{"awww.user", "polkit-agent.user"}, ashellSessionAppUnits, logNotifyUnit,
 			sessionStackGTKTail, wayleAppUnits)...),
-		sessionAppsAbsent:    joinUnits(concatUnits(ashellSessionAppUnits, []string{"polkit-agent.user"})...),
-		userDinitRuntimeSvcs: joinUnits(concatUnits(sessionStackRuntimeInfra, wayleSecretsUnits, []string{"awww.user", "polkit-agent.user"}, ashellSessionAppUnits, wayvncUnit)...),
+		sessionAppsAbsent:    joinUnits(concatUnits(ashellSessionAppUnits, logNotifyUnit, []string{"polkit-agent.user"})...),
+		userDinitRuntimeSvcs: joinUnits(concatUnits(sessionStackRuntimeInfra, wayleSecretsUnits, []string{"awww.user", "polkit-agent.user"}, ashellSessionAppUnits, logNotifyUnit, wayvncUnit)...),
 		userSvcBootLinks:     joinUnits(concatUnits(sessionStackInfra, wayleSecretsUnits)...),
 	},
 }
