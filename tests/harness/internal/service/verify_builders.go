@@ -358,24 +358,27 @@ func buildFeatureChecks(cfg *VerifyConfig, checks map[string]string) {
 		checks["nix_registry_stable"] = fmt.Sprintf("grep -q 'nixos-26.05' /etc/nix/registry.json && su - %s -c 'nix registry list 2>/dev/null' | grep -q 'nixpkgs/nixos-26.05'", cfg.InstalledUser)
 	}
 
-	if cfg.EnableSecureboot {
-		// secureboot_conf: REAL asserts, never a bare cat (a cat passes on
-		// ANY file content — a test that never fails proves nothing). The
-		// hook conf must carry the cmdline extraction + the signing pair +
-		// the output contract + backup, AND the referenced key/cert must
-		// EXIST on the target: without them the hook cannot produce a
-		// signed UKI.
-		checks["secureboot_conf"] = `f=/etc/kernel-hooks.d/secureboot.conf
-test -f "$f" || { echo 'secureboot.conf missing'; exit 1; }
-grep -q '^cmdline=' "$f" || { echo 'cmdline extraction missing'; exit 1; }
-grep -q 'signing_cert="/etc/uefi-keys/db.crt"' "$f" || { echo 'signing_cert missing'; exit 1; }
-grep -q 'signing_key="/etc/uefi-keys/db.key"' "$f" || { echo 'signing_key missing'; exit 1; }
-grep -q 'output_dir="/boot/efi/Alpine"' "$f" || { echo 'output_dir missing'; exit 1; }
-grep -q 'output_name="linux-{flavor}.efi"' "$f" || { echo 'output_name missing'; exit 1; }
-grep -q '^backup=yes' "$f" || { echo 'backup=yes missing'; exit 1; }
-test -f /etc/uefi-keys/db.crt && test -f /etc/uefi-keys/db.key || { echo 'uefi key pair missing on disk'; exit 1; }
-echo 'secureboot hook conf OK (key+cert on disk, cmdline extraction, output dir + backup)'`
-	}
+	// secureboot_conf: COMMENTED OUT (owner decision 2026-12-07) —
+	// Secure Boot does not work under QEMU: the feralos-secureboot
+	// firstboot binary runs best-effort (sbctl enrollment is non-fatal
+	// in QEMU — no real efivarfs) and the uefi key pair cannot be relied
+	// on in the VM, so the real-assert check would fail every QEMU run
+	// on reality, not on a defect. Re-enable on real-hardware runs
+	// (niri_realhw_check.sh) where the enrollment completes. The
+	// REAL-ASSERT design is kept for that day: a bare cat passed on ANY
+	// file content — a test that never fails proves nothing.
+	// if cfg.EnableSecureboot {
+	// 	checks["secureboot_conf"] = `f=/etc/kernel-hooks.d/secureboot.conf
+	// test -f "$f" || { echo 'secureboot.conf missing'; exit 1; }
+	// grep -q '^cmdline=' "$f" || { echo 'cmdline extraction missing'; exit 1; }
+	// grep -q 'signing_cert="/etc/uefi-keys/db.crt"' "$f" || { echo 'signing_cert missing'; exit 1; }
+	// grep -q 'signing_key="/etc/uefi-keys/db.key"' "$f" || { echo 'signing_key missing'; exit 1; }
+	// grep -q 'output_dir="/boot/efi/Alpine"' "$f" || { echo 'output_dir missing'; exit 1; }
+	// grep -q 'output_name="linux-{flavor}.efi"' "$f" || { echo 'output_name missing'; exit 1; }
+	// grep -q '^backup=yes' "$f" || { echo 'backup=yes missing'; exit 1; }
+	// test -f /etc/uefi-keys/db.crt && test -f /etc/uefi-keys/db.key || { echo 'uefi key pair missing on disk'; exit 1; }
+	// echo 'secureboot hook conf OK (key+cert on disk, cmdline extraction, output dir + backup)'`
+	// }
 }
 
 // buildDinitChecks — dinit PID1/cmdline/control socket, repo+key,
