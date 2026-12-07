@@ -12,8 +12,11 @@ FROM alpine:3.24
 # enabled by default: go, shellcheck, typos, editorconfig-checker, taplo,
 # yamllint, nodejs/npm all live there). NO language toolchain from a foreign
 # base image anymore — the distro ships the Go toolchain; the LANGUAGE
-# version pin lives in go.mod (`go 1.26` — the distro toolchain matches it,
-# and the module files stay the single source of the language contract).
+# version pin lives in go.mod (`go 1.22.2` — the distro's newer toolchain
+# compiles it, and the module files stay the single source of the language
+# contract; the directives stay 1.22.2 because the QEMU runner builds the
+# installer with the Debian go 1.24 and GOSUMDB=off — a higher directive
+# would force a toolchain download the checksum-off runner cannot verify).
 RUN apk add --no-cache \
     bash ca-certificates curl git go nodejs npm \
     shellcheck typos editorconfig-checker taplo yamllint \
