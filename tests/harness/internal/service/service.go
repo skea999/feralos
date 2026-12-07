@@ -1657,7 +1657,11 @@ tail -5 /var/log/greetd-session.log 2>/dev/null | cut -c1-160
 	if _, sessErr := guest.Output(verifyCtx, guestOpts, sessLogCmd); sessErr != nil {
 		logHarness("WARNING: the session-logs script write failed: %v\n", sessErr)
 	}
-	for _, name := range []string{"rest_disk_usage", "rest_ram_usage"} {
+	// Order (user directive 2026-12-07): RAM first, then disk. The disk
+	// command is kept: the final_disk_usage duplicate re-runs it LAST
+	// (after every other check touched the system).
+	diskUsageCommand := checks["rest_disk_usage"]
+	for _, name := range []string{"rest_ram_usage", "rest_disk_usage"} {
 		if command, ok := checks[name]; ok {
 			delete(checks, name)
 			output, err := guest.Output(verifyCtx, guestOpts, command)
@@ -2469,6 +2473,22 @@ tail -5 /var/log/greetd-session.log 2>/dev/null | cut -c1-160
 			result.Checks["swap_status"] = swapCheck
 			result.Success = false
 		}
+	}
+
+	// final_disk_usage: the DUPLICATE of the disk-usage check, run LAST —
+	// after every other check has touched the system (nix builds, podman,
+	// the aide baseline, screenshots...): the rest_ vs final delta shows
+	// what the verify itself left behind. Deterministic position: NOT in
+	// the checks map (map iteration is random) — Go-side, like the
+	// pre-passes (user directive 2026-12-07).
+	if diskUsageCommand != "" {
+		output, diskErr := guest.Output(verifyCtx, guestOpts, diskUsageCommand)
+		check := CheckResult{Pass: diskErr == nil, Detail: strings.TrimSpace(string(output))}
+		if diskErr != nil {
+			check.Detail = diskErr.Error()
+			result.Success = false
+		}
+		result.Checks["final_disk_usage"] = check
 	}
 
 	return result, nil
@@ -4166,7 +4186,26 @@ func formatCheckTable(checks map[string]CheckResult) string {
 	var sb strings.Builder
 	sb.WriteString("| Check | Status | Detail |\n")
 	sb.WriteString("|-------|--------|--------|\n")
+	// Table order = the verify's own order: the at-rest pre-pass FIRST
+	// (ram, then disk — user directive 2026-12-07), the rest sorted, the
+	// end-of-verify disk duplicate LAST.
+	ordered := make([]string, 0, len(checks))
+	if _, ok := checks["rest_ram_usage"]; ok {
+		ordered = append(ordered, "rest_ram_usage")
+	}
+	if _, ok := checks["rest_disk_usage"]; ok {
+		ordered = append(ordered, "rest_disk_usage")
+	}
 	for _, name := range sortedKeys(checks) {
+		if name == "rest_ram_usage" || name == "rest_disk_usage" || name == "final_disk_usage" {
+			continue
+		}
+		ordered = append(ordered, name)
+	}
+	if _, ok := checks["final_disk_usage"]; ok {
+		ordered = append(ordered, "final_disk_usage")
+	}
+	for _, name := range ordered {
 		check := checks[name]
 		status := "🟢 PASS"
 		if !check.Pass {
