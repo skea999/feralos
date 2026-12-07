@@ -10,10 +10,10 @@ FeralOS is not another clone. It's a different approach: take Alpine's solid fou
 
 ## Getting Started
 
-**Requirements** (measured baseline, full niriWayle desktop + security stack: harness run `2026-11-15T23-58-34Z`):
+**Requirements** (measured on the harness — flagship niriAshell + full security stack + RAID0, run `2026-12-07T02-21-42Z`):
 
-- **Disk**: **16 GB without swap**; with swap enabled, **16 GB + 2× RAM** (the default `swapSize: auto` = 2× RAM, so 8 GB RAM → 32 GB disk). Flatpak runtimes land on the same disk — budget ~2 GB extra for a desktop with flatpak apps. Minimal server layouts run on 2×8 GB.
-- **RAM**: ≥4 GB (957 MiB used at rest with the desktop + full security stack running).
+- **Disk**: **8 GB without swap**; with swap enabled add the swap size (the default `swapSize: auto` = 2× RAM, so 8 GB RAM → +16 GB). Flatpak runtimes land on the same disk — budget ~2 GB extra for a desktop with flatpak apps. Minimal server layouts run on 2×8 GB.
+- **RAM**: ≥4 GB (**1.5 GB at rest** — 1580 MiB measured with the desktop + full security stack running).
 - **CPU**: x86_64, UEFI boot.
 - **USB stick**: ≥2 GB live ISO. Network required.
 
@@ -93,19 +93,19 @@ Traditional Linux distributions ship thousands of lines of C code in core utilit
 
 This isn't about rewriting everything. It's about replacing the components that matter most for security and reliability. As the ecosystem grows, more programs will be replaced.
 
-#### niriWayle Desktop Stack
+#### niriAshell Desktop Stack
 
 The flagship desktop is built mostly on memory-safe components:
 
 | Component | Role | Language |
 |-----------|------|----------|
 | **niri** | Wayland compositor | Rust |
-| **wayle** | Shell (bar, notifications, OSD, wallpaper) | Rust |
+| **ashell** | Shell (bar, tray, notifications, IPC) | Rust |
+| **awww** | Wallpaper daemon | Rust |
 | **raffi** | Application launcher (Mod+D) | Rust |
 | **veila** | Lock screen (ext-session-lock + PAM) | Rust |
 | **stasis** | Context-aware idle manager (lock/dpms/suspend) | Rust |
 | **oo7** | Keyring daemon (secrets, PAM unlock at login) | Rust |
-| **matugen** | Dynamic theming backend | Rust |
 | **ursine** | Control center (packages, services, theming, network) | Rust |
 | **cosmic-edit** | Text editor | Rust |
 | **cosmic-player** | Video player | Rust |
@@ -142,7 +142,7 @@ FeralOS is designed to be a real desktop distribution. Alpine has always been se
 - Also installable for convenience: **niri** (DMS shell), **KDE Plasma**, **COSMIC**
 - Remote access via **wayvnc** (user dinit, loopback), firewall via firewalld
 
-**niriWayle is the true FeralOS experience.** Choose `desktopEnvironment: niriWayle` for the complete desktop: niri with the Wayle shell (bar, notifications, OSD, wallpaper), Veila lock screen, Raffi launcher and oo7 secrets with automatic keyring unlock at login. It is the only desktop environment developed and verified as a full daily-driver experience — the other environments ship for user convenience and will never be as ready-to-use for every need as niriWayle is.
+**niriAshell is the flagship FeralOS experience.** Choose `desktopEnvironment: niriAshell` for the complete desktop: niri with the Ashell bar, awww wallpaper, Veila lock screen, Raffi launcher and oo7 secrets with automatic keyring unlock at login. It is the reference desktop — the harness runs it as the flagship fixture on every round (the 2026-12-05 flagship switch from niriWayle). **niriWayle** stays available and maintained as the previous flagship (Wayle shell with matugen dynamic theming); niri (DMS), KDE Plasma and COSMIC ship for user convenience and will never be as ready-to-use for every need as the flagship is.
 
 The `btrfsStandard` layout is ideal for desktop machines: single disk, Btrfs with subvolumes, LUKS2 encryption, swapfile on dedicated subvolume.
 
@@ -193,7 +193,7 @@ Stack: **k3s** + **LINSTOR/Pirateus** as distributed storage backend for **Incus
 
 ## Project Status
 
-**Refined, actively developed.** The installer works and is harness-verified (up to 118 checks per fixture via the QEMU harness — all four desktop environments green; the flagship niriAshell fixture is the reference). Remaining: real-hardware validation and the open goals in `docs/intent/goals.md` (security-standards conformance + enterprise observability OOTB, Smart TV desktop, memory-safe aports builder, apk→Go port).
+**Refined, actively developed.** The installer works and is harness-verified (up to 147 checks per fixture via the QEMU harness — all four desktop environments green; the flagship niriAshell fixture is the reference). Remaining: real-hardware validation and the open goals in `docs/intent/goals.md` (security-standards conformance + enterprise observability OOTB, Smart TV desktop, memory-safe aports builder, apk→Go port).
 
 ### Installer Status
 
@@ -201,7 +201,7 @@ Stack: **k3s** + **LINSTOR/Pirateus** as distributed storage backend for **Incus
 - **btrfsStandardServer**: Working
 - **btrfsRaid0**: Working
 - **btrfsStandardUnencrypted**: Working
-- **Desktop environments**: **niriWayle** (flagship/recommended), niri, KDE Plasma, COSMIC — Working
+- **Desktop environments**: **niriAshell** (flagship/recommended), niriWayle, niri, KDE Plasma, COSMIC — Working
 - **Secure Boot**: Working (signed UKI)
 - **TPM**: Working (automatic LUKS unlock via Clevis)
 - **Nix**: Working (package manager for software not in Alpine repos)
@@ -213,7 +213,7 @@ Stack: **k3s** + **LINSTOR/Pirateus** as distributed storage backend for **Incus
 
 Two distinct goals — don't confuse them:
 
-1. **Today — delta repository (live)**: per rule 0 we use Alpine packages whenever they exist, so our repository hosts **only what Alpine is missing** or what needs FeralOS patches (e.g. `dinit-chimera`; later turnstile + patched polkit).
+1. **Today — delta repository (live)**: per rule 0 we use Alpine packages whenever they exist, so our repository hosts **only what Alpine is missing** or what needs FeralOS patches — today that is a large set: `dinit-chimera`, `turnstile`, the whole niri-family desktop stack (`niri-user-dinit`, `ashell`, `awww`, `wayle`, `veila`, `raffi`, `stasis`, `oo7`, `ursine`, `niri-base-config`…), the enterprise security ports (`tracee`, `aide`, `lynis`) and the config packages (ADR-013).
 2. **Future — full repository** (requires maintainers): a complete FeralOS-built package set that would replace the Alpine repositories entirely. **Not started** — rule 0 exists precisely because we are not there yet.
 
 ### Dinit Init System — Available
