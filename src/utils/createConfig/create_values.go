@@ -94,6 +94,16 @@ func askAll(reader *bufio.Scanner, conf *config.Config, order ruleEnumOrder) err
 		return err
 	}
 	u.Unattended = unattended
+	// ignoreErrors = the ONLY error-decision flag (ADR-016): true =
+	// best-effort install (failures logged and skipped), false =
+	// fail-loud (an error aborts). unattended skips PROMPTS, this one
+	// decides ERRORS — the wizard never asked it (user report: the
+	// template carried it but the generated file lost it).
+	ignoreErrors, err := askBool(reader, "Ignore Errors (best-effort install on failures, false = fail loud)", u.IgnoreErrors)
+	if err != nil {
+		return err
+	}
+	u.IgnoreErrors = ignoreErrors
 
 	fmt.Println("\n--- Layout ---")
 	diskLayout, err := askEnum(reader, "Disk Layout", u.DiskLayout, layoutOptions,
@@ -263,11 +273,22 @@ func askAll(reader *bufio.Scanner, conf *config.Config, order ruleEnumOrder) err
 	u.EnableDinit = dinit
 
 	fmt.Println("\n--- Extra Packages ---")
-	extraPackages, err := askExtraPackages(reader, u.ExtraPackages)
+	extraPackages, err := askExtraPackages(reader, u.ExtraPackages, "Extra Packages (space separated)")
 	if err != nil {
 		return err
 	}
 	u.ExtraPackages = extraPackages
+	if u.EnableEdgeRepos {
+		// The @edge tag requires enableEdgeRepos (config validation
+		// rejects pkg@edge with the edge repos off) — ask the edge list
+		// only when the repos are enabled (user report: the wizard never
+		// asked for extraPackagesEdge).
+		extraPackagesEdge, err := askExtraPackages(reader, u.ExtraPackagesEdge, "Extra Packages EDGE (space separated, pkg@edge)")
+		if err != nil {
+			return err
+		}
+		u.ExtraPackagesEdge = extraPackagesEdge
+	}
 	return nil
 }
 
@@ -414,10 +435,10 @@ func askBool(reader *bufio.Scanner, label string, current bool) (bool, error) {
 
 // askExtraPackages reads a space-separated package list and validates each
 // name. Empty input keeps the default.
-func askExtraPackages(reader *bufio.Scanner, current []string) ([]string, error) {
+func askExtraPackages(reader *bufio.Scanner, current []string, label string) ([]string, error) {
 	def := strings.Join(current, " ")
 	for {
-		input, err := askValid(reader, "Extra Packages (space separated)", def, nil, nil)
+		input, err := askValid(reader, label, def, nil, nil)
 		if err != nil {
 			return nil, err
 		}
@@ -455,6 +476,7 @@ func printSummary(conf *config.Config) {
 	fmt.Println("\n================ CONFIGURATION SUMMARY ================")
 	fmt.Printf("  diskLayout:             %s\n", u.DiskLayout)
 	fmt.Printf("  disks:                  %s\n", strings.Join(u.Disks, ", "))
+	fmt.Printf("  ignoreErrors:           %v\n", u.IgnoreErrors)
 	fmt.Printf("  userName:               %s\n", u.UserName)
 	fmt.Printf("  password:               %s\n", maskDefault(u.Password))
 	fmt.Printf("  luksPassword:           %s\n", maskDefault(u.LuksPassword))
@@ -483,6 +505,7 @@ func printSummary(conf *config.Config) {
 	fmt.Printf("  enablePodman:           %v\n", u.EnablePodman)
 	fmt.Printf("  enableDinit:            %v\n", u.EnableDinit)
 	fmt.Printf("  extraPackages:          %s\n", strings.Join(u.ExtraPackages, " "))
+	fmt.Printf("  extraPackagesEdge:      %s\n", strings.Join(u.ExtraPackagesEdge, " "))
 	fmt.Println("=======================================================")
 }
 
