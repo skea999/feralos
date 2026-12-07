@@ -4,8 +4,9 @@
 # binary builds, shellcheck (P3-3), the docs checks and the static-analysis
 # suite (yamllint + gitleaks = blocking; typos, markdownlint-cli2,
 # editorconfig-checker, taplo = warn-only). Runs inside the feralos-ci image
-# (see Dockerfile) but works on any host with Go 1.22, golangci-lint,
-# govulncheck, shellcheck and bash.
+# (see Dockerfile — Alpine 3.24, everything from the distro repositories,
+# the ursine ci/Containerfile pattern) but works on any host with a Go
+# toolchain, golangci-lint, govulncheck, shellcheck and bash.
 #
 # Builds go to a temp dir so the repo tree stays clean.
 set -euo pipefail
@@ -169,7 +170,7 @@ command -v yamllint >/dev/null 2>&1 ||
 # no .git, so a plain find with the usual exclusions works in both worlds)
 mapfile -t YAML_FILES < <(find . -type f \( -name '*.yaml' -o -name '*.yml' \) \
   ! -path './.git/*' ! -path './tests/artifacts/*' ! -path './references/*' \
-  ! -path './.agents/*' ! -path './.opencode/*' ! -path './handoff/*' \
+  ! -path './aports/*' ! -path './.agents/*' ! -path './.opencode/*' ! -path './handoff/*' \
   ! -path './state/*' ! -path './.agent-memory/*' ! -path './node_modules/*' \
   | sort)
 if [ "${#YAML_FILES[@]}" -eq 0 ]; then
