@@ -1932,15 +1932,6 @@ tail -5 /var/log/greetd-session.log 2>/dev/null | cut -c1-160
 		}
 	}
 
-	if cfg.EnableSecureboot {
-		if securebootCheck, ok := result.Checks["secureboot_conf"]; ok && !strings.Contains(securebootCheck.Detail, "cmdline=") {
-			securebootCheck.Pass = false
-			securebootCheck.Detail += "\nExpected cmdline entry in /etc/kernel-hooks.d/secureboot.conf"
-			result.Checks["secureboot_conf"] = securebootCheck
-			result.Success = false
-		}
-	}
-
 	if ukiCheck, ok := result.Checks["uki_artifacts"]; ok {
 		hasSignedUKI := strings.Contains(ukiCheck.Detail, "linux-lts.efi")
 		hasFallback := strings.Contains(ukiCheck.Detail, "BOOTX64.EFI")

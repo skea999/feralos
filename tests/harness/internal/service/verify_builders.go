@@ -359,7 +359,22 @@ func buildFeatureChecks(cfg *VerifyConfig, checks map[string]string) {
 	}
 
 	if cfg.EnableSecureboot {
-		checks["secureboot_conf"] = "cat /etc/kernel-hooks.d/secureboot.conf"
+		// secureboot_conf: REAL asserts, never a bare cat (a cat passes on
+		// ANY file content — a test that never fails proves nothing). The
+		// hook conf must carry the cmdline extraction + the signing pair +
+		// the output contract + backup, AND the referenced key/cert must
+		// EXIST on the target: without them the hook cannot produce a
+		// signed UKI.
+		checks["secureboot_conf"] = `f=/etc/kernel-hooks.d/secureboot.conf
+test -f "$f" || { echo 'secureboot.conf missing'; exit 1; }
+grep -q '^cmdline=' "$f" || { echo 'cmdline extraction missing'; exit 1; }
+grep -q 'signing_cert="/etc/uefi-keys/db.crt"' "$f" || { echo 'signing_cert missing'; exit 1; }
+grep -q 'signing_key="/etc/uefi-keys/db.key"' "$f" || { echo 'signing_key missing'; exit 1; }
+grep -q 'output_dir="/boot/efi/Alpine"' "$f" || { echo 'output_dir missing'; exit 1; }
+grep -q 'output_name="linux-{flavor}.efi"' "$f" || { echo 'output_name missing'; exit 1; }
+grep -q '^backup=yes' "$f" || { echo 'backup=yes missing'; exit 1; }
+test -f /etc/uefi-keys/db.crt && test -f /etc/uefi-keys/db.key || { echo 'uefi key pair missing on disk'; exit 1; }
+echo 'secureboot hook conf OK (key+cert on disk, cmdline extraction, output dir + backup)'`
 	}
 }
 
@@ -1019,6 +1034,19 @@ exit $fail`
 // (data from deSessionStacks, de_data.go) and the kde/cosmic session
 // runtime payloads (one parameterized builder).
 func buildSessionChecks(cfg *VerifyConfig, checks map[string]string) {
+	// user_dinit_no_crash: NO crashed unit ({X}) in the live user dinit
+	// session — registered for EVERY DE (all of them run the per-user
+	// dinit). The verify previously PASSED while
+	// org.freedesktop.impl.portal.desktop.gtk.user sat in {X} exit 1 on
+	// every run (run 2026-12-07T00-20-28Z — a test that ignores a crashed
+	// unit proves nothing; the crash itself was the missing wayland env
+	// in the direct-exec portal unit, fixed by its session wrapper,
+	// xdg-desktop-portal-gtk-user-dinit r5). A failed dinitctl call is
+	// itself a failure: an unknown session state is not proof. Server
+	// installs (DE = "" / "none") run no user session — no check.
+	if cfg.DesktopEnvironment != "" && cfg.DesktopEnvironment != "none" {
+		checks["user_dinit_no_crash"] = fmt.Sprintf(`su - %s -s /bin/sh -c 'export XDG_RUNTIME_DIR=/run/user/$(id -u); out=$(dinitctl --user list 2>&1); rc=$?; if [ $rc -ne 0 ]; then printf "%%s\n" "$out"; echo "dinitctl --user list failed (rc=$rc)"; exit 1; fi; if printf "%%s\n" "$out" | grep -Fq "{X}"; then printf "%%s\n" "$out" | grep -F "{X}"; echo "crashed user unit(s) above"; exit 1; fi; echo "no crashed user units"'`, cfg.InstalledUser)
+	}
 	if isNiriFamilyDE(cfg.DesktopEnvironment) {
 		stack := sessionStackForDE(cfg.DesktopEnvironment)
 		// user dinit services: supervised session stack (dbus/audio/wayland
