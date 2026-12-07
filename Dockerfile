@@ -10,35 +10,29 @@ FROM alpine:3.24
 
 # Everything the gate needs that the 3.24 repositories ship (community is
 # enabled by default: go, shellcheck, typos, editorconfig-checker, taplo,
-# nodejs/npm all live there). NO language toolchain from a foreign base
-# image anymore — the distro ships the Go toolchain; the LANGUAGE version
-# pin lives in go.mod (`go 1.22` — a newer toolchain compiles it and the
-# module files stay the single source of the language contract).
+# yamllint, nodejs/npm all live there). NO language toolchain from a foreign
+# base image anymore — the distro ships the Go toolchain; the LANGUAGE
+# version pin lives in go.mod (`go 1.26` — the distro toolchain matches it,
+# and the module files stay the single source of the language contract).
 RUN apk add --no-cache \
     bash ca-certificates curl git go nodejs npm \
     shellcheck typos editorconfig-checker taplo yamllint \
     && rm -rf /var/cache/apk/*
 
-# edge/testing is tagged explicitly so it cannot silently upgrade unrelated
-# 3.24 packages. ONLY what 3.24 does not ship lands here (gitleaks — the
-# same @edge/testing pick the ursine image makes).
-RUN echo "@edge https://dl-cdn.alpinelinux.org/alpine/edge/testing" >> /etc/apk/repositories
-
-RUN apk add --no-cache \
-    gitleaks@edge \
-    && rm -rf /var/cache/apk/*
-
-# Pinned Go-language tools: the two linters the Alpine repositories do not
-# package (go install = the language package manager, same philosophy as
-# ursine's rustup/npm pins). GOTOOLCHAIN=auto: x/vuln v1.7.0 declares go
-# >= 1.25 — the toolchain download happens once, inside this cached layer;
-# the resulting BINARIES then analyze our go.mod-pinned modules with the
-# local distro toolchain.
+# Pinned Go-language tools: everything the Alpine repositories do not
+# package comes from the LANGUAGE package manager, version-pinned (the
+# ursine pattern: rustup/npm pins there, go install here). GOTOOLCHAIN=auto
+# where the pinned module declares a newer go than the distro ships — the
+# toolchain download happens once, inside this cached layer; the resulting
+# BINARIES then analyze our go.mod-pinned modules with the local distro
+# toolchain.
 ENV GOBIN=/usr/local/bin
 RUN go install github.com/golangci/golangci-lint/cmd/golangci-lint@v1.64.8 \
   && GOTOOLCHAIN=auto go install golang.org/x/vuln/cmd/govulncheck@v1.7.0 \
+  && go install github.com/zricethezav/gitleaks/v8@v8.30.1 \
   && golangci-lint version \
-  && govulncheck -version
+  && govulncheck -version \
+  && gitleaks version
 
 # Pinned npm tool: the docs lint (ursine pattern — npm registry for the
 # one tool neither apk nor go covers).
