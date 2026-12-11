@@ -15,8 +15,13 @@ chrootDir: "/mnt"
 #       binary + both oneshot units).
 defaultRunlevels:
   sysinit: ["devfs", "dmesg", "sysctl", "sysfs"]
-  boot: ["hwclock", "hostname", "bootmisc", "binfmt", "fsck", "root", "procfs", "loadkmap", "localmount", "klogd", "dbus-services-setup", "feralos-dbus-audit", "log-notify-access"]
-  default: ["cgroups", "cpufrequtils", "networking"]
+  boot: ["hwclock", "hostname", "bootmisc", "binfmt", "fsck", "root", "procfs", "loadkmap", "localmount", "klogd", "dbus-services-setup", "feralos-dbus-audit"]
+  # log-notify-access = the DEFAULT runlevel, ordered AFTER the log
+  # producers (dinit waits-for / OpenRC after) and BEFORE login.target:
+  # it must run after the daemons create their logs (the grant touches
+  # existing files) and before the first user session (the log-notify
+  # daemon = a user-session service).
+  default: ["cgroups", "cpufrequtils", "networking", "log-notify-access"]
   shutdown: ["mount-ro", "killprocs", "savecache"]
 
 # Dinit base services — enabled via boot.d symlinks when enableDinit is true.
@@ -176,8 +181,9 @@ standardPackages:
   # inits and no-ops without overrides.
   - feralos-dbus-activate
   # log-notify: the notification daemon binary + the log-notify-access boot
-  # grant oneshot (the watched logs group-readable by vector — the desktop
-  # user is in the vector group via standardUserGroups). The SESSION unit
+  # grant oneshot (the watched logs group-readable by log-notify — the
+  # dedicated group created by the log-notify package's pre-install, the
+  # desktop user joins via standardUserGroups). The SESSION unit
   # rides log-notify-session (the per-DE package lists); the daemon is a
   # user-session service, missing sources are warned and watched — the
   # base config ships ALWAYS, security stack or not.
@@ -338,7 +344,7 @@ standardPackages:
 # Fixed supplementary groups the primary user always joins (users.go
 # setupStandardGroups). The dynamic per-package groups are separate
 # (packageLogic/DE `groups` — created on demand by setupUserGroups).
-standardUserGroups: [lp, input, cdrom, dialout, video, netdev, plugdev, users, vector]
+standardUserGroups: [lp, input, cdrom, dialout, video, netdev, plugdev, users, log-notify]
 
 # FeralOS package repository bootstrap (packages.go bootstrapFeralosRepo):
 # the keyring apk adds the signing key + the repositories.d entry.
@@ -553,14 +559,14 @@ desktopEnvironments:
     groups: ["video", "input", "audio", "plugdev", "netdev", "lpadmin"]
     greeterGroups: [video, input, greetd]
   niriAshell:
-    packages: ["niri", "niri-portalsconf", "greetd", "greetd-regreet", "elogind", "ursine", "alacritty", "polkit-elogind", "xwayland-satellite", "xwayland", "mesa-dri-gallium", "xdg-desktop-portal-wlr", "xdg-desktop-portal-gtk", "turnstile", "wl-clipboard-rs", "ashell", "ashell-session", "awww", "veila", "stasis", "raffi", "raffi-toggle", "oo7", "power-profiles-daemon", "dbus-user-dinit", "pipewire-user-dinit", "pipewire-pulse-user-dinit", "wireplumber-user-dinit", "wayland-wait-user-dinit", "polkit-agent-user-dinit", "wayvnc", "wayvnc-user-dinit", "networkmanager", "networkmanager-cli", "networkmanager-tui", "networkmanager-wifi", "wireless-regdb", "bluez", "wpa_supplicant", "wireguard-tools", "wtype", "i2c-tools", "dconf", "adwaita-icon-theme", "adw-gtk3", "font-inconsolata", "font-dejavu", "font-noto-cjk", "font-noto-emoji", "font-awesome", "font-noto", "font-noto-extra", "cosmic-edit", "cosmic-player", "cosmic-files", "eog", "evince", "file-roller", "libreoffice", "galculator", "firefox", "thunderbird", "gnome-firmware", "gnome-maps", "simple-scan", "obs-studio", "gst-libav", "cups", "cups-filters", "avahi", "sane", "sane-backends", "sane-utils", "sane-airscan", "greetd-config", "niri-base-config", "ashell-config", "satty", "log-notify-session"]
+    packages: ["niri", "niri-portalsconf", "greetd", "greetd-regreet", "elogind", "ursine", "alacritty", "polkit-elogind", "xwayland-satellite", "xwayland", "mesa-dri-gallium", "xdg-desktop-portal-wlr", "xdg-desktop-portal-gtk", "turnstile", "wl-clipboard-rs", "ashell", "ashell-session", "awww", "veila", "stasis", "raffi", "raffi-toggle", "oo7", "power-profiles-daemon", "dbus-user-dinit", "pipewire-user-dinit", "pipewire-pulse-user-dinit", "wireplumber-user-dinit", "wayland-wait-user-dinit", "polkit-agent-user-dinit", "wayvnc", "wayvnc-user-dinit", "networkmanager", "networkmanager-cli", "networkmanager-tui", "networkmanager-wifi", "wireless-regdb", "bluez", "wpa_supplicant", "wireguard-tools", "wtype", "i2c-tools", "dconf", "adwaita-icon-theme", "adw-gtk3", "font-inconsolata", "font-dejavu", "font-noto-cjk", "font-noto-emoji", "font-awesome", "font-noto", "font-noto-extra", "cosmic-edit", "cosmic-files", "gnome-firmware", "simple-scan", "obs-studio", "gst-libav", "cups", "cups-filters", "avahi", "sane", "sane-backends", "sane-utils", "sane-airscan", "greetd-config", "niri-base-config", "ashell-config", "satty", "log-notify-session"]
     # Key Rack (app.drey.KeyRack) = the niriAshell secrets GUI — Flathub
     # flatpak, NOT an apk: oo7-server and seahorse both ship
     # /usr/share/dbus-1/services/org.freedesktop.secrets.service, so the
     # seahorse apk CANNOT coexist with the oo7 stack (file conflict = the
     # apk world stays permanently broken). nixpkgs only has Key Rack 0.4.0
     # (too old). Flathub ships current 0.6.x (Rust + native oo7 client).
-    flatpakPackages: ["app.drey.KeyRack", "io.github.zarestia_dev.rclone-manager", "com.github.tchx84.Flatseal", "com.logseq.Logseq"]
+    flatpakPackages: ["app.drey.KeyRack", "io.github.zarestia_dev.rclone-manager", "com.github.tchx84.Flatseal", "com.logseq.Logseq", "io.github.woelper.Oculante", "org.kde.okular", "org.kde.ark", "org.libreoffice.LibreOffice", "org.kde.kcalc", "net.waterfox.waterfox", "org.gnome.Epiphany", "org.mozilla.thunderbird", "app.organicmaps.desktop", "io.github.daniacosta_dev.AuroraMediaPlayer", "io.missioncenter.MissionCenter", "org.localsend.localsend_app", "org.gnome.Snapshot", "org.bleachbit.BleachBit"]
     # niriAshell: niri compositor + Ashell bar (status/tray/notifications/media/power menu)
     # + Veila lock screen + Raffi launcher + oo7 secrets (gnome-keyring replacement).
     # Shares the session infra with niri: turnstile + per-user dinit, pipewire
