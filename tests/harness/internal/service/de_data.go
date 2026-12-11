@@ -100,8 +100,12 @@ var (
 	wayleSecretsUnits    = []string{"org.freedesktop.secrets.user", "org.freedesktop.impl.portal.desktop.oo7.user"}
 	wayleSessionAppUnits = []string{"wayle.user", "veila.user", "stasis.user"}
 	// niriAshell: the bar + the wallpaper daemon + the same lock/idle stack
-	// (veila/stasis are DE-agnostic wayland apps).
+	// (veila/stasis are DE-agnostic wayland apps). The wayle app units
+	// (org.gnome.Maps.user …) are the WAYLE DE apps — gnome-maps is NOT in
+	// the ashell DE (the owner moved Maps to the OrganicMaps flatpak, whose
+	// dbus activation is a feralos-dbus-audit concern, not a static unit).
 	ashellSessionAppUnits = []string{"ashell.user", "awww.user", "veila.user", "stasis.user"}
+	ashellAppUnits        = []string{"org.gnome.Firmware.user", "org.gnome.evince.Daemon.user", "file-roller.user"}
 	// log-notify: the audit-notification session daemon — ALWAYS installed
 	// (the base config is missing-source-safe: security stack or not, the
 	// unit runs and keeps the absent sources warned + watched).
@@ -130,7 +134,7 @@ var deSessionStacks = map[string]deSessionStack{
 	desktopNiriAshell: {
 		dinitUserSvcFiles: joinUnits(concatUnits(
 			sessionStackInfra, wayleSecretsUnits, []string{"awww.user", "polkit-agent.user"}, ashellSessionAppUnits, logNotifyUnit,
-			sessionStackGTKTail, wayleAppUnits)...),
+			sessionStackGTKTail, ashellAppUnits)...),
 		sessionAppsAbsent:    joinUnits(concatUnits(ashellSessionAppUnits, logNotifyUnit, []string{"polkit-agent.user"})...),
 		userDinitRuntimeSvcs: joinUnits(concatUnits(sessionStackRuntimeInfra, wayleSecretsUnits, []string{"awww.user", "polkit-agent.user"}, ashellSessionAppUnits, logNotifyUnit, wayvncUnit)...),
 		userSvcBootLinks:     joinUnits(concatUnits(sessionStackInfra, wayleSecretsUnits)...),
