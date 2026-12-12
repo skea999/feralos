@@ -101,11 +101,16 @@ var (
 	wayleSessionAppUnits = []string{"wayle.user", "veila.user", "stasis.user"}
 	// niriAshell: the bar + the wallpaper daemon + the same lock/idle stack
 	// (veila/stasis are DE-agnostic wayland apps). The wayle app units
-	// (org.gnome.Maps.user …) are the WAYLE DE apps — gnome-maps is NOT in
-	// the ashell DE (the owner moved Maps to the OrganicMaps flatpak, whose
-	// dbus activation is a feralos-dbus-audit concern, not a static unit).
+	// (org.gnome.Maps.user …) are the WAYLE DE apps — NOT the ashell DE:
+	// the owner moved Maps to the OrganicMaps flatpak, and the ashell apk
+	// list carries NO evince/file-roller (okular/ark flatpaks +
+	// cosmic-files replace them — run 2026-12-12T01-28-25Z proved both
+	// expectations dead: nothing ships those activation files, nothing
+	// audits them). The only ashell app unit = Firmware (gnome-firmware in
+	// the apk list; the unit lands via the audit's gnome-firmware-user-dinit
+	// ensurePackage).
 	ashellSessionAppUnits = []string{"ashell.user", "awww.user", "veila.user", "stasis.user"}
-	ashellAppUnits        = []string{"org.gnome.Firmware.user", "org.gnome.evince.Daemon.user", "file-roller.user"}
+	ashellAppUnits        = []string{"org.gnome.Firmware.user"}
 	// log-notify: the audit-notification session daemon — ALWAYS installed
 	// (the base config is missing-source-safe: security stack or not, the
 	// unit runs and keeps the absent sources warned + watched).
