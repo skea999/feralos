@@ -4,18 +4,27 @@
 // ~150 SSH calls. The CHECKS are shell commands using the real linux tools
 // (grep, apk, dinitctl, test…) — defined in the EMBEDDED readable
 // checks.yaml (the conditions + the command per check, never silent
-// chains in Go source). The runner = only the scaffolding: derive the
-// install context from /opt/feralos/config.yaml (the target is
-// self-describing), evaluate the `when` conditions, execute, collect,
-// write verify_run.md (human) + verify_run.json (machine).
+// chains in Go source). The runner = only the scaffolding: evaluate the
+// `when` conditions against the HARNESS-DELIVERED context (owner
+// correction 2026-12-13: the installer is NOT touched — the harness knows
+// the fixture values and delivers the context JSON; the harness-free flow
+// = --variables with the run's variables.yaml), execute, collect, write
+// verify_run.md (human) + verify_run.json (machine) ON THE TARGET.
+//
+// The dbus-probe = a SPECIAL check type (type: dbus-probe — the merged
+// dbusprobe, see dbusprobe.go): the inventory = the local
+// feralos-dbus-audit --list, the exemptions = the checks.yaml `dbusprobe:`
+// key (readable, embedded — the kcookiejar5 precedent: a reason printed,
+// never silent).
 //
 // internal_rules.yaml stays EXTERNAL (owner directive): the harness
 // delivers it next to the binary; --rules points at it (the rules-driven
-// check types — the future de_packages — read it from there).
+// check types read it from there). Harness-free = --variables with the
+// run's variables.yaml instead of --context.
 //
-// On a RUNNING target: `feralos-selftest` → /var/log/feralos/verify_run.md
-// = the whole install status, anytime, without the harness. Exit code =
-// the number of failed checks.
+// On a RUNNING target: `feralos-selftest --context=…` →
+// /var/log/feralos/verify_run.md = the whole install status, anytime,
+// without the harness. Exit code = the number of failed checks.
 package main
 
 import (
@@ -35,37 +44,83 @@ import (
 //go:embed checks.yaml
 var checksYAML []byte
 
-// installContext = the context the HARNESS generates and delivers (owner
-// correction 2026-12-13: the installer is NOT touched — the harness knows
-// the fixture values and owns the context; debug_run generates the same
-// JSON from the run's variables.yaml). The fields the runner needs to
-// evaluate the `when` conditions and substitute the placeholders.
+// installContext = the HARNESS-delivered context (or the --variables
+// derivation): the fields the runner needs to evaluate the `when`
+// conditions and substitute the placeholders. Dual tags = the JSON
+// (harness) and the YAML (variables.yaml) parse the same shape.
 type installContext struct {
-	DesktopEnvironment     string `json:"desktop_environment" yaml:"desktop_environment"`
-	EnableDinit            bool   `json:"enable_dinit" yaml:"enable_dinit"`
-	EnableBaseSecurity     bool   `json:"enable_base_security" yaml:"enable_base_security"`
-	EnableCompleteSecurity bool   `json:"enable_complete_security" yaml:"enable_complete_security"`
-	EnableHardening        bool   `json:"enable_hardening" yaml:"enable_hardening"`
-	UserName               string `json:"user_name" yaml:"user_name"`
+	DesktopEnvironment     string `json:"desktopEnvironment" yaml:"desktopEnvironment"`
+	EnableDinit            bool   `json:"enableDinit" yaml:"enableDinit"`
+	EnableBaseSecurity     bool   `json:"enableBaseSecurity" yaml:"enableBaseSecurity"`
+	EnableCompleteSecurity bool   `json:"enableCompleteSecurity" yaml:"enableCompleteSecurity"`
+	EnableHardening        bool   `json:"enableHardening" yaml:"enableHardening"`
+	EnableFlatpak          bool   `json:"enableFlatpak" yaml:"enableFlatpak"`
+	EnableNix              bool   `json:"enableNix" yaml:"enableNix"`
+	EnablePodman           bool   `json:"enablePodman" yaml:"enablePodman"`
+	EnableSwap             bool   `json:"enableSwap" yaml:"enableSwap"`
+	Unattended             bool   `json:"unattended" yaml:"unattended"`
+	UserName               string `json:"userName" yaml:"userName"`
 	Hostname               string `json:"hostname" yaml:"hostname"`
-	DiskLayout             string `json:"disk_layout" yaml:"disk_layout"`
-	KernelFlavor           string `json:"kernel_flavor" yaml:"kernel_flavor"`
+	DiskLayout             string `json:"diskLayout" yaml:"diskLayout"`
+	KernelFlavor           string `json:"kernelFlavor" yaml:"kernelFlavor"`
 }
 
-// when = the check's applicability conditions; empty fields = any.
-type when struct {
-	Init string `yaml:"init"` // "dinit" | "openrc" | "" = any
-	DE   string `yaml:"de"`   // the desktop name | "" = any
+// when = the check's applicability: a map of variables.yaml VARIABLE NAMES
+// to their expected values (owner 2026-12-13 — the same names, the same
+// semantics: `when: {enableDinit: true}`). Empty = any install. Evaluated
+// against the context map (the install context = the variables snapshot).
+type when map[string]any
+
+// applies evaluates the when map: every key must exist in the context and
+// match (compared as strings — the yaml bools and the json bools both
+// stringify to true/false).
+func applies(w when, cfg *installContext) bool {
+	if len(w) == 0 {
+		return true
+	}
+	ctx, err := json.Marshal(cfg)
+	if err != nil {
+		return false
+	}
+	var ctxMap map[string]any
+	if err := json.Unmarshal(ctx, &ctxMap); err != nil {
+		return false
+	}
+	for k, want := range w {
+		got, ok := ctxMap[k]
+		if !ok || fmt.Sprint(got) != fmt.Sprint(want) {
+			return false
+		}
+	}
+	return true
 }
 
 type checkDef struct {
-	Name string `yaml:"name"`
-	When when   `yaml:"when"`
-	Cmd  string `yaml:"cmd"`
+	Name  string `yaml:"name"`
+	Type  string `yaml:"type"`  // "" = shell (default); "dbus-probe" = the merged probes
+	Scope string `yaml:"scope"` // the dbus-probe scope: system | session
+	When  when   `yaml:"when"`
+	Cmd   string `yaml:"cmd"`
+}
+
+type exemption struct {
+	Name   string `yaml:"name"`
+	Reason string `yaml:"reason"`
+	Date   string `yaml:"date"`
+}
+
+// dbusProbeConfig = the merged dbusprobe's section in checks.yaml: the
+// exemptions (readable — the kcookiejar5 precedent: a reason printed,
+// never silent) + the audit binary path + the activation poll window.
+type dbusProbeConfig struct {
+	AuditPath  string      `yaml:"audit_path"`
+	Timeout    int         `yaml:"timeout"`
+	Exemptions []exemption `yaml:"exemptions"`
 }
 
 type checksFile struct {
-	Checks []checkDef `yaml:"checks"`
+	Checks    []checkDef      `yaml:"checks"`
+	DbusProbe dbusProbeConfig `yaml:"dbusprobe"`
 }
 
 type result struct {
@@ -74,8 +129,17 @@ type result struct {
 	Detail string `json:"detail"`
 }
 
+// probeOptions = what the merged dbus-probe logic needs per run.
+type probeOptions struct {
+	auditPath   string
+	user        string
+	uid         string
+	timeout     time.Duration
+	exemptNames map[string]string
+}
+
 func main() {
-	configPath := flag.String("context", "", "the harness-delivered context JSON (the when-conditions + the placeholders)")
+	contextPath := flag.String("context", "", "the harness-delivered context JSON (the when-conditions + the placeholders)")
 	variablesPath := flag.String("variables", "", "ALTERNATIVE context source: the run's variables.yaml (the harness-free flow — the same fields live in the `variables:` block)")
 	rulesPath := flag.String("rules", "", "internal_rules.yaml (external — delivered by the harness; required only by the rules-driven check types)")
 	outDir := flag.String("out", "/var/log/feralos", "the verify_run.md/json output dir")
@@ -84,8 +148,8 @@ func main() {
 
 	var cfg *installContext
 	switch {
-	case *configPath != "":
-		c, err := loadContext(*configPath)
+	case *contextPath != "":
+		c, err := loadContext(*contextPath)
 		if err != nil {
 			fmt.Fprintf(os.Stderr, "feralos-selftest: %v\n", err)
 			os.Exit(1)
@@ -105,15 +169,9 @@ func main() {
 		fmt.Fprintln(os.Stderr, "feralos-selftest: give --context (the harness-delivered JSON) or --variables (the run's variables.yaml)")
 		os.Exit(1)
 	}
-	var file checksFile
-	if err := yaml.Unmarshal(checksYAML, &file); err != nil {
-		fmt.Fprintf(os.Stderr, "feralos-selftest: checks.yaml: %v\n", err)
-		os.Exit(1)
-	}
-
 	_ = *rulesPath // consumed by the rules-driven check types (future)
 
-	results := execute(file.Checks, cfg)
+	results := execute(fileChecks(), cfg)
 	failed, skipped := 0, 0
 	for _, r := range results {
 		if r.Status == "FAIL" {
@@ -141,9 +199,18 @@ func main() {
 	os.Exit(failed)
 }
 
-// optsJSON is retired: the stdout contract = --json (machine) or the table
-// (human); verify_run.md is always written to --out.
-func optsJSON() bool { return false }
+// fileChecks = the embedded checks.yaml (a function so the tests can reuse
+// the parse).
+func fileChecks() checksFile {
+	var f checksFile
+	if err := yaml.Unmarshal(checksYAML, &f); err != nil {
+		// the embedded file = compiled-in; a parse failure = the binary is
+		// broken — loud
+		fmt.Fprintf(os.Stderr, "feralos-selftest: checks.yaml: %v\n", err)
+		os.Exit(1)
+	}
+	return f
+}
 
 func loadContext(path string) (*installContext, error) {
 	b, err := os.ReadFile(path)
@@ -168,32 +235,16 @@ func loadVariables(path string) (*installContext, error) {
 		return nil, fmt.Errorf("read %s: %w", path, err)
 	}
 	var file struct {
-		Variables struct {
-			installContext `yaml:",inline"`
-		} `yaml:"variables"`
+		Variables yaml.Node `yaml:"variables"`
 	}
 	if err := yaml.Unmarshal(b, &file); err != nil {
 		return nil, fmt.Errorf("parse %s: %w", path, err)
 	}
-	cfg := file.Variables.installContext
+	var cfg installContext
+	if err := file.Variables.Decode(&cfg); err != nil {
+		return nil, fmt.Errorf("decode the variables block: %w", err)
+	}
 	return &cfg, nil
-}
-
-// applies = the `when` evaluation: empty fields = any; non-empty = exact
-// match against the install config.
-func applies(w when, cfg *installContext) bool {
-	if w.Init != "" {
-		if w.Init == "dinit" && !cfg.EnableDinit {
-			return false
-		}
-		if w.Init == "openrc" && cfg.EnableDinit {
-			return false
-		}
-	}
-	if w.DE != "" && w.DE != cfg.DesktopEnvironment {
-		return false
-	}
-	return true
 }
 
 // substitute = the per-install placeholders in the check commands.
@@ -206,31 +257,112 @@ func substitute(cmd string, cfg *installContext) string {
 	return cmd
 }
 
-func execute(checks []checkDef, cfg *installContext) []result {
-	results := make([]result, 0, len(checks))
-	for _, c := range checks {
+func execute(f checksFile, cfg *installContext) []result {
+	// the dbus-probe config = shared across its check entries
+	probeOpts := &probeOptions{
+		auditPath:   f.DbusProbe.AuditPath,
+		user:        cfg.UserName,
+		timeout:     time.Duration(f.DbusProbe.Timeout) * time.Second,
+		exemptNames: exemptNames(f.DbusProbe.Exemptions),
+	}
+	if probeOpts.auditPath == "" {
+		probeOpts.auditPath = "/usr/libexec/dinit/feralos-dbus-audit"
+	}
+	if probeOpts.timeout == 0 {
+		probeOpts.timeout = 15 * time.Second
+	}
+	// the uid = resolved once for the session probes
+	if out, err := exec.Command("id", "-u", cfg.UserName).Output(); err == nil {
+		probeOpts.uid = strings.TrimSpace(string(out))
+	}
+
+	results := make([]result, 0, len(f.Checks))
+	for _, c := range f.Checks {
 		if !applies(c.When, cfg) {
 			results = append(results, result{Name: c.Name, Status: "SKIP", Detail: "when: not applicable on this install"})
 			continue
 		}
-		cmd := substitute(c.Cmd, cfg)
-		out, err := exec.Command("/bin/sh", "-c", cmd).CombinedOutput()
-		detail := strings.TrimSpace(string(out))
-		if len(detail) > 2000 {
-			detail = detail[:2000] + "…"
-		}
-		st := "OK"
-		if err != nil {
-			st = "FAIL"
-			if detail == "" {
-				detail = err.Error()
-			} else {
-				detail = fmt.Sprintf("%s (rc: %v)", detail, err)
+		switch c.Type {
+		case "dbus-probe":
+			results = append(results, runDBusProbe(c, probeOpts))
+		default:
+			cmd := substitute(c.Cmd, cfg)
+			out, err := exec.Command("/bin/sh", "-c", cmd).CombinedOutput()
+			detail := strings.TrimSpace(string(out))
+			if len(detail) > 2000 {
+				detail = detail[:2000] + "…"
 			}
+			st := "OK"
+			if err != nil {
+				st = "FAIL"
+				if detail == "" {
+					detail = err.Error()
+				} else {
+					detail = fmt.Sprintf("%s (rc: %v)", detail, err)
+				}
+			}
+			results = append(results, result{Name: c.Name, Status: st, Detail: detail})
 		}
-		results = append(results, result{Name: c.Name, Status: st, Detail: detail})
 	}
 	return results
+}
+
+// exemptNames flattens the yaml exemptions into the name → reason map.
+func exemptNames(list []exemption) map[string]string {
+	out := make(map[string]string, len(list))
+	for _, e := range list {
+		out[e.Name] = e.Reason
+	}
+	return out
+}
+
+// runDBusProbe = the merged dbusprobe as ONE aggregate check row (owner
+// choice a): the exempted targets = SKIP lines in the Detail (the reason
+// printed — never silent), the probes run for the rest, the row = PASS
+// only when every probed service goes green.
+func runDBusProbe(c checkDef, opts *probeOptions) result {
+	r := result{Name: c.Name, Status: "OK", Detail: ""}
+	targets, err := inventory(opts.auditPath)
+	if err != nil {
+		return result{Name: c.Name, Status: "FAIL", Detail: err.Error()}
+	}
+	var probed []probeTarget
+	exempted := 0
+	for _, t := range targets {
+		if t.Scope != c.Scope {
+			continue
+		}
+		if reason, exempt := opts.exemptNames[t.Name]; exempt {
+			r.Detail = joinWarn(r.Detail, "SKIP "+t.Name+" (exempt) "+firstLine(reason))
+			exempted++
+			continue
+		}
+		probed = append(probed, t)
+	}
+	results := make([]probeResult, 0, len(probed))
+	for _, t := range probed {
+		results = append(results, probeOne(t, opts))
+	}
+	green, failed := 0, 0
+	var details []string
+	for _, pr := range results {
+		if pr.ok() {
+			green++
+			continue
+		}
+		failed++
+		detail := joinWarn(pr.Warnings, pr.Detail)
+		if detail == "" {
+			detail = "no diagnostics"
+		}
+		details = append(details, pr.Name+": "+detail)
+	}
+	r.Detail = fmt.Sprintf("%d/%d green (%d exempt skipped)", green, len(results), exempted)
+	if failed > 0 {
+		r.Status = "FAIL"
+		r.Detail = joinWarn(r.Detail, strings.Join(details, "; "))
+	}
+	return r
 }
 
 // renderMD = the verify_run.md human table (the owner reads it on a

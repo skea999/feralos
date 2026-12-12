@@ -420,6 +420,8 @@ type VerifyConfig struct {
 	EnableTPM          bool
 	EnablePodman       bool
 	EnableDinit        bool
+	EnableFlatpak      bool
+	Unattended         bool
 	EnableDebug        bool
 	EnableNix          bool
 	// ADR-014 security variables
@@ -1464,6 +1466,8 @@ func (service *Service) bootAndVerifyTarget(ctx context.Context, cfg *RunConfig,
 		EnableTPM:              cfg.EnableTPM,
 		EnablePodman:           cfg.EnablePodman,
 		EnableDinit:            cfg.EnableDinit,
+		EnableFlatpak:          cfg.EnableFlatpak,
+		Unattended:             cfg.Unattended,
 		EnableDebug:            cfg.EnableDebug,
 		EnableNix:              cfg.EnableNix,
 		EnableBaseSecurity:     cfg.EnableBaseSecurity,
@@ -1818,14 +1822,19 @@ tail -5 /var/log/greetd-session.log 2>/dev/null | cut -c1-160
 			//    delivered beside the binary and the rules
 			contextJSON, cErr := func() ([]byte, error) {
 				ctx := map[string]any{
-					"desktop_environment":      cfg.DesktopEnvironment,
-					"enable_dinit":             cfg.EnableDinit,
-					"enable_base_security":     cfg.EnableBaseSecurity,
-					"enable_complete_security": cfg.EnableCompleteSecurity,
-					"enable_hardening":         cfg.EnableHardening,
-					"user_name":                cfg.InstalledUser,
-					"hostname":                 "skea-server",
-					"disk_layout":              cfg.DiskLayout,
+					"desktopEnvironment":     cfg.DesktopEnvironment,
+					"enableDinit":            cfg.EnableDinit,
+					"enableBaseSecurity":     cfg.EnableBaseSecurity,
+					"enableCompleteSecurity": cfg.EnableCompleteSecurity,
+					"enableHardening":        cfg.EnableHardening,
+					"enableFlatpak":          cfg.EnableFlatpak,
+					"enableNix":              cfg.EnableNix,
+					"enablePodman":           cfg.EnablePodman,
+					"enableSwap":             cfg.EnableSwap,
+					"unattended":             cfg.Unattended,
+					"userName":               cfg.InstalledUser,
+					"hostname":               "skea-server",
+					"diskLayout":             cfg.DiskLayout,
 				}
 				return json.MarshalIndent(ctx, "", "  ")
 			}()

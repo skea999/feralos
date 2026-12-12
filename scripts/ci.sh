@@ -25,17 +25,18 @@ ok() { echo "✓ $1"; }
 echo "=== CI gate: gofmt + vet + lint + test + builds + govulncheck + secret scan + shellcheck + docs + static analysis ==="
 
 echo "=== gofmt ==="
-FMT_DIRTY="$(gofmt -l src tests/harness tests/debug_run)"
+FMT_DIRTY="$(gofmt -l src tests/harness tests/debug_run tests/selftest)"
 if [ -n "$FMT_DIRTY" ]; then
   echo "$FMT_DIRTY"
   fail "gofmt: unformatted files (run gofmt -w on the list above)"
 fi
 ok "gofmt clean"
 
-echo "=== Go vet (src + tests/harness + tests/debug_run) ==="
+echo "=== Go vet (src + tests/harness + tests/debug_run + tests/selftest) ==="
 (cd src && go vet ./...) || fail "go vet failed in src/"
 (cd tests/harness && go vet ./...) || fail "go vet failed in tests/harness/"
 (cd tests/debug_run && go vet ./...) || fail "go vet failed in tests/debug_run/"
+(cd tests/selftest && go vet ./...) || fail "go vet failed in tests/selftest/"
 ok "go vet passed"
 
 echo "=== golangci-lint (src + tests/harness) ==="
@@ -43,11 +44,13 @@ command -v golangci-lint >/dev/null 2>&1 ||
   fail "golangci-lint not found (CI image must pin it; host: go install github.com/golangci/golangci-lint/cmd/golangci-lint@v1.64.8)"
 (cd src && golangci-lint run ./...) || fail "golangci-lint failed in src/"
 (cd tests/harness && golangci-lint run ./...) || fail "golangci-lint failed in tests/harness/"
+(cd tests/selftest && golangci-lint run ./...) || fail "golangci-lint failed in tests/selftest/"
 ok "golangci-lint passed"
 
 echo "=== go test (src + tests/harness) ==="
 (cd src && go test ./...) || fail "go test failed in src/"
 (cd tests/harness && go test ./...) || fail "go test failed in tests/harness/"
+(cd tests/selftest && go test ./...) || fail "go test failed in tests/selftest/"
 ok "go test passed"
 
 echo "=== Builds (temp dir: $BIN) ==="
@@ -64,7 +67,7 @@ echo "=== Builds (temp dir: $BIN) ==="
 (cd tests/debug_run && go build -o "$BIN/debug_run" .) ||
   fail "build failed: debug_run"
 ls -la "$BIN"
-ok "all 6 binaries built"
+ok "all 7 binaries built"
 
 echo "=== govulncheck (warning only, mirrors pre-commit) ==="
 if command -v govulncheck >/dev/null 2>&1; then

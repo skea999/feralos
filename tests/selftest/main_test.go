@@ -30,21 +30,29 @@ func TestChecksYAMLParses(t *testing.T) {
 }
 
 func TestApplies(t *testing.T) {
-	cfg := &installContext{DesktopEnvironment: "niriAshell", EnableDinit: true}
+	cfg := &installContext{DesktopEnvironment: "niriAshell", EnableDinit: true, EnableFlatpak: false}
 	if !applies(when{}, cfg) {
 		t.Error("empty when = any install")
 	}
-	if !applies(when{Init: "dinit"}, cfg) {
-		t.Error("dinit when must match a dinit install")
+	// the VARIABLES.YAML names, the same semantics (owner 2026-12-13)
+	if !applies(when{"enableDinit": true}, cfg) {
+		t.Error("enableDinit: true must match a dinit install")
 	}
-	if applies(when{Init: "openrc"}, cfg) {
-		t.Error("openrc when must not match a dinit install")
+	if applies(when{"enableDinit": false}, cfg) {
+		t.Error("enableDinit: false must not match a dinit install")
 	}
-	if !applies(when{DE: "niriAshell"}, cfg) {
+	if !applies(when{"desktopEnvironment": "niriAshell"}, cfg) {
 		t.Error("the matching DE must apply")
 	}
-	if applies(when{DE: "niriWayle"}, cfg) {
+	if applies(when{"desktopEnvironment": "niriWayle"}, cfg) {
 		t.Error("a different DE must not apply")
+	}
+	// a missing context variable = not applicable (fail loud, not silent)
+	if applies(when{"enableSwap": true}, cfg) {
+		t.Error("a variable absent from the context must not match")
+	}
+	if !applies(when{"enableDinit": true, "enableFlatpak": false}, cfg) {
+		t.Error("multiple conditions = AND")
 	}
 }
 
@@ -64,7 +72,7 @@ func TestExecuteRealChecks(t *testing.T) {
 		{Name: "true-check", Cmd: "echo ok"},
 		{Name: "false-check", Cmd: "exit 3"},
 	}
-	results := execute(checks, cfg)
+	results := execute(checksFile{Checks: checks}, cfg)
 	if results[0].Status != "OK" || results[0].Detail != "ok" {
 		t.Errorf("true-check = %+v", results[0])
 	}
@@ -106,7 +114,7 @@ func TestWritesVerifyRunFiles(t *testing.T) {
 func TestLoadVariablesHarnessFree(t *testing.T) {
 	dir := t.TempDir()
 	path := filepath.Join(dir, "variables.yaml")
-	content := "variables:\n  desktop_environment: niriAshell\n  enable_dinit: true\n  enable_base_security: true\n  enable_complete_security: true\n  enable_hardening: false\n  user_name: skea999\n  hostname: skea-server\n  disk_layout: btrfsStandard\n"
+	content := "variables:\n  desktopEnvironment: niriAshell\n  enableDinit: true\n  enableBaseSecurity: true\n  enableCompleteSecurity: true\n  enableHardening: false\n  userName: skea999\n  hostname: skea-server\n  diskLayout: btrfsStandard\n"
 	if err := os.WriteFile(path, []byte(content), 0o644); err != nil {
 		t.Fatal(err)
 	}
