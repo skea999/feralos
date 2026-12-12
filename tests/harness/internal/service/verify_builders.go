@@ -1013,6 +1013,32 @@ test -f /var/log/ashell-session.log || { echo "FAIL: /var/log/ashell-session.log
 test -d /var/log/dinit/greeter || { echo "FAIL: /var/log/dinit/greeter missing (greetd-config post-install)"; fail=1; }
 [ $fail -eq 0 ] && echo 'ashell config packages OK (skel settings wiring + /var/log session logs + greeter dinit log dir)'
 exit $fail`
+		// ashell_layout: the flagship module layout — BOTH the skel AND the
+		// session user's home copy (fresh install = the user gets the skel
+		// at user creation). Asserts the FULL 12-module layout (the
+		// upstream default shows only 5 — the flagship carries all of them,
+		// owner 2026-12-12), the bottom bar, the Raffi launcher button, the
+		// updates check_cmd and the power wiring (shutdown/reboot NOT
+		// asserted at runtime — power actions in QEMU = destructive; the
+		// config keys ARE the assertion).
+		checks["ashell_layout"] = fmt.Sprintf(`fail=0
+for f in /etc/skel/.config/ashell/config.toml /home/%s/.config/ashell/config.toml; do
+	test -f "$f" || { echo "FAIL: $f missing"; fail=1; continue; }
+	grep -q '^position = "Bottom"' "$f" || { echo "FAIL: $f position Bottom"; fail=1; }
+	grep -qF 'left = ["Raffi", "Workspaces", "MediaPlayer", "Notifications", "Updates"]' "$f" || { echo "FAIL: $f left modules"; fail=1; }
+	grep -qF 'center = ["WindowTitle"]' "$f" || { echo "FAIL: $f center modules"; fail=1; }
+	grep -qF 'right = ["SystemInfo", "KeyboardLayout", "KeyboardSubmap", "Tray", "Privacy", "Tempo", "Settings"]' "$f" || { echo "FAIL: $f right modules"; fail=1; }
+	grep -q 'name = "Raffi"' "$f" || { echo "FAIL: $f Raffi custom module"; fail=1; }
+	grep -q 'check_cmd = "feralos-update --count"' "$f" || { echo "FAIL: $f updates check_cmd"; fail=1; }
+	grep -q 'shutdown_cmd = "loginctl poweroff"' "$f" || { echo "FAIL: $f shutdown_cmd"; fail=1; }
+	grep -q 'reboot_cmd = "feralos-reboot"' "$f" || { echo "FAIL: $f reboot_cmd"; fail=1; }
+done
+[ $fail -eq 0 ] && echo 'ashell flagship layout OK (12 modules, bottom bar, Raffi button, updates + power wiring)'
+exit $fail`, cfg.InstalledUser)
+		// feralos_update_count: the ashell Updates check_cmd actually works —
+		// numeric output, exit 0, run AS the session user (the update count
+		// = apk upgradable; 0 = valid, the assertion = the SHAPE).
+		checks["feralos_update_count"] = fmt.Sprintf("out=$(su -l %s -s /bin/sh -c 'feralos-update --count' 2>/dev/null) || { echo \"FAIL: feralos-update --count exit nonzero\"; exit 1; }; case \"$out\" in ''|*[!0-9]*) echo \"FAIL: non-numeric count: $out\"; exit 1;; esac; echo \"feralos-update --count = $out upgradable\"", cfg.InstalledUser)
 		// ashell_running: the Ashell bar process alive for the session user
 		// (poll 90s — the bar starts after greetd + turnstile + the user
 		// dinit + niri, like the Wayle shell poll above).
