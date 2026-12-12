@@ -19,8 +19,13 @@ func TestChecksYAMLParses(t *testing.T) {
 	}
 	seen := map[string]bool{}
 	for _, c := range f.Checks {
-		if c.Name == "" || strings.TrimSpace(c.Cmd) == "" {
+		// the special types carry no shell cmd (the runner dispatches on
+		// Type — dbus-probe runs the merged probe logic)
+		if c.Type == "" && strings.TrimSpace(c.Cmd) == "" {
 			t.Errorf("check %q: empty name or cmd", c.Name)
+		}
+		if c.Name == "" {
+			t.Errorf("check %q: empty name", c.Name)
 		}
 		if seen[c.Name] {
 			t.Errorf("duplicate check name %q", c.Name)

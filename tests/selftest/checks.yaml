@@ -73,3 +73,32 @@ checks:
     when: {enableDinit: true}
     cmd: |
       test -d /etc/dinit.d/config && c=$(ls /etc/dinit.d/config/*.conf 2>/dev/null | wc -l) && [ "$c" -ge 10 ] && grep -q 'usr/lib/dinit/dbus' /lib/dinit.d/dbus && grep -q 'KLOGD_OPTS' /etc/dinit.d/config/klogd.conf || { echo "config files: $c (need >=10) or wiring broken"; exit 1; }
+
+  # the merged dbusprobe (type: dbus-probe): the inventory = the local
+  # feralos-dbus-audit --list, the 4 probes (activation/supervision/owned/
+  # log), the exemptions = the dbusprobe: key below (readable, embedded).
+  - name: dbus_probe_system
+    type: dbus-probe
+    scope: system
+    when: {desktopEnvironment: niriAshell}
+  - name: dbus_probe_session
+    type: dbus-probe
+    scope: session
+    when: {desktopEnvironment: niriAshell}
+
+# the dbus-probe section: the documented skips (the kcookiejar5 precedent —
+# a reason printed, never silent) + the audit binary + the poll window.
+# Add an exemption ONLY for environmental gaps or upstream-broken states,
+# never to hide a config bug.
+dbusprobe:
+  timeout: 15
+  exemptions:
+    - name: org.bluez.mesh
+      date: 2026-12-12
+      reason: >-
+        bluetooth-meshd exits 1 on a machine with NO Bluetooth adapter — the
+        QEMU target has none (live-caught: every probe run fails this single
+        activation while the other 11 system services go green). The unit,
+        the override and the supervision ship correctly; on real BT hardware
+        the probe would exercise it. Revisit when the harness gains a
+        BT-adapter passthrough.

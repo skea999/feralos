@@ -201,13 +201,15 @@ func main() {
 		_ = os.WriteFile(filepath.Join(*outDir, "verify_run.json"), append(j, '\n'), 0o644)
 	}
 
-	fmt.Print(md)
 	if *asJSON {
-		// --json = MACHINE STDOUT ONLY: the harness parses this — the human
-		// table lives in verify_run.md (the file)
+		// --json = MACHINE STDOUT ONLY (the harness parses it — a mixed
+		// md+JSON stream once broke the parse on a "[[" inside a check
+		// detail; run 23-36-02Z): the human table lives in verify_run.md
 		j, _ := json.MarshalIndent(results, "", "  ")
 		fmt.Println(string(j))
+		return
 	}
+	fmt.Print(md)
 	os.Exit(failed)
 }
 
