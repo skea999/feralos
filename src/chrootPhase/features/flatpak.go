@@ -29,10 +29,22 @@ func SetupFlatpak(conf *config.Config) error {
 	chroot := conf.Internal.ChrootDir
 	fmt.Println("[INFO] Configuring Flatpak...")
 
-	// Add Flathub remote (idempotent)
-	if _, err := shell.ExecuteCmd(chroot, "flatpak remote-add --if-not-exists flathub https://flathub.org/repo/flathub.flatpakrepo"); err != nil {
+	// Add Flathub remote (idempotent). The descriptor carries the GPG key.
+	if _, err := shell.ExecuteCmdArgs(chroot, "flatpak", "remote-add", "--if-not-exists", "--from", "flathub", "https://flathub.org/repo/flathub.flatpakrepo"); err != nil {
 		fmt.Printf("[WARNING] Failed to add flathub remote: %v\n", err)
 		// continue — remote may already exist or network transient
+	}
+	// The flatpak cache (owner 2026-12-12 — the apk-cache equivalent): when
+	// the harness injected flathubMirrorUrl, repoint the remote at the
+	// runner's caching mirror — the objects come from the persistent cache,
+	// the GPG verification stays (the key came with the descriptor; the
+	// mirror proxies the signed summary verbatim). Empty = live flathub.
+	if conf.User.FlathubMirrorUrl != "" {
+		fmt.Printf("[INFO] Flathub mirror set: %s\n", conf.User.FlathubMirrorUrl)
+		if _, err := shell.ExecuteCmdArgs(chroot, "flatpak", "remote-modify", "--url="+conf.User.FlathubMirrorUrl, "flathub"); err != nil {
+			fmt.Printf("[WARNING] Failed to repoint flathub at the mirror: %v\n", err)
+			// continue — a live flathub install still works
+		}
 	}
 
 	// Install each flatpak app: entries are "flathub:com.foo.Bar" or "com.foo.Bar"

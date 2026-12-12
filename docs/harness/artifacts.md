@@ -12,7 +12,8 @@ tests/artifacts/harness/
 │   ├── base-images/        # Debian genericcloud qcow2 (downloaded once)
 │   ├── runner-images/      # skea-runner.qcow2 (overlay+resized 8G)
 │   ├── keys/               # id_ed25519 / id_ed25519.pub (guest.EnsureKeyPair)
-│   └── web/alpine/         # cache-first Alpine mirror (cache.HTTPMirrorServer)
+│   ├── web/alpine/         # cache-first Alpine mirror (cache.HTTPMirrorServer)
+│   └── web/flathub/        # cache-first Flathub mirror — the flatpak cache (2026-12-12)
 ├── prepare/<timestamp>/    # one per prepare-runner (keep last 1)
 │   ├── serial.log, qemu.log
 │   ├── seed.iso, user-data, meta-data
@@ -138,3 +139,4 @@ All 4 layouts PASS 35/35 with markers enabled. Markers appended at END of each c
 - `cache/runner-images/skea-runner.qcow2` reused unless `--force`.
 - `cache/keys/id_ed25519` generated once, reused for runner+target SSH.
 - `cache/web/alpine/` persists upstream Alpine APKs; `StartHTTPMirrorServer` serves it guest-side to avoid re-downloading.
+- `cache/web/flathub/` (2026-12-12) — **the flatpak cache**: a second `StartHTTPMirrorServer` instance proxies `https://flathub.org/repo`; ostree objects are immutable and cached forever, the `summary` (+`summary.gz`, `/sub/*.idx`) revalidates with the same TTL rule as APKINDEX (a stale summary = pulls of deleted objects — the moor-404 shape). The installer's `SetupFlatpak` imports the official descriptor (GPG key included) then `flatpak remote-modify --url=<mirror> flathub` when the harness injected `flathubMirrorUrl` — the ~18 flagship apps + the GNOME runtime pull from the persistent cache instead of re-downloading every run. A flathub outage degrades to stale-serve, never a broken install.

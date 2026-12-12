@@ -202,6 +202,13 @@ type RunConfig struct {
 	DesktopEnvironment     string
 	VideoDriver            string
 	AlpineMirror           string
+	// FlathubMirror: the flathub caching mirror base URL (guest-visible),
+	// served by the runner from the persistent artifacts cache — the
+	// flatpak equivalent of the apk cache (objects cached forever, summary
+	// revalidated). Empty = the live flathub.
+	FlathubMirror      string
+	FlathubCacheDir    string
+	FlathubUpstreamURL string
 	// FeralosRepoMirror: local mirror base URL serving the feralos repo from
 	// the last green aports CI artifact (pages-race hardening). Empty = the
 	// canonical Pages URL.
@@ -358,26 +365,29 @@ func LoadVariablesFile(cfg *RunConfig, filePath string) error {
 }
 
 type RunResult struct {
-	RunID             string        `json:"runId"`
-	RunDir            string        `json:"runDir"`
-	Disk1Path         string        `json:"disk1Path"`
-	Disk2Path         string        `json:"disk2Path"`
-	RunnerSerialLog   string        `json:"runnerSerialLog"`
-	TargetSerialLog   string        `json:"targetSerialLog,omitempty"`
-	InstallerLogPath  string        `json:"installerLogPath"`
-	VerifyLogPath     string        `json:"verifyLogPath,omitempty"`
-	RunnerQemuLog     string        `json:"runnerQemuLog"`
-	TargetQemuLog     string        `json:"targetQemuLog,omitempty"`
-	TargetFirmwareLog string        `json:"targetFirmwareLog,omitempty"`
-	VerifyResult      *VerifyResult `json:"verifyResult,omitempty"`
-	KeyPair           guest.KeyPair `json:"keyPair"`
-	TargetRunning     bool          `json:"targetRunning"`
-	OVMFVarsPath      string        `json:"ovmfVarsPath,omitempty"`
-	CacheDir          string        `json:"cacheDir,omitempty"`
-	CacheMirrorURL    string        `json:"cacheMirrorUrl,omitempty"`
-	CacheUpstreamURL  string        `json:"cacheUpstreamUrl,omitempty"`
-	StartedAt         time.Time     `json:"startedAt"`
-	FinishedAt        time.Time     `json:"finishedAt"`
+	RunID              string        `json:"runId"`
+	RunDir             string        `json:"runDir"`
+	Disk1Path          string        `json:"disk1Path"`
+	Disk2Path          string        `json:"disk2Path"`
+	RunnerSerialLog    string        `json:"runnerSerialLog"`
+	TargetSerialLog    string        `json:"targetSerialLog,omitempty"`
+	InstallerLogPath   string        `json:"installerLogPath"`
+	VerifyLogPath      string        `json:"verifyLogPath,omitempty"`
+	RunnerQemuLog      string        `json:"runnerQemuLog"`
+	TargetQemuLog      string        `json:"targetQemuLog,omitempty"`
+	TargetFirmwareLog  string        `json:"targetFirmwareLog,omitempty"`
+	VerifyResult       *VerifyResult `json:"verifyResult,omitempty"`
+	KeyPair            guest.KeyPair `json:"keyPair"`
+	TargetRunning      bool          `json:"targetRunning"`
+	OVMFVarsPath       string        `json:"ovmfVarsPath,omitempty"`
+	CacheDir           string        `json:"cacheDir,omitempty"`
+	CacheMirrorURL     string        `json:"cacheMirrorUrl,omitempty"`
+	CacheUpstreamURL   string        `json:"cacheUpstreamUrl,omitempty"`
+	FlathubCacheDir    string        `json:"flathubCacheDir,omitempty"`
+	FlathubMirrorURL   string        `json:"flathubMirrorUrl,omitempty"`
+	FlathubUpstreamURL string        `json:"flathubUpstreamUrl,omitempty"`
+	StartedAt          time.Time     `json:"startedAt"`
+	FinishedAt         time.Time     `json:"finishedAt"`
 }
 
 type VerifyConfig struct {
@@ -717,6 +727,24 @@ func (service *Service) RunInstall(ctx context.Context, cfg *RunConfig) (RunResu
 	}
 	cfg.AlpineMirror = alpineCacheServer.GuestURL
 
+	// The flatpak cache (owner 2026-12-12): the flatpak equivalent of the
+	// apk cache — a second mirror instance proxying https://flathub.org/repo
+	// with the persistent artifacts cache. Objects are immutable (cached
+	// forever), the summary rotates (revalidated by the index rule). The
+	// niriAshell flagship pulls ~18 apps + the GNOME runtime per run —
+	// without the cache that is a full flathub download EVERY run.
+	flathubCacheDir := filepath.Join(cfg.ArtifactsRoot, "cache", "web", "flathub")
+	flathubCacheServer, serverErr := cache.StartHTTPMirrorServer(ctx, cache.HTTPMirrorServerConfig{
+		CacheDir:    flathubCacheDir,
+		UpstreamURL: "https://flathub.org/repo",
+	})
+	if serverErr != nil {
+		return RunResult{}, fmt.Errorf("start flathub cache server: %w", serverErr)
+	}
+	cfg.FlathubMirror = flathubCacheServer.GuestURL
+	cfg.FlathubCacheDir = flathubCacheDir
+	cfg.FlathubUpstreamURL = "https://flathub.org/repo"
+
 	// Pages-race hardening: a live Pages deploy mid-install swaps the
 	// APKINDEX and aborts the whole apk add (run 2026-11-21T17-07-34Z).
 	// Install the feralos packages from the LAST GREEN aports CI artifact
@@ -1024,18 +1052,21 @@ fi
 	}
 
 	result := RunResult{
-		RunID:            runID,
-		RunDir:           runDir,
-		Disk1Path:        disk1Path,
-		Disk2Path:        disk2Path,
-		RunnerSerialLog:  runnerSerialLog,
-		InstallerLogPath: installerLogPath,
-		RunnerQemuLog:    runnerQemuLog,
-		KeyPair:          keyPair,
-		CacheDir:         alpineCacheDir,
-		CacheMirrorURL:   alpineCacheServer.GuestURL,
-		CacheUpstreamURL: alpineUpstream,
-		StartedAt:        active.StartedAt,
+		RunID:              runID,
+		RunDir:             runDir,
+		Disk1Path:          disk1Path,
+		Disk2Path:          disk2Path,
+		RunnerSerialLog:    runnerSerialLog,
+		InstallerLogPath:   installerLogPath,
+		RunnerQemuLog:      runnerQemuLog,
+		KeyPair:            keyPair,
+		CacheDir:           alpineCacheDir,
+		CacheMirrorURL:     alpineCacheServer.GuestURL,
+		CacheUpstreamURL:   alpineUpstream,
+		FlathubCacheDir:    flathubCacheDir,
+		FlathubMirrorURL:   cfg.FlathubMirror,
+		FlathubUpstreamURL: cfg.FlathubUpstreamURL,
+		StartedAt:          active.StartedAt,
 	}
 
 	if !cfg.KeepTargetRunning && !cfg.shouldBootInstalledTarget() {
@@ -3047,6 +3078,10 @@ func writeHarnessVariables(cfg *RunConfig, keyPair guest.KeyPair, outputPath, al
   enableSwap: %s
   swapSize: "%s"
   enableDebug: true
+  # the flathub caching mirror (the harness runner; empty = live flathub) —
+  # the flatpak equivalent of the apk cache; SetupFlatpak repoints the
+  # remote here
+  flathubMirrorUrl: "%s"
 
   enablePodman: %s
   enableDinit: %s
@@ -3081,6 +3116,7 @@ func writeHarnessVariables(cfg *RunConfig, keyPair guest.KeyPair, outputPath, al
 		yn(cfg.EnableNix),
 		yn(cfg.EnableSwap),
 		cfg.SwapSize,
+		cfg.FlathubMirror,
 		yn(cfg.EnablePodman),
 		yn(cfg.EnableDinit),
 	)

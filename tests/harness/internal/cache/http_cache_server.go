@@ -126,10 +126,23 @@ func (server *HTTPMirrorServer) ServeHTTP(writer http.ResponseWriter, request *h
 	server.fetchAndCache(writer, request, bodyPath, metaPath)
 }
 
-// indexNeedsRevalidate reports whether the request targets an APKINDEX whose
-// cached copy is older than indexRevalidateTTL.
+// indexNeedsRevalidate reports whether the request targets an INDEX-like
+// file whose upstream copy rotates: apk APKINDEX and the flathub summary
+// (summary, summary.gz — flatpak's pull plan) plus the delta index files
+// (/sub/*.idx). Everything else (apk packages, ostree objects) is immutable
+// and cached forever. A stale index makes the client resolve to content
+// upstream replaced/deleted — the download then 404s mid-install (live
+// caught: moor-2.10.2-r5 HTTP 404, run 2026-10-31T02-00-35Z; the same shape
+// for a stale flatpak summary). Indexes older than the TTL are refetched;
+// on upstream failure the stale copy is still served so offline runs keep
+// working.
 func (server *HTTPMirrorServer) indexNeedsRevalidate(meta cachedResponseMeta, request *http.Request) bool {
-	if !strings.Contains(request.URL.RequestURI(), "APKINDEX") {
+	uri := request.URL.RequestURI()
+	isIndex := strings.Contains(uri, "APKINDEX") ||
+		strings.HasSuffix(uri, "/summary") ||
+		strings.HasSuffix(uri, "/summary.gz") ||
+		(strings.Contains(uri, "/sub/") && strings.HasSuffix(uri, ".idx"))
+	if !isIndex {
 		return false
 	}
 	return time.Since(meta.CachedAt) >= indexRevalidateTTL
