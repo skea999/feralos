@@ -2,6 +2,7 @@ package service
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"io"
@@ -1777,6 +1778,115 @@ tail -5 /var/log/greetd-session.log 2>/dev/null | cut -c1-160
 				result.Success = false
 				delete(checks, "dbus_probe_system")
 				delete(checks, "dbus_probe_session")
+			}
+		}
+	}
+
+	// feralos-selftest delivery + run + merge (owner 2026-12-13: the test
+	// phase = ONE process on the target instead of ~150 SSH calls; the
+	// checks live in the EMBEDDED readable checks.yaml; internal_rules.yaml
+	// stays EXTERNAL — delivered beside the binary). The selftest JSON rows
+	// REPLACE the harness-map entries with the same names (the migration
+	// ledger = dynamic: whatever the selftest executed, the harness stops
+	// re-running); the rest of the map still runs (the hybrid is complete).
+	if _, ok := checks["kernel_cmdline"]; ok {
+		selftestBin := os.Getenv("SKEA_SELFTEST")
+		selftestRules := os.Getenv("SKEA_SELFTEST_RULES")
+		binOK := selftestBin != "" && func() bool { _, err := os.Stat(selftestBin); return err == nil }()
+		rulesOK := selftestRules != "" && func() bool { _, err := os.Stat(selftestRules); return err == nil }()
+		deliverDetail := "SKEA_SELFTEST unset — the selftest skipped (set it to the built tests/selftest binary; SKEA_SELFTEST_RULES = internal_rules.yaml)"
+		proceed := false
+		switch {
+		case selftestBin == "" || selftestRules == "":
+			// skip loudly
+		case !binOK || !rulesOK:
+			deliverDetail = "SKEA_SELFTEST/SKEA_SELFTEST_RULES point at missing files: " + selftestBin + " / " + selftestRules
+			result.Success = false
+		default:
+			proceed = true
+		}
+		if !proceed {
+			delivered := binOK && rulesOK
+			result.Checks["selftest_delivery"] = CheckResult{Pass: delivered, Detail: deliverDetail}
+			if delivered {
+				delete(result.Checks, "selftest_delivery")
+			}
+		} else {
+			// 1. the context JSON: the harness owns it (owner correction
+			//    2026-12-13 — the installer is NOT touched; the harness
+			//    knows the fixture values) — written to the run dir and
+			//    delivered beside the binary and the rules
+			contextJSON, cErr := func() ([]byte, error) {
+				ctx := map[string]any{
+					"desktop_environment":      cfg.DesktopEnvironment,
+					"enable_dinit":             cfg.EnableDinit,
+					"enable_base_security":     cfg.EnableBaseSecurity,
+					"enable_complete_security": cfg.EnableCompleteSecurity,
+					"enable_hardening":         cfg.EnableHardening,
+					"user_name":                cfg.InstalledUser,
+					"hostname":                 "skea-server",
+					"disk_layout":              cfg.DiskLayout,
+				}
+				return json.MarshalIndent(ctx, "", "  ")
+			}()
+			deliver := func(src, dst string) error {
+				f, err := os.Open(src)
+				if err != nil {
+					return err
+				}
+				defer f.Close()
+				return guest.StreamToGuest(verifyCtx, guestOpts, "mkdir -p /usr/local/share/feralos-selftest && cat > "+dst+" && chmod 755 "+dst, f)
+			}
+			stream := func(data []byte, dst string) error {
+				return guest.StreamToGuest(verifyCtx, guestOpts, "mkdir -p /usr/local/share/feralos-selftest && cat > "+dst, strings.NewReader(string(data)))
+			}
+			derr := deliver(selftestBin, "/usr/local/share/feralos-selftest/feralos-selftest")
+			if derr == nil {
+				derr = deliver(selftestRules, "/usr/local/share/feralos-selftest/internal_rules.yaml")
+			}
+			if derr == nil && cErr == nil {
+				derr = stream(contextJSON, "/usr/local/share/feralos-selftest/context.json")
+			}
+			if derr == nil && cErr != nil {
+				derr = cErr
+			}
+			if derr == nil {
+				// 2. ONE run: every live check in a single process
+				var out []byte
+				out, derr = guest.Output(verifyCtx, guestOpts, "/usr/local/share/feralos-selftest/feralos-selftest --context=/usr/local/share/feralos-selftest/context.json --rules=/usr/local/share/feralos-selftest/internal_rules.yaml --json")
+				if derr == nil {
+					// 3. the merge: the JSON rows into the checks map; the
+					//    migrated names leave the harness map
+					var rows []struct {
+						Name   string `json:"name"`
+						Status string `json:"status"`
+						Detail string `json:"detail"`
+					}
+					start := strings.LastIndex(string(out), "[")
+					if jerr := json.Unmarshal([]byte(string(out)[start:]), &rows); jerr != nil {
+						derr = jerr
+					} else {
+						for _, row := range rows {
+							delete(checks, row.Name)
+							pass := row.Status == "OK"
+							if !pass {
+								result.Success = false
+							}
+							result.Checks[row.Name] = CheckResult{Pass: pass, Detail: row.Detail}
+						}
+						// the human artifact: fetch verify_run.md
+						_ = guest.CopyFromGuest(verifyCtx, guestOpts, "/var/log/feralos/verify_run.md", filepath.Join(cfg.RunDir, "verify_run.md"), false)
+						deliverDetail = fmt.Sprintf("%d checks ran in-process", len(rows))
+					}
+				}
+			}
+			detail := deliverDetail
+			if derr != nil {
+				detail = derr.Error()
+			}
+			result.Checks["selftest_delivery"] = CheckResult{Pass: derr == nil, Detail: detail}
+			if derr != nil {
+				result.Success = false
 			}
 		}
 	}

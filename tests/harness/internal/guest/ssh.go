@@ -170,6 +170,22 @@ func CopyFromGuest(ctx context.Context, opts Options, srcPath, dstPath string, r
 	return nil
 }
 
+// StreamToGuest executes a remote command feeding `r` to its stdin — the
+// file-transfer path for targets where scp fails (the debug_run delivery
+// quirk: both the sftp and the legacy protocols close the connection; the
+// stdin stream is the proven path).
+func StreamToGuest(ctx context.Context, opts Options, command string, r io.Reader) error {
+	args := sshArgs(opts)
+	args = append(args, fmt.Sprintf("%s@%s", opts.User, hostOrDefault(opts.Host)), remoteCommand(opts, command))
+
+	cmd := exec.CommandContext(ctx, "ssh", args...)
+	cmd.Stdin = r
+	if output, err := cmd.CombinedOutput(); err != nil {
+		return fmt.Errorf("ssh stream to guest failed: %w: %s", err, string(output))
+	}
+	return nil
+}
+
 func sshArgs(opts Options) []string {
 	return []string{
 		"-i", opts.PrivateKey,
