@@ -20,19 +20,23 @@ side view in `feralos-aports` `DBUS-ACTIVATION.md`.
 3. **Everything uncovered = GAP, exit 1** — the harness `dbus_audit_coverage`
    check fails, the install fails loud. The GAP is the guarantee mechanism:
    nothing is ever silently unsupervised, and nothing is silently guessed.
-4. **No runtime generation for apk or flatpak** (owner decision 2026-12-12, see
-   the history section). Generation exists ONLY for nix (planned, v0.1.5) — the
-   one source class where per-app hand-written companions cannot exist.
+4. **No runtime generation — ever, for any class** (owner decision
+   2026-12-12: "meglio lasciare senza supervisione piuttosto che fare una
+   cosa non funzionante"). Every companion is hand-written, shipped, and
+   verified by us; the audit detects, derives the name, installs.
 
 ## The resolution flow (`feralos-dbus-audit`)
 
-`auditActivationTargets` scans the activation inventories —
-`/usr/share/dbus-1/services`, `/usr/share/dbus-1/system-services`, the flatpak
-session exports (since 0.1.3), the nix profile dirs (planned, v0.1.5) — and
-dedupes by bus name (**first dir wins**; the scan order mirrors the
-`XDG_DATA_DIRS` precedence: apk `/usr/share` before the flatpak exports, and
-the nix profile is last — so when the same bus name exists from two classes,
-the higher-priority class serves it and the duplicate never becomes a target).
+`auditActivationTargets` scans the activation inventories — the flatpak
+session exports (since 0.1.3), `/usr/share/dbus-1/services`,
+`/usr/share/dbus-1/system-services`, the nix profile dirs (v0.1.5) — and
+dedupes by bus name (**first dir wins**). The scan order mirrors the
+`XDG_DATA_DIRS` precedence — flatpak exports FIRST, then the apk dirs, then
+nix — so when the same bus name exists from two classes, the dedupe resolves
+the companion of the class that WINS on the live bus (a dual-source name
+supervised through the other twin would route the activation to the wrong
+binary; the v0.1.5 order fix makes this deliberate — before it, apk was
+scanned first).
 
 For a target without a unit, `candidateNames` lists the companion-package
 candidates **in resolution order**:
@@ -147,61 +151,108 @@ exported `.service` files — the exports are written even without runtimes.
 `depends="dinit flatpak feralos-dbus-activate"`; overrides in
 `/usr/share/dinit/dbus-services/`; APKBUILD template = `dconf-user-dinit`.
 
-## Source class 3 — nix (PLANNED, v0.1.5 direction — design recorded 2026-12-12)
+## Source class 3 — nix (DESIGNED 2026-12-12, build-ready — the runbook makes first contact mechanical)
 
-The flatpak pattern CANNOT extend as-is: nix is an **open universe** — the user
-can `nix profile install` any package, so per-app hand-written companions are
-impossible ("mille servizi"). The owner direction: the audit executable does
-EVERYTHING — detection = pure filesystem (no `nix` CLI, no curated lists, no
-rules flag; the dirs' existence IS the gate), resolution = the same binary.
+The flatpak pattern extends with ONE structural difference: nix Execs are
+`/nix/store/<hash>/…` — generation-pinned, they die on upgrade + GC, so a unit
+can NEVER embed them. The guarantee stays identical: **hand-written per-app
+companions, no generation, no exemptions** (owner 2026-12-12: "meglio lasciare
+senza supervisione piuttosto che fare una cosa non funzionante"). Without a
+companion the activation still works (native dbus-spawn, unsupervised) — the
+loud GAP is the reminder, never a malfunction.
 
-1. **Detection**: `scanTargets` over `/nix/var/nix/profiles/profile/share/
-   dbus-1/services` (root profile) and `/home/*/.nix-profile/share/dbus-1/
-   services` (user profiles — glob, the auditor runs as root). Exists-or-skip:
-   no `/nix` → no targets, no noise. Bus names also present from apk are
-   deduped away (apk scanned first — same precedence as `XDG_DATA_DIRS`,
-   where the nix profile is last).
-2. **The resolver = a mode of the same binary** (no wrapper script, no extra
-   helper): `feralos-dbus-audit --resolve-nix <bus>` — at unit START reads
-   `$HOME/.nix-profile/share/dbus-1/services/<bus>.service` (fallback: the
-   root profile), parses the Exec with the existing parser and `execvp`s it —
-   the unit process becomes the daemon. The profile symlink always points at
-   the current generation → **upgrade-safe and GC-safe by construction**; a
-   GC'd bus name fails loud at activation.
-3. **Generation** (--install, only for uncovered nix targets): unit
-   `/etc/dinit.d/user/<bus>.user` with
-   `command = /usr/libexec/dinit/feralos-dbus-audit --resolve-nix <bus>`, the
-   conservative template (idle-exit semantics, `working-dir = $HOME`,
-   `sub-vars`, logfile, `depends-on = dbus.user`), plus the shim-routed
-   override in `/usr/share/dinit/dbus-services/`. Files carry the marker
-   header `# feralos-dbus-audit generated (nix)` — the audit touches ONLY
-   marked files, hand-written units always win.
-4. **Evergreen units**: because the resolver resolves at every start, an
-   upgrade never invalidates a generated unit — no per-boot regeneration.
-   Stale generated files (a bus name that vanished) are harmless: the resolver
-   fails loud, the override shadows only a nonexistent name. A cleanup sweep
-   is a possible follow-up, not required for correctness.
-5. **Multi-user**: the unit file is system-wide (the standing model); the
-   resolver reads `$HOME` at start → each session resolves its OWN profile.
-   FeralOS = single-primary-user desktop; multi-user worth re-checking only
-   if profiles diverge per user.
+### The resolver: `feralos-dbus-nix-resolve` (standalone Go repo)
 
-**Open points to close before implementing** (owner review):
+A companion unit cannot carry a store path, so its command is the RESOLVER:
 
-- Per-app aports packages for nix: the design assumes NONE (universe open;
-  audit-total generation). The `-nix-user-dinit` suffix stays RESERVED for a
-  future hand-written companion (the escape hatch, same hierarchy as
-  flatpak). Confirm.
-- The resolver inside the audit binary (as designed) vs a separate helper
-  binary — owner directive says inside; confirm the Go binary as unit command
-  is acceptable (fast exec, no practical cost).
-- The proof vehicle EXISTS: `tests/fixtures/variables/btrfs_raid0_niriashell_full.yaml`
-  (niriAshell + nix + full security, `enableNix: true`). The current flagship
-  fixture runs `enableNix: false` → the audit skips nix silently → the 123/123
-  proof stays unaffected (backward-compatible by construction).
+```text
+feralos-dbus-nix-resolve <busname>
+```
+
+At unit START it reads `$HOME/.nix-profile/share/dbus-1/services/<bus>.service`
+(fallback: the root profile `/nix/var/nix/profiles/profile/share/dbus-1/
+services/`), parses `Exec=` and `execvp`s it — the unit process becomes the
+daemon; dinit supervises the vendor's own command. The profile symlink always
+points at the current generation → upgrade-safe and GC-safe by construction;
+an app removed + GC'd → exit 1 loud. Standalone repo (`skea999/
+feralos-dbus-nix-resolve`), Go, the feralos-dbus-audit CI pattern verbatim
+(blocking fmt/vet/golangci-lint+gosec/test/build/govulncheck/gitleaks/yamllint/
+editorconfig/typos/markdownlint) — a maintained tool, not a dead script. The
+resolution is a pure `(bus) → (path, argv)` function (unit-tested without
+exec'ing). aports package: source = the release tag archive (pinning policy),
+installs to `/usr/libexec/dinit/feralos-dbus-nix-resolve`.
+
+### The companion convention (mirrors flatpak, infix `-nix-`)
+
+```text
+<full-reversed-DNS-app-ID-normalized>-nix-user-dinit
+```
+
+Same normalization as flatpak (lowercase, `.`→`-`, `_`→`-`, leading non-alnum
+stripped per element), same full-DNS-no-heuristics rationale, same collision
+guard. ONE package per nix app, N units inside (the epiphany 2-in-1 /
+evolution-data-server 4-in-1 precedent). Unit name = canonical bus name +
+`.user` (unchanged); the override ships shim-routed in
+`/usr/share/dinit/dbus-services/` (the `--` fallback = the resolver, shape
+consistency). `depends="dinit feralos-dbus-activate feralos-dbus-nix-resolve"`.
+Without nix installed the companion is inert (no `.service` anywhere → never
+activated). Unit template:
+
+```text
+# feralos <companion>: D-Bus activation target for <bus> (ADR-010).
+# The nix profile Exec is generation-pinned — the resolver reads the CURRENT
+# profile .service at every start and execs the vendor command.
+type = process
+command = /usr/libexec/dinit/feralos-dbus-nix-resolve <bus>
+smooth-recovery = <false for idle-exit apps, true for persistent daemons — decided per app, hand-written>
+restart = on-failure
+working-dir = $HOME
+load-options = sub-vars
+logfile = /var/log/dinit/$USER/<bus>.log
+depends-on = dbus.user
+```
+
+### The audit integration (v0.1.5)
+
+- `scanTargets` over `/nix/var/nix/profiles/profile/share/dbus-1/services`
+  (root profile) + `/home/*/.nix-profile/share/dbus-1/services` (user profiles
+  — glob; the auditor runs as root; the UNITS are system-wide while the
+  resolver reads `$HOME` at start → each session resolves its own profile;
+  single-primary-user desktop — re-check only if profiles diverge per user).
+- **Scan order mirrors `XDG_DATA_DIRS`** — flatpak exports FIRST, then
+  `/usr/share` (apk), then the nix dirs LAST (v0.1.5 fixes the order: the
+  dedupe is first-wins and a dual-source bus name must resolve the companion
+  of the class that WINS on the live bus — flatpak > apk > nix; supervising
+  the other twin would route the activation to the wrong binary).
+- who-owns returns "" for store paths naturally (no launcher trap) — the
+  derived companion comes first regardless.
+- A nix target without a shipped companion = GAP, exit 1, the derived name in
+  the MISS line = the contract.
+
+### Runbook — when the first nix dbus-activatable app lands
+
+1. Find the bus name(s): read the app's profile services
+   (`cat ~<user>/.nix-profile/share/dbus-1/services/*.service`) — NEVER embed
+   the store-path Exec anywhere; the unit carries only the bus name.
+2. Create `src/<norm>-nix-user-dinit/`: APKBUILD (template =
+   `dconf-user-dinit`, deps above) + one `<bus>.user` unit per service
+   (resolver command + per-app restart semantics) + one shim-routed
+   `<bus>.service` override.
+3. sha512sums, pkgrel discipline, CI → Pages.
+4. Nothing else: the audit (≥ 0.1.5) derives the name, apk-adds the companion
+   at install, and `dbus_audit_coverage` turns the GAP green.
+5. If the app is GUI: the session env (incl. `WAYLAND_DISPLAY`) reaches the
+   unit through the shim's `forward_env` — the gnome-firmware/flatpak-GUI
+   precedent; no wrapper.
+
+Today there are ZERO nix companions to ship (no dbus-activatable app in the
+nix-enabled fixtures) and no harness run is required — the audit build+tests
++lint and both CIs are the verification. The first app in the rules = the
+first companion, mechanically, per this runbook.
 
 ## History / decision record
 
 - 2026-11-21/22: the audit becomes a standalone repo (`skea999/feralos-dbus-audit`), the two-pass install flow, `dbus_audit_coverage` gate.
 - 2026-12-11: the flatpak session exports join the scan (0.1.3 `54f6983`) — the 5 GAPs of run `2026-12-11T23-55-37Z` exposed the launcher trap ("installed flatpak-user-dinit but unit still missing").
 - 2026-12-12: owner rejects runtime generation AND exemptions for apk/flatpak ("non deve funzionare la maggior parte, devono funzionare tutti sempre" — a generic unit can break an activation dbus-spawn serves fine, e.g. GUI env; the loud GAP stays the guarantee). The full-DNS `-flatpak-user-dinit` convention chosen over last-label normalization; the 4 companions shipped; the audit 0.1.4 derivation + who-owns skip + collision guard. PROVEN: run `2026-12-12T01-47-34Z` **123/123** (`dbus_audit_coverage` PASS — every flatpak target FIXED/OK via the companions).
+- 2026-12-12 (same day, the nix round): the owner rejects generation for nix TOO (same principle — per-app companions there as well; "la rilevazione deve farla tutta dbus audit" = the DETECTION is audit-total: pure filesystem, no nix CLI, no rules flag). The resolver = a STANDALONE Go repo (`feralos-dbus-nix-resolve`, the audit CI pattern — not a dead script) because the nix Execs are generation-pinned and can never be embedded in a unit; the companions depend on it. The scan-order fix (flatpak exports before `/usr/share` — mirror `XDG_DATA_DIRS`, supervise the winning twin) rides audit 0.1.5. No harness run (zero nix dbus apps today) — the runbook above makes the first companion mechanical.
