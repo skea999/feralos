@@ -156,6 +156,9 @@ environment.
    the unit to the per-DE service lists when it must be boot-enabled.
 6. Docs: this file's inventory + the matching desktop guide + the aports
    pattern doc (`feralos-aports` `DBUS-ACTIVATION.md`).
+7. Flatpak-sourced or nix-sourced activation files follow the per-class
+   conventions in **[dbus-companions.md](dbus-companions.md)** (naming,
+   derivation, unit shapes — the apk checklist above does not apply there).
 
 ## Verifying / troubleshooting activation routing (on a target)
 
@@ -334,36 +337,16 @@ targets are unit-covered** (exact-name package unit, or an override aliasing the
 name onto an existing package unit). While not both it passes with "keep the
 FeralOS activation mechanism", so the migration cannot be forgotten.
 
-**Flatpak-sourced targets (the flatpak companions, aports `c5757ec` + audit
-0.1.4 `c409ab6`):** the flatpak apps' own exports
+**Flatpak-sourced targets**: the flatpak apps' own exports
 (`/var/lib/flatpak/exports/share/dbus-1/services`, scanned since audit 0.1.3
-`54f6983`) get the SAME treatment as the apk rows — a hand-written companion
-package per app (unit + override shipped by us), installed by the audit through
-the derivation. **Convention (owner, 2026-12-12):**
-`<full-reversed-DNS-normalized>-flatpak-user-dinit`. The full DNS normalized for
-apk (lowercase, `.`→`-`, `_`→`-`, leading non-alnum stripped per element — the
-digit-start workaround `org._7_zip` lands on an apk-legal leading digit; abuild
-`verify_pkgname` allows `[a-zA-Z0-9._+-]` and forbids `_`) keeps the mapping
-mechanical and collision-free by construction — the reverse-DNS domain is
-globally unique, and last-label heuristics would break (`io.github.user.App` →
-"app"). The `-flatpak-` infix marks the source in the name itself, never
-colliding with an apk-side companion (`dconf-user-dinit` precedent) or an apk
-package of the same app. Units carry the VERBATIM stable-branch flatpak exports
-Execs (`flatpak run …` — app-id/branch references, upgrade-safe, never store
-hashes). GUI apps (Snapshot/KeyRack/Flatseal) = GApplication service mode, the
-gnome-firmware precedent: the session environment (incl. `WAYLAND_DISPLAY`)
-reaches the unit through the shim's activation-environment forwarding
-(`forward_env`), no wrapper needed. Headless agents (the Epiphany providers) =
-the evolution idle-exit pattern (`smooth-recovery = false`, do NOT respawn).
-Resolution (audit 0.1.4): flatpak-sourced Execs derive the companion name from
-the app ID FIRST and skip the who-owns candidate — the Exec binary is
-`/usr/bin/flatpak` (the launcher), whose owner package can never carry the unit;
-v0.1.3 resolved those targets to `flatpak-user-dinit` and reported the "installed
-flatpak-user-dinit but unit still missing" GAPs. Residual theoretical name
-collisions (case-only IDs, `_`/`-` element equivalence) FAIL LOUD
-(`companionCollisionLines`); an unshipped companion = MISS with the derived name
-in the report — the contract for which package to ship next. No generation, no
-exemptions: the loud GAP stays the guarantee mechanism.
+`54f6983`) get the same treatment as the apk rows — hand-written companion
+packages installed by the audit through the app-ID derivation (audit 0.1.4
+`c409ab6`). The FULL convention — naming (`<full-reversed-DNS-normalized>-flatpak-user-dinit`),
+unit shapes (GUI gapplication-service via the shim `forward_env`, headless
+agents idle-exit), the verbatim-Execs capture method, the launcher trap, the
+collision guard, the shipped companions, and the PLANNED nix design — lives in
+**[dbus-companions.md](dbus-companions.md)** (the canonical companion-system
+reference).
 
 **System-bus coverage is global** (harness `dbus_system_activation`, dinit-only,
 on EVERY DE): kde brings the 15 KAuth helpers + upower/PPD/accountsservice/
