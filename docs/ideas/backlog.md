@@ -101,3 +101,23 @@ Transform installer output into complete FeralOS distribution.
 Package [skea999/desktop-settings](https://github.com/skea999/desktop-settings) (the Daemon-free Rust + iced settings GUI for ashell and Niri, GPL-3.0 — the in-development ashell settings GUI by skea999) as `src/desktop-settings` for **niriAshell only** (it replaces the settings GUI niriWayle gets from the Wayle shell).
 
 **BLOCKED on the upstream first release tag**: the feralos-aports source-pinning policy requires TAG archives (never commit archives) and the repo has no tags yet (the HEAD at the time of writing = 866cebc53a, the workspace 0.1.0, pure-Rust: iced/wgpu, no C deps → `makedepends="cargo"` only, the bins = desktop-settings-gui / desktop-settings-cli (dsctl) / ashell-validate, all three to ship). Everything is ready to package in minutes once the tag exists: the draft APKBUILD pattern = the ashell one (cargo fetch --locked / build --frozen), the rust on v3.24 = 1.96.1 ≥ the workspace's 1.89.
+
+## niriAshell dock — the open-apps bar (Windows-like) (2026-12-12)
+
+The owner wants a DOCK for niriAshell: the Windows-style bar showing ALL open
+applications (like the wayle `custom-windows` module — the live niri IPC
+window list: count + app-id summary, click = Raffi window switcher with the
+`-i 'win '` prefill). Options, to evaluate when picked up:
+
+1. **ashell CustomModule (Text + listen_cmd)** — the wayle `custom-windows`
+   shape ported to ashell: a `listen_cmd` looping on `niri msg event-stream`
+   emitting the Waybar JSON (`text` = the app list, `alt` = active/idle),
+   left-click = `raffi -i 'win '`. Pure config, zero new code; renders inside
+   the ashell bar (not a separate dock layer).
+2. **A dedicated dock layer** (a niri layer-shell surface at the bottom,
+   windows-sorted, per-app icons) — needs a new aports package (a small Rust
+   tool on iced/wgpu) or an upstream dock tool ported to Alpine. Heavier, the
+   real Windows-like look.
+
+Parked until the owner picks the shape; the wayle `custom-windows` module +
+the ashell `custom_module.rs` (in `references/ashell`) = the reference code.
