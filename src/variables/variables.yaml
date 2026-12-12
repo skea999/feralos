@@ -49,8 +49,8 @@ variables:
   enableNix: true
   # true = the flatpak runtime + the flathub remote install even with no
   # apps (manual installs ready); implied automatically by
-  # extraPackagesFlatpak (the extraPackagesEdge pattern)
-  enableFlatpak: false
+  # extraPackagesFlatpak
+  enableFlatpak: true
   enableSwap: true
   swapSize: auto # auto = 2x RAM, or explicit like 8G / 4096M
   enableDebug: false

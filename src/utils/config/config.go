@@ -60,21 +60,23 @@ type UserVariables struct {
 	EnableHardening        bool `yaml:"enableHardening"`
 	EnableZswap            bool `yaml:"enableZswap"`
 	EnableNix              bool `yaml:"enableNix"`
-	// enableFlatpak (owner 2026-12-12 — mirrors enableNix): true = the
-	// flatpak runtime installs even with no apps (runtime + the flathub
-	// remote ready for manual installs). Implied by extraPackagesFlatpak.
-	EnableFlatpak bool `yaml:"enableFlatpak"`
+	// enableFlatpak (owner 2026-12-12): true = the flatpak runtime installs
+	// even with no apps (runtime + the flathub remote ready for manual
+	// installs). Default TRUE (ApplySecurityDefaults — the flagship/desktop
+	// posture); implied by a non-empty extraPackagesFlatpak.
+	EnableFlatpak bool   `yaml:"enableFlatpak"`
+	EnableSwap    bool   `yaml:"enableSwap"`
+	SwapSize      string `yaml:"swapSize"`
+	EnableDebug   bool   `yaml:"enableDebug"`
+	EnablePodman  bool   `yaml:"enablePodman"`
+	EnableDinit   bool   `yaml:"enableDinit"`
+
 	// flathubMirrorUrl (harness-injected; empty = live flathub): the flatpak
 	// equivalent of the apk cache — SetupFlatpak repoints the flathub remote
 	// here after importing the official descriptor (the GPG key travels
 	// with it), so the ostree objects come from the runner's persistent
 	// cache instead of re-downloading ~GBs per run.
 	FlathubMirrorUrl string `yaml:"flathubMirrorUrl"`
-	EnableSwap       bool   `yaml:"enableSwap"`
-	SwapSize         string `yaml:"swapSize"`
-	EnableDebug      bool   `yaml:"enableDebug"`
-	EnablePodman     bool   `yaml:"enablePodman"`
-	EnableDinit      bool   `yaml:"enableDinit"`
 
 	// Network
 	DefaultNetworkInterface string `yaml:"defaultNetworkInterface"`
@@ -211,6 +213,11 @@ type DynamicPackageRules struct {
 func ApplySecurityDefaults(conf *Config) {
 	conf.User.EnableBaseSecurity = true
 	conf.User.EnableCompleteSecurity = true
+	// enableFlatpak defaults TRUE (owner 2026-12-12): the flagship/desktop
+	// posture — the runtime + the flathub remote land even with no apps.
+	// Set BEFORE the yaml decode so an explicit `enableFlatpak: false` in
+	// variables.yaml wins (absent key = the pre-filled default survives).
+	conf.User.EnableFlatpak = true
 }
 
 func LoadConfig(userPath string) (*Config, error) {

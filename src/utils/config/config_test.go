@@ -6,6 +6,8 @@ import (
 	"os"
 	"path/filepath"
 	"testing"
+
+	"gopkg.in/yaml.v3"
 )
 
 // TestLoadConfigMissingFileIsNotExist pins the error contract main.go relies
@@ -99,6 +101,31 @@ func TestValidateNixPackageEntries(t *testing.T) {
 		if err := ValidateNixPackageEntries([]string{e}); err == nil {
 			t.Errorf("invalid nix entry %q accepted", e)
 		}
+	}
+}
+
+// TestEnableFlatpakDefaultAndOverride — the enableFlatpak default = TRUE
+// (owner 2026-12-12, the flagship/desktop posture): pre-filled by
+// ApplySecurityDefaults BEFORE the yaml decode, so an ABSENT key keeps true
+// and an explicit `enableFlatpak: false` wins (the 37 fixtures = false
+// explicitly — the harness installs stay runtime-free unless the DE lists
+// imply it).
+func TestEnableFlatpakDefaultAndOverride(t *testing.T) {
+	absent := &Config{}
+	ApplySecurityDefaults(absent)
+	if err := yaml.Unmarshal([]byte(`variables: {}`), absent); err != nil {
+		t.Fatalf("decode: %v", err)
+	}
+	if !absent.User.EnableFlatpak {
+		t.Error("an absent enableFlatpak key must keep the true default")
+	}
+	explicit := &Config{}
+	ApplySecurityDefaults(explicit)
+	if err := yaml.Unmarshal([]byte(`variables: {enableFlatpak: false}`), explicit); err != nil {
+		t.Fatalf("decode: %v", err)
+	}
+	if explicit.User.EnableFlatpak {
+		t.Error("an explicit enableFlatpak: false must win over the default")
 	}
 }
 

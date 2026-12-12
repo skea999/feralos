@@ -184,6 +184,7 @@ type RunConfig struct {
 	Unattended       bool
 	IgnoreErrors     bool
 	EnableEdgeRepos  bool
+	EnableFlatpak    bool
 	EnableSecureboot bool
 	// ADR-014 security variables (the 2026-11-22 split)
 	EnableBaseSecurity     bool
@@ -233,6 +234,7 @@ type VariablesYAML struct {
 		Unattended              bool     `yaml:"unattended"`
 		IgnoreErrors            bool     `yaml:"ignoreErrors"`
 		EnableEdgeRepos         bool     `yaml:"enableEdgeRepos"`
+		EnableFlatpak           bool     `yaml:"enableFlatpak"`
 		Disks                   []string `yaml:"disks"`
 		UserName                string   `yaml:"userName"`
 		Password                string   `yaml:"password"`
@@ -332,6 +334,7 @@ func LoadVariablesFile(cfg *RunConfig, filePath string) error {
 
 	// Feature toggles
 	cfg.EnableEdgeRepos = v.EnableEdgeRepos
+	cfg.EnableFlatpak = v.EnableFlatpak
 	cfg.EnableSecureboot = v.EnableSecureboot
 	cfg.EnableTPM = v.EnableTPM
 	// ADR-014 security variables
@@ -3075,6 +3078,10 @@ func writeHarnessVariables(cfg *RunConfig, keyPair guest.KeyPair, outputPath, al
   enableHardening: %s
   enableZswap: %s
   enableNix: %s
+  # the fixture value carried EXPLICITLY — the installer's enableFlatpak
+  # default = true, and an absent key here would flip every harness install
+  # (minimal/server fixtures included) to the flatpak runtime
+  enableFlatpak: %s
   enableSwap: %s
   swapSize: "%s"
   enableDebug: true
@@ -3114,6 +3121,7 @@ func writeHarnessVariables(cfg *RunConfig, keyPair guest.KeyPair, outputPath, al
 		yn(cfg.EnableHardening),
 		yn(cfg.EnableZswap),
 		yn(cfg.EnableNix),
+		yn(cfg.EnableFlatpak),
 		yn(cfg.EnableSwap),
 		cfg.SwapSize,
 		cfg.FlathubMirror,
