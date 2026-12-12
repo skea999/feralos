@@ -1039,6 +1039,16 @@ exit $fail`, cfg.InstalledUser)
 		// numeric output, exit 0, run AS the session user (the update count
 		// = apk upgradable; 0 = valid, the assertion = the SHAPE).
 		checks["feralos_update_count"] = fmt.Sprintf("out=$(su -l %s -s /bin/sh -c 'feralos-update --count' 2>/dev/null) || { echo \"FAIL: feralos-update --count exit nonzero\"; exit 1; }; case \"$out\" in ''|*[!0-9]*) echo \"FAIL: non-numeric count: $out\"; exit 1;; esac; echo \"feralos-update --count = $out upgradable\"", cfg.InstalledUser)
+		// dbus_probe_*: the LIVE ADR-010 tests (owner 2026-12-12) — the
+		// standalone dbusprobe binary (cmd/dbusprobe, delivered by the
+		// verify pre-pass via SKEA_DBUSPROBE) proves every COVERED
+		// activation target actually works: the Peer.Ping activation, the
+		// dinit supervision (the idle-exit clean stop accepted, exit≠0 =
+		// FAIL), the name ownership, the unit logfile. The inventory =
+		// DERIVED from feralos-dbus-audit --list (≥ 0.1.6) — no curated
+		// list, no drift. AGGREGATE rows (owner choice): one per scope.
+		checks["dbus_probe_system"] = `dbusprobe --scope=system`
+		checks["dbus_probe_session"] = fmt.Sprintf("su -l %s -s /bin/sh -c 'dbusprobe --scope=session --user=%s'", cfg.InstalledUser, cfg.InstalledUser)
 		// ashell_running: the Ashell bar process alive for the session user
 		// (poll 90s — the bar starts after greetd + turnstile + the user
 		// dinit + niri, like the Wayle shell poll above).

@@ -30,6 +30,27 @@ ssh -p 2224 root@127.0.0.1
 
 Defaults: `--ssh-port 2224`, `--memory 4096`, `--cpus 2`, `--enable-kvm=true`, `--qemu-binary qemu-system-x86_64`, `--password Alpine.1`, `--boot-timeout-seconds 300`, `--run-dir ""` (latest).
 
+## The dbusprobe live tests (after the SSH-ready line)
+
+The standalone probe proves every COVERED D-Bus activation target actually
+works (the inventory = `feralos-dbus-audit --list`, ≥ 0.1.6 — no curated
+list). Build once, scp, run both scopes:
+
+```sh
+cd tests/harness && go build -o /tmp/dbusprobe ./cmd/dbusprobe
+scp -i tests/artifacts/harness/cache/keys/id_ed25519 /tmp/dbusprobe root@127.0.0.1:/usr/local/bin/dbusprobe
+ssh -p 2224 root@127.0.0.1 dbusprobe --scope=system
+ssh -p 2224 root@127.0.0.1 "su -l <user> -s /bin/sh -c 'dbusprobe --scope=session --user=<user>'"
+```
+
+Four probes per service: the Peer.Ping activation (triggers the on-demand
+start), the dinit supervision marker (a clean exit 0 stop = the idle-exit
+DESIGN, not a failure; exit ≠ 0 = FAIL), the ListNames ownership, the unit
+logfile. Exit code = the failed-service count. `--json` = machine output;
+`--only=<bus>` narrows. The same binary runs inside the full harness: set
+`SKEA_DBUSPROBE=/tmp/dbusprobe` before `skea_harness run` and the flagship
+verify carries the `dbus_probe_system`/`dbus_probe_session` rows.
+
 ## How it works
 
 Reuses harness logic as standalone copy (no `tests/harness/internal` import).

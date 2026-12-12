@@ -1746,6 +1746,41 @@ tail -5 /var/log/greetd-session.log 2>/dev/null | cut -c1-160
 		}
 	}
 
+	// dbusprobe delivery (the niriAshell live-tests pre-pass): the binary
+	// path = the SKEA_DBUSPROBE env (the run chains build it alongside the
+	// harness: go build -o /tmp/dbusprobe ./cmd/dbusprobe). Delivered to
+	// /usr/local/bin BEFORE the checks; a delivery failure = an explicit
+	// FAIL row (the probe checks are promised on the flagship). Without the
+	// env the dbus_probe_* checks are REMOVED (skipped loudly).
+	if _, ok := checks["dbus_probe_system"]; ok {
+		probePath := os.Getenv("SKEA_DBUSPROBE")
+		if probePath == "" {
+			delete(checks, "dbus_probe_system")
+			delete(checks, "dbus_probe_session")
+			result.Checks["dbusprobe_delivery"] = CheckResult{Pass: true, Detail: "SKEA_DBUSPROBE unset — the live dbus probes skipped (set it to the built cmd/dbusprobe binary)"}
+		} else if _, err := os.Stat(probePath); err != nil {
+			delete(checks, "dbus_probe_system")
+			delete(checks, "dbus_probe_session")
+			result.Checks["dbusprobe_delivery"] = CheckResult{Pass: false, Detail: "SKEA_DBUSPROBE points at a missing file: " + probePath}
+			result.Success = false
+		} else {
+			copyErr := guest.CopyToGuest(verifyCtx, guestOpts, probePath, "/usr/local/bin/dbusprobe", false)
+			if copyErr == nil {
+				_, copyErr = guest.Output(verifyCtx, guestOpts, "chmod 755 /usr/local/bin/dbusprobe && test -x /usr/local/bin/dbusprobe")
+			}
+			detail := "delivered " + probePath + " → /usr/local/bin/dbusprobe"
+			if copyErr != nil {
+				detail = copyErr.Error()
+			}
+			result.Checks["dbusprobe_delivery"] = CheckResult{Pass: copyErr == nil, Detail: detail}
+			if copyErr != nil {
+				result.Success = false
+				delete(checks, "dbus_probe_system")
+				delete(checks, "dbus_probe_session")
+			}
+		}
+	}
+
 	for name, command := range checks {
 		var output []byte
 		var err error
