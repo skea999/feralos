@@ -185,18 +185,31 @@ installs to `/usr/libexec/dinit/feralos-dbus-nix-resolve`.
 ### The companion convention (mirrors flatpak, infix `-nix-`)
 
 ```text
-<full-reversed-DNS-app-ID-normalized>-nix-user-dinit
+package name:  <full-reversed-DNS-app-ID-normalized>-nix-user-dinit   (chosen per app, by us)
+resolution:    <bus>-nix-user-dinit                                   (the audit's candidate)
+binding:       VERSIONED provides= of every bus name in that form
 ```
 
 Same normalization as flatpak (lowercase, `.`→`-`, `_`→`-`, leading non-alnum
-stripped per element), same full-DNS-no-heuristics rationale, same collision
-guard. ONE package per nix app, N units inside (the epiphany 2-in-1 /
-evolution-data-server 4-in-1 precedent). Unit name = canonical bus name +
-`.user` (unchanged); the override ships shim-routed in
-`/usr/share/dinit/dbus-services/` (the `--` fallback = the resolver, shape
-consistency). `depends="dinit feralos-dbus-activate feralos-dbus-nix-resolve"`.
-Without nix installed the companion is inert (no `.service` anywhere → never
-activated). Unit template:
+stripped per element), same full-DNS-no-heuristics rationale for the package
+name. ONE package per nix app, N units inside (the epiphany 2-in-1 /
+evolution-data-server 4-in-1 precedent). **The binding is `provides=`** — a
+nix `.service` carries NO app identity (only the bus name + the store Exec),
+so the audit's candidate is the bus name with the infix
+(`<bus>-nix-user-dinit`) and the per-app package declares a VERSIONED provide
+for EVERY bus name it supervises — the R1b provides rule (UNVERSIONED
+provides are virtual and `apk add` refuses to select the provider):
+
+```sh
+provides="org.gnome.Epiphany.SearchProvider-nix-user-dinit=${pkgver}-r${pkgrel}
+          org.gnome.Epiphany.WebAppProvider-nix-user-dinit=${pkgver}-r${pkgrel}"
+```
+
+Unit name = canonical bus name + `.user` (unchanged); the override ships
+shim-routed in `/usr/share/dinit/dbus-services/` (the `--` fallback = the
+resolver, shape consistency). `depends="dinit feralos-dbus-activate
+feralos-dbus-nix-resolve"`. Without nix installed the companion is inert (no
+`.service` anywhere → never activated). Unit template:
 
 ```text
 # feralos <companion>: D-Bus activation target for <bus> (ADR-010).
@@ -224,10 +237,14 @@ depends-on = dbus.user
   dedupe is first-wins and a dual-source bus name must resolve the companion
   of the class that WINS on the live bus — flatpak > apk > nix; supervising
   the other twin would route the activation to the wrong binary).
-- who-owns returns "" for store paths naturally (no launcher trap) — the
-  derived companion comes first regardless.
-- A nix target without a shipped companion = GAP, exit 1, the derived name in
-  the MISS line = the contract.
+- who-owns returns "" for store paths naturally (no launcher trap). The
+  candidate = the bus name with the `-nix-` infix; the per-app companion
+  binds it via VERSIONED provides (see the convention above — the nix
+  `.service` carries no app identity, the bus name is the only mechanical
+  handle).
+- A nix target without a shipped companion = GAP, exit 1, the candidate name
+  in the MISS line = the contract (ship the companion declaring that
+  provide).
 
 ### Runbook — when the first nix dbus-activatable app lands
 
@@ -237,7 +254,9 @@ depends-on = dbus.user
 2. Create `src/<norm>-nix-user-dinit/`: APKBUILD (template =
    `dconf-user-dinit`, deps above) + one `<bus>.user` unit per service
    (resolver command + per-app restart semantics) + one shim-routed
-   `<bus>.service` override.
+   `<bus>.service` override + the VERSIONED provides of every bus name in
+   the `<bus>-nix-user-dinit` form (the audit's resolution candidate —
+   UNVERSIONED provides are virtual and `apk add` refuses them).
 3. sha512sums, pkgrel discipline, CI → Pages.
 4. Nothing else: the audit (≥ 0.1.5) derives the name, apk-adds the companion
    at install, and `dbus_audit_coverage` turns the GAP green.
