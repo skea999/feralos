@@ -41,15 +41,15 @@ var checksYAML []byte
 // JSON from the run's variables.yaml). The fields the runner needs to
 // evaluate the `when` conditions and substitute the placeholders.
 type installContext struct {
-	DesktopEnvironment     string `json:"desktop_environment"`
-	EnableDinit            bool   `json:"enable_dinit"`
-	EnableBaseSecurity     bool   `json:"enable_base_security"`
-	EnableCompleteSecurity bool   `json:"enable_complete_security"`
-	EnableHardening        bool   `json:"enable_hardening"`
-	UserName               string `json:"user_name"`
-	Hostname               string `json:"hostname"`
-	DiskLayout             string `json:"disk_layout"`
-	KernelFlavor           string `json:"kernel_flavor"`
+	DesktopEnvironment     string `json:"desktop_environment" yaml:"desktop_environment"`
+	EnableDinit            bool   `json:"enable_dinit" yaml:"enable_dinit"`
+	EnableBaseSecurity     bool   `json:"enable_base_security" yaml:"enable_base_security"`
+	EnableCompleteSecurity bool   `json:"enable_complete_security" yaml:"enable_complete_security"`
+	EnableHardening        bool   `json:"enable_hardening" yaml:"enable_hardening"`
+	UserName               string `json:"user_name" yaml:"user_name"`
+	Hostname               string `json:"hostname" yaml:"hostname"`
+	DiskLayout             string `json:"disk_layout" yaml:"disk_layout"`
+	KernelFlavor           string `json:"kernel_flavor" yaml:"kernel_flavor"`
 }
 
 // when = the check's applicability conditions; empty fields = any.
@@ -76,18 +76,33 @@ type result struct {
 
 func main() {
 	configPath := flag.String("context", "", "the harness-delivered context JSON (the when-conditions + the placeholders)")
+	variablesPath := flag.String("variables", "", "ALTERNATIVE context source: the run's variables.yaml (the harness-free flow — the same fields live in the `variables:` block)")
 	rulesPath := flag.String("rules", "", "internal_rules.yaml (external — delivered by the harness; required only by the rules-driven check types)")
 	outDir := flag.String("out", "/var/log/feralos", "the verify_run.md/json output dir")
 	asJSON := flag.Bool("json", false, "stdout = ONLY the results JSON (the harness parses it; the human table = verify_run.md)")
 	flag.Parse()
 
-	if *configPath == "" {
-		fmt.Fprintln(os.Stderr, "feralos-selftest: --context is required (the harness-delivered context JSON)")
-		os.Exit(1)
-	}
-	cfg, err := loadContext(*configPath)
-	if err != nil {
-		fmt.Fprintf(os.Stderr, "feralos-selftest: %v\n", err)
+	var cfg *installContext
+	switch {
+	case *configPath != "":
+		c, err := loadContext(*configPath)
+		if err != nil {
+			fmt.Fprintf(os.Stderr, "feralos-selftest: %v\n", err)
+			os.Exit(1)
+		}
+		cfg = c
+	case *variablesPath != "":
+		// the HARNESS-FREE flow: the same fields live in the run's
+		// variables.yaml (debug_run carries it) — the context = derived,
+		// no harness needed beyond the two delivered files
+		c, err := loadVariables(*variablesPath)
+		if err != nil {
+			fmt.Fprintf(os.Stderr, "feralos-selftest: %v\n", err)
+			os.Exit(1)
+		}
+		cfg = c
+	default:
+		fmt.Fprintln(os.Stderr, "feralos-selftest: give --context (the harness-delivered JSON) or --variables (the run's variables.yaml)")
 		os.Exit(1)
 	}
 	var file checksFile
@@ -139,6 +154,28 @@ func loadContext(path string) (*installContext, error) {
 	if err := json.Unmarshal(b, &cfg); err != nil {
 		return nil, fmt.Errorf("parse %s: %w", path, err)
 	}
+	return &cfg, nil
+}
+
+// loadVariables = the harness-free context: the run's variables.yaml
+// carries the SAME fields under the `variables:` block (the installer
+// config schema — nothing new, nothing modified). kernel_flavor = NOT in
+// variables.yaml (it is a rules tunable): the placeholder stays raw unless
+// --rules feeds it.
+func loadVariables(path string) (*installContext, error) {
+	b, err := os.ReadFile(path)
+	if err != nil {
+		return nil, fmt.Errorf("read %s: %w", path, err)
+	}
+	var file struct {
+		Variables struct {
+			installContext `yaml:",inline"`
+		} `yaml:"variables"`
+	}
+	if err := yaml.Unmarshal(b, &file); err != nil {
+		return nil, fmt.Errorf("parse %s: %w", path, err)
+	}
+	cfg := file.Variables.installContext
 	return &cfg, nil
 }
 

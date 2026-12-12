@@ -102,3 +102,22 @@ func TestWritesVerifyRunFiles(t *testing.T) {
 		t.Fatal(err)
 	}
 }
+
+func TestLoadVariablesHarnessFree(t *testing.T) {
+	dir := t.TempDir()
+	path := filepath.Join(dir, "variables.yaml")
+	content := "variables:\n  desktop_environment: niriAshell\n  enable_dinit: true\n  enable_base_security: true\n  enable_complete_security: true\n  enable_hardening: false\n  user_name: skea999\n  hostname: skea-server\n  disk_layout: btrfsStandard\n"
+	if err := os.WriteFile(path, []byte(content), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	cfg, err := loadVariables(path)
+	if err != nil {
+		t.Fatalf("loadVariables: %v", err)
+	}
+	if cfg.DesktopEnvironment != "niriAshell" || !cfg.EnableDinit || cfg.UserName != "skea999" {
+		t.Errorf("context = %+v", cfg)
+	}
+	if cfg.EnableHardening {
+		t.Error("enable_hardening: false must parse as false")
+	}
+}
