@@ -119,11 +119,15 @@ func run(opts *options) int {
 	failed := 0
 	for _, r := range results {
 		status := "OK  "
+		detail := r.Warnings
 		if !r.ok() {
 			status = "FAIL"
 			failed++
+			if r.Detail != "" {
+				detail = r.Detail
+			}
 		}
-		fmt.Printf("%s %-12s %-45s act=%v sup=%v owned=%v log=%v %s\n", status, r.Scope, r.Name, r.Activation, r.Supervised, r.Owned, r.LogPresent, r.Warnings)
+		fmt.Printf("%s %-12s %-45s act=%v sup=%v owned=%v log=%v %s\n", status, r.Scope, r.Name, r.Activation, r.Supervised, r.Owned, r.LogPresent, detail)
 	}
 	fmt.Printf("\n%d/%d services green\n", len(results)-failed, len(results))
 	if opts.asJSON {
@@ -166,14 +170,32 @@ func probeAll(targets []probeTarget, opts *options) []probeResult {
 	return results
 }
 
+// dinitctlArgs per TARGET scope: the system units = the system dinit (root),
+// the session units = the USER dinit (the probe runs in the session-user
+// context — the harness/debug_run wrap it in `su -l`).
+func dinitctlArgs(scope string) []string {
+	if scope == "system" {
+		return []string{"dinitctl", "--system", "list"}
+	}
+	return []string{"dinitctl", "--user", "list"}
+}
+
 // probeOne runs the four probes for one target. The activation FIRST (it
 // triggers the on-demand start), the supervision poll SECOND (the started
 // marker appears while the daemon serves), then the ownership and the log.
 func probeOne(t probeTarget, opts *options) probeResult {
 	r := probeResult{Name: t.Name, Scope: t.Scope}
+	busFlag := "--session"
+	if t.Scope == "system" {
+		busFlag = "--system"
+	}
 
-	// 1. activation: the Peer.Ping round-trip
-	if err := sh("dbus-send", "--print-reply", "--dest="+t.Name, "/org/freedesktop/DBus", "org.freedesktop.DBus.Peer.Ping"); err != nil {
+	// 1. activation: the Peer.Ping round-trip (THE BUS FLAG IS REQUIRED —
+	//    without it dbus-send defaults to the session bus and a root-run
+	//    system probe fails EVERY ping; live-caught run 19-34-00Z, the
+	//    existing dbus_activation_units_live check carries --system)
+	args := []string{"dbus-send", busFlag, "--print-reply", "--dest=" + t.Name, "/org/freedesktop/DBus", "org.freedesktop.DBus.Peer.Ping"}
+	if err := sh(args[0], args[1:]...); err != nil {
 		r.Detail = "activation ping: " + err.Error()
 		return r
 	}
@@ -184,7 +206,8 @@ func probeOne(t probeTarget, opts *options) probeResult {
 	r.Supervised = supervisedWindow(t, opts, &r)
 
 	// 3. the name is owned after activation
-	if names, err := shOut("dbus-send", "--print-reply", "--dest=org.freedesktop.DBus", "/org/freedesktop/DBus", "org.freedesktop.DBus.ListNames"); err == nil {
+	namesArgs := []string{"dbus-send", busFlag, "--print-reply", "--dest=org.freedesktop.DBus", "/org/freedesktop/DBus", "org.freedesktop.DBus.ListNames"}
+	if names, err := shOut(namesArgs[0], namesArgs[1:]...); err == nil {
 		r.Owned = strings.Contains(names, "string \""+t.Name+"\"")
 	} else {
 		r.Warnings = joinWarn(r.Warnings, "ListNames: "+err.Error())
@@ -201,7 +224,7 @@ func probeOne(t probeTarget, opts *options) probeResult {
 func supervisedWindow(t probeTarget, opts *options, r *probeResult) bool {
 	deadline := time.Now().Add(opts.timeout)
 	unitName := filepath.Base(t.Unit)
-	args := dinitctlArgs()
+	args := dinitctlArgs(t.Scope)
 	for {
 		out, err := shOut(args[0], args[1:]...)
 		if err == nil && unitStarted(out, unitName) {
@@ -242,13 +265,6 @@ func stoppedCleanly(list, unit string) bool {
 		}
 	}
 	return false
-}
-
-func dinitctlArgs() []string {
-	if os.Geteuid() == 0 {
-		return []string{"dinitctl", "--system", "list"}
-	}
-	return []string{"dinitctl", "--user", "list"}
 }
 
 // logPresent resolves the unit's logfile template (the dinit $USER
