@@ -47,6 +47,10 @@ variables:
   enableHardening: false
   enableZswap: true
   enableNix: true
+  # true = the flatpak runtime + the flathub remote install even with no
+  # apps (manual installs ready); implied automatically by
+  # extraPackagesFlatpak (the extraPackagesEdge pattern)
+  enableFlatpak: false
   enableSwap: true
   swapSize: auto # auto = 2x RAM, or explicit like 8G / 4096M
   enableDebug: false
@@ -67,3 +71,12 @@ variables:
     - mesa-gbm@edge
     - mesa-dri-gallium@edge
     - mesa-vulkan-virtio@edge
+  # YOUR extra flatpak apps, on top of the DE list (bare app-ID or
+  # remote:app-ID, default remote = flathub; auto-enables enableFlatpak).
+  # The dbus-activatable ones ride the feralos-dbus-audit companions —
+  # docs/architecture/dbus-companions.md covers what ships them.
+  extraPackagesFlatpak: []
+  # YOUR extra nix packages, installed into the login user's profile (bare
+  # attr or nixpkgs#attr; auto-enables enableNix). The rules channel pin
+  # resolves the flake ref.
+  extraPackagesNix: []

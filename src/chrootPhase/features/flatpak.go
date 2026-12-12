@@ -8,10 +8,12 @@ import (
 )
 
 // FlatpakPackages returns the APK packages needed for Flatpak.
-// Returns ["flatpak"] when any flatpak apps are requested, enabling the
-// flatpak runtime inside the chroot.
+// Returns ["flatpak"] when any flatpak apps are requested OR enableFlatpak
+// is set (the runtime-only case: no apps, the remote ready for manual
+// installs — owner 2026-12-12, mirrors enableNix), enabling the flatpak
+// runtime inside the chroot.
 func FlatpakPackages(conf *config.Config) []string {
-	if len(conf.User.FlatpakPackages) == 0 {
+	if !conf.User.EnableFlatpak && len(conf.User.FlatpakPackages) == 0 {
 		return nil
 	}
 	return []string{"flatpak"}
@@ -19,8 +21,8 @@ func FlatpakPackages(conf *config.Config) []string {
 
 // SetupFlatpak configures Flathub remote and installs requested flatpak apps.
 func SetupFlatpak(conf *config.Config) error {
-	if len(conf.User.FlatpakPackages) == 0 {
-		fmt.Println("[INFO] Flatpak disabled (no flatpakPackages), skipping...")
+	if !conf.User.EnableFlatpak && len(conf.User.FlatpakPackages) == 0 {
+		fmt.Println("[INFO] Flatpak disabled (enableFlatpak false, no flatpakPackages), skipping...")
 		return nil
 	}
 

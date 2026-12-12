@@ -41,6 +41,12 @@ func ApplyRules(conf *config.Config) {
 
 	u.AllPackages = AppendUnique(u.AllPackages, i.StandardPackages...)
 	u.AllPackages = AppendUnique(u.AllPackages, u.ExtraPackages...)
+	// the flatpak/nix user extras join the working lists the same way —
+	// fused with whatever the DE/rule lists already contributed, so the
+	// existing presence-driven gates (FlatpakPackages / NixPackages
+	// auto-enable) see them
+	u.FlatpakPackages = AppendUnique(u.FlatpakPackages, u.ExtraPackagesFlatpak...)
+	u.NixPackages = AppendUnique(u.NixPackages, u.ExtraPackagesNix...)
 
 	processed := make(map[string]bool)
 	for {

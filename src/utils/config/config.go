@@ -29,15 +29,23 @@ type UserVariables struct {
 	// apk filename still comes from feralosRepo.keyringUrl). Empty = the
 	// canonical Pages URL. The harness sets it to its local mirror so an
 	// install never races a live Pages deploy (pages-race, run 17-07-34Z).
-	FeralosRepoURL     string   `yaml:"feralosRepoUrl"`
-	Arch               string   `yaml:"arch"`
-	Branch             string   `yaml:"branch"`
-	ExtraPackages      []string `yaml:"extraPackages"`
-	ExtraPackagesEdge  []string `yaml:"extraPackagesEdge"`
-	DiskLayout         string   `yaml:"diskLayout"`
-	DesktopEnvironment string   `yaml:"desktopEnvironment"`
-	VideoDriver        string   `yaml:"videoDriver"`
-	SshAuthorizedKey   string   `yaml:"sshAuthorizedKey"`
+	FeralosRepoURL    string   `yaml:"feralosRepoUrl"`
+	Arch              string   `yaml:"arch"`
+	Branch            string   `yaml:"branch"`
+	ExtraPackages     []string `yaml:"extraPackages"`
+	ExtraPackagesEdge []string `yaml:"extraPackagesEdge"`
+	// The flatpak/nix extras (owner 2026-12-12: the extraPackages* trio —
+	// the user path the DE lists do not cover). Flatpak entries: bare
+	// app-ID or "remote:app-ID" (default remote = flathub). Nix entries:
+	// bare attr or "nixpkgs#attr" (the rules channel pin resolves the
+	// flake ref). Both imply their feature flag (applyImpliedFlags — the
+	// extraPackagesEdge pattern).
+	ExtraPackagesFlatpak []string `yaml:"extraPackagesFlatpak"`
+	ExtraPackagesNix     []string `yaml:"extraPackagesNix"`
+	DiskLayout           string   `yaml:"diskLayout"`
+	DesktopEnvironment   string   `yaml:"desktopEnvironment"`
+	VideoDriver          string   `yaml:"videoDriver"`
+	SshAuthorizedKey     string   `yaml:"sshAuthorizedKey"`
 
 	// Feature toggles
 	EnableSecureboot bool `yaml:"enableSecureboot"`
@@ -47,16 +55,20 @@ type UserVariables struct {
 	// baseSecurity = AppArmor baseline; completeSecurity = enterprise
 	// stack (auditd/AIDE/fail2ban/Tracee/lynis); hardening = static kernel
 	// hardening + ClamAV (no monitoring tools — the clamav exception).
-	EnableBaseSecurity     bool   `yaml:"enableBaseSecurity"`
-	EnableCompleteSecurity bool   `yaml:"enableCompleteSecurity"`
-	EnableHardening        bool   `yaml:"enableHardening"`
-	EnableZswap            bool   `yaml:"enableZswap"`
-	EnableNix              bool   `yaml:"enableNix"`
-	EnableSwap             bool   `yaml:"enableSwap"`
-	SwapSize               string `yaml:"swapSize"`
-	EnableDebug            bool   `yaml:"enableDebug"`
-	EnablePodman           bool   `yaml:"enablePodman"`
-	EnableDinit            bool   `yaml:"enableDinit"`
+	EnableBaseSecurity     bool `yaml:"enableBaseSecurity"`
+	EnableCompleteSecurity bool `yaml:"enableCompleteSecurity"`
+	EnableHardening        bool `yaml:"enableHardening"`
+	EnableZswap            bool `yaml:"enableZswap"`
+	EnableNix              bool `yaml:"enableNix"`
+	// enableFlatpak (owner 2026-12-12 — mirrors enableNix): true = the
+	// flatpak runtime installs even with no apps (runtime + the flathub
+	// remote ready for manual installs). Implied by extraPackagesFlatpak.
+	EnableFlatpak bool   `yaml:"enableFlatpak"`
+	EnableSwap    bool   `yaml:"enableSwap"`
+	SwapSize      string `yaml:"swapSize"`
+	EnableDebug   bool   `yaml:"enableDebug"`
+	EnablePodman  bool   `yaml:"enablePodman"`
+	EnableDinit   bool   `yaml:"enableDinit"`
 
 	// Network
 	DefaultNetworkInterface string `yaml:"defaultNetworkInterface"`
@@ -374,6 +386,16 @@ func applyImpliedFlags(conf *Config) {
 		u.EnableEdgeRepos = true
 		fmt.Println("[INFO] extraPackagesEdge set: enableEdgeRepos enabled automatically")
 	}
+	// the flatpak/nix package lists imply their feature flags (the
+	// extraPackagesEdge pattern — the list is the intent)
+	if len(u.ExtraPackagesFlatpak) > 0 && !u.EnableFlatpak {
+		u.EnableFlatpak = true
+		fmt.Println("[INFO] extraPackagesFlatpak set: enableFlatpak enabled automatically")
+	}
+	if len(u.ExtraPackagesNix) > 0 && !u.EnableNix {
+		u.EnableNix = true
+		fmt.Println("[INFO] extraPackagesNix set: enableNix enabled automatically")
+	}
 }
 
 // ValidateConfig re-checks a configuration (exported for main.go, which runs
@@ -493,6 +515,12 @@ func validateConfig(conf *Config) error {
 		return err
 	}
 	if err := ValidateExtraPackages(u.ExtraPackagesEdge); err != nil {
+		return err
+	}
+	if err := ValidateFlatpakEntries(u.ExtraPackagesFlatpak); err != nil {
+		return err
+	}
+	if err := ValidateNixPackageEntries(u.ExtraPackagesNix); err != nil {
 		return err
 	}
 

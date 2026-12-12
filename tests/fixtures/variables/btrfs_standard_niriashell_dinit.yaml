@@ -27,12 +27,15 @@ variables:
   enableCompleteSecurity: false
   enableZswap: false
   enableNix: false
+  enableFlatpak: false
   enableSwap: true
   swapSize: auto
   enableDebug: true
   enablePodman: false
   enableDinit: true
   extraPackages: []
+  extraPackagesFlatpak: []
+  extraPackagesNix: []
   extraPackagesEdge:
   - mesa@edge
   - mesa-gl@edge

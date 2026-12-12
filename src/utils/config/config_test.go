@@ -48,6 +48,60 @@ func TestApplyImpliedFlagsEdgeRepos(t *testing.T) {
 	}
 }
 
+// TestApplyImpliedFlagsFlatpakNix — the extraPackages* trio pattern (owner
+// 2026-12-12): the package lists imply their feature flags.
+func TestApplyImpliedFlagsFlatpakNix(t *testing.T) {
+	conf := &Config{}
+	conf.User.ExtraPackagesFlatpak = []string{"org.gnome.Snapshot"}
+	conf.User.ExtraPackagesNix = []string{"nixpkgs#hello"}
+	applyImpliedFlags(conf)
+	if !conf.User.EnableFlatpak {
+		t.Error("extraPackagesFlatpak must imply enableFlatpak")
+	}
+	if !conf.User.EnableNix {
+		t.Error("extraPackagesNix must imply enableNix")
+	}
+	// already-enabled stays + empty lists stay off
+	conf2 := &Config{}
+	conf2.User.EnableFlatpak = true
+	conf2.User.EnableNix = true
+	applyImpliedFlags(conf2)
+	if !conf2.User.EnableFlatpak || !conf2.User.EnableNix {
+		t.Error("explicitly enabled flags must stay enabled")
+	}
+	conf3 := &Config{}
+	applyImpliedFlags(conf3)
+	if conf3.User.EnableFlatpak || conf3.User.EnableNix {
+		t.Error("empty lists must not enable anything")
+	}
+}
+
+func TestValidateFlatpakEntries(t *testing.T) {
+	valid := []string{"org.gnome.Snapshot", "flathub:org.gnome.Snapshot", "io.github.woelper.Oculante"}
+	if err := ValidateFlatpakEntries(valid); err != nil {
+		t.Errorf("valid flatpak entries rejected: %v", err)
+	}
+	invalid := []string{"has space", "flathub:", ":app", ";rm -rf"}
+	for _, e := range invalid {
+		if err := ValidateFlatpakEntries([]string{e}); err == nil {
+			t.Errorf("invalid flatpak entry %q accepted", e)
+		}
+	}
+}
+
+func TestValidateNixPackageEntries(t *testing.T) {
+	valid := []string{"hello", "nixpkgs#hello", "nixpkgs#gitFull", "librb.aio"}
+	if err := ValidateNixPackageEntries(valid); err != nil {
+		t.Errorf("valid nix entries rejected: %v", err)
+	}
+	invalid := []string{"has space", "a#b#c", ";rm -rf", "nixpkgs#"}
+	for _, e := range invalid {
+		if err := ValidateNixPackageEntries([]string{e}); err == nil {
+			t.Errorf("invalid nix entry %q accepted", e)
+		}
+	}
+}
+
 func TestValidateConfigEdgePackagesNoRepoFlagRequired(t *testing.T) {
 	// extraPackagesEdge without enableEdgeRepos must NOT be a validation
 	// error anymore — applyImpliedFlags derives the flag (LoadConfig path).

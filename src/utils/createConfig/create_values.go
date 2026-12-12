@@ -289,6 +289,25 @@ func askAll(reader *bufio.Scanner, conf *config.Config, order ruleEnumOrder) err
 		}
 		u.ExtraPackagesEdge = extraPackagesEdge
 	}
+	// the flatpak/nix extras (the extraPackages* trio — owner 2026-12-12):
+	// the lists imply their flags (applyImpliedFlags), so ask them
+	// unconditionally and let the enable turn on by itself.
+	fmt.Println("\n--- Flatpak / Nix Extras ---")
+	flat, askErr := askBool(reader, "Enable Flatpak (runtime + flathub remote)", u.EnableFlatpak)
+	if askErr != nil {
+		return askErr
+	}
+	u.EnableFlatpak = flat
+	extraFlatpak, askErr := askExtraPackages(reader, u.ExtraPackagesFlatpak, "Extra Packages FLATPAK (space separated, app-ID or remote:app-ID)")
+	if askErr != nil {
+		return askErr
+	}
+	u.ExtraPackagesFlatpak = extraFlatpak
+	extraNix, askErr := askExtraPackages(reader, u.ExtraPackagesNix, "Extra Packages NIX (space separated, attr or nixpkgs#attr)")
+	if askErr != nil {
+		return askErr
+	}
+	u.ExtraPackagesNix = extraNix
 	return nil
 }
 
@@ -499,6 +518,7 @@ func printSummary(conf *config.Config) {
 	fmt.Printf("  enableHardening:        %v\n", u.EnableHardening)
 	fmt.Printf("  enableZswap:            %v\n", u.EnableZswap)
 	fmt.Printf("  enableNix:              %v\n", u.EnableNix)
+	fmt.Printf("  enableFlatpak:          %v\n", u.EnableFlatpak)
 	fmt.Printf("  enableSwap:             %v\n", u.EnableSwap)
 	fmt.Printf("  swapSize:               %s\n", u.SwapSize)
 	fmt.Printf("  enableDebug:            %v\n", u.EnableDebug)
@@ -506,6 +526,8 @@ func printSummary(conf *config.Config) {
 	fmt.Printf("  enableDinit:            %v\n", u.EnableDinit)
 	fmt.Printf("  extraPackages:          %s\n", strings.Join(u.ExtraPackages, " "))
 	fmt.Printf("  extraPackagesEdge:      %s\n", strings.Join(u.ExtraPackagesEdge, " "))
+	fmt.Printf("  extraPackagesFlatpak:   %s\n", strings.Join(u.ExtraPackagesFlatpak, " "))
+	fmt.Printf("  extraPackagesNix:       %s\n", strings.Join(u.ExtraPackagesNix, " "))
 	fmt.Println("=======================================================")
 }
 

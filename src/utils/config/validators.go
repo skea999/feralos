@@ -161,6 +161,35 @@ func ValidateExtraPackages(pkgs []string) error {
 	return nil
 }
 
+// ValidateFlatpakEntries validates the extraPackagesFlatpak entries: a bare
+// app-ID or "remote:app-ID" (both parts match the package charset — app IDs
+// are reverse-DNS, dots included).
+func ValidateFlatpakEntries(entries []string) error {
+	for _, entry := range entries {
+		for _, part := range strings.SplitN(entry, ":", 2) {
+			if !pkgRe.MatchString(part) {
+				return fmt.Errorf("invalid flatpak entry %q: each part must match [a-zA-Z0-9._+-]+ (bare app-ID or remote:app-ID)", entry)
+			}
+		}
+	}
+	return nil
+}
+
+// ValidateNixPackageEntries validates the extraPackagesNix entries: a bare
+// attr or "flake-ref#attr" (nixpkgs#epiphany — the rules channel pin
+// resolves the flake ref; no spaces, no shell metacharacters — the string
+// feeds `nix profile add` verbatim).
+func ValidateNixPackageEntries(entries []string) error {
+	for _, entry := range entries {
+		for _, part := range strings.SplitN(entry, "#", 2) {
+			if !pkgRe.MatchString(part) {
+				return fmt.Errorf("invalid nix package entry %q: each part must match [a-zA-Z0-9._+-]+ (bare attr or flake-ref#attr)", entry)
+			}
+		}
+	}
+	return nil
+}
+
 // ValidateSwapSize accepts "auto", empty, or explicit sizes (8G, 4096M).
 // Delegates to utils/swap without touching /proc/meminfo.
 func ValidateSwapSize(s string) error { return swap.ValidSwapSize(s) }

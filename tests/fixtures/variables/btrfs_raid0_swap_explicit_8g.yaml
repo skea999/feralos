@@ -28,6 +28,7 @@ variables:
   enableCompleteSecurity: false
   enableZswap: false
   enableNix: false
+  enableFlatpak: false
   enableSwap: true
   swapSize: 8G
   enableDebug: true
@@ -41,6 +42,8 @@ variables:
   - qemu-system-x86_64
   - qemu-img
   - qemu-modules
+  extraPackagesFlatpak: []
+  extraPackagesNix: []
   extraPackagesEdge: []
   modules:
   - ahci
