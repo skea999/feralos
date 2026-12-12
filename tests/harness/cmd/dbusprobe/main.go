@@ -119,12 +119,12 @@ func run(opts *options) int {
 	failed := 0
 	for _, r := range results {
 		status := "OK  "
-		detail := r.Warnings
+		detail := joinWarn(r.Warnings, r.Detail)
 		if !r.ok() {
 			status = "FAIL"
 			failed++
 			if r.Detail != "" {
-				detail = r.Detail
+				detail = joinWarn(detail, r.Detail)
 			}
 		}
 		fmt.Printf("%s %-12s %-45s act=%v sup=%v owned=%v log=%v %s\n", status, r.Scope, r.Name, r.Activation, r.Supervised, r.Owned, r.LogPresent, detail)
@@ -219,12 +219,16 @@ func probeOne(t probeTarget, opts *options) probeResult {
 	return r
 }
 
-// probeEnv = the exec env for one target's probes: the SESSION scope needs
-// DBUS_SESSION_BUS_ADDRESS explicitly — a probe run inside `su -l` (the
-// harness/debug_run wrapper) has NO session bus in the environment (the SSH
-// login shell ≠ the graphical session; live-caught run 19-34-00Z: 0/18
-// session pings). The well-known path = /run/user/<uid>/bus. The system
-// scope = inherit (libdbus autodetects the system socket).
+// probeEnv = the exec env for one target's probes. The SESSION scope needs
+// TWO variables an `su -l` wrapper does NOT carry (live-caught run
+// 20-11-40Z: 0/18 session supervisions blind):
+//   - DBUS_SESSION_BUS_ADDRESS=unix:path=/run/user/<uid>/bus (dbus-send
+//     --session autodetects NOTHING without it — the SSH login shell ≠ the
+//     graphical session)
+//   - XDG_RUNTIME_DIR=/run/user/<uid> (dinitctl --user finds the user dinit
+//     socket through it — the user_dinit_no_crash check's precedent)
+//
+// The system scope = inherit (libdbus autodetects the system socket).
 func probeEnv(t probeTarget, opts *options) []string {
 	if t.Scope != "session" {
 		return nil
@@ -242,7 +246,10 @@ func probeEnv(t probeTarget, opts *options) []string {
 	if uid == "" {
 		return nil
 	}
-	return append(os.Environ(), "DBUS_SESSION_BUS_ADDRESS=unix:path=/run/user/"+uid+"/bus")
+	rt := "/run/user/" + uid
+	return append(os.Environ(),
+		"DBUS_SESSION_BUS_ADDRESS=unix:path="+rt+"/bus",
+		"XDG_RUNTIME_DIR="+rt)
 }
 
 // supervisedWindow polls dinitctl for the unit's started marker; on a stop
