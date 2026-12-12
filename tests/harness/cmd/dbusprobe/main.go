@@ -186,6 +186,7 @@ func dinitctlArgs(scope string) []string {
 func probeOne(t probeTarget, opts *options) probeResult {
 	r := probeResult{Name: t.Name, Scope: t.Scope}
 	busFlag := "--session"
+	env := probeEnv(t, opts)
 	if t.Scope == "system" {
 		busFlag = "--system"
 	}
@@ -195,7 +196,7 @@ func probeOne(t probeTarget, opts *options) probeResult {
 	//    system probe fails EVERY ping; live-caught run 19-34-00Z, the
 	//    existing dbus_activation_units_live check carries --system)
 	args := []string{"dbus-send", busFlag, "--print-reply", "--dest=" + t.Name, "/org/freedesktop/DBus", "org.freedesktop.DBus.Peer.Ping"}
-	if err := sh(args[0], args[1:]...); err != nil {
+	if err := sh(env, args[0], args[1:]...); err != nil {
 		r.Detail = "activation ping: " + err.Error()
 		return r
 	}
@@ -207,7 +208,7 @@ func probeOne(t probeTarget, opts *options) probeResult {
 
 	// 3. the name is owned after activation
 	namesArgs := []string{"dbus-send", busFlag, "--print-reply", "--dest=org.freedesktop.DBus", "/org/freedesktop/DBus", "org.freedesktop.DBus.ListNames"}
-	if names, err := shOut(namesArgs[0], namesArgs[1:]...); err == nil {
+	if names, err := shOut(env, namesArgs[0], namesArgs[1:]...); err == nil {
 		r.Owned = strings.Contains(names, "string \""+t.Name+"\"")
 	} else {
 		r.Warnings = joinWarn(r.Warnings, "ListNames: "+err.Error())
@@ -218,6 +219,32 @@ func probeOne(t probeTarget, opts *options) probeResult {
 	return r
 }
 
+// probeEnv = the exec env for one target's probes: the SESSION scope needs
+// DBUS_SESSION_BUS_ADDRESS explicitly — a probe run inside `su -l` (the
+// harness/debug_run wrapper) has NO session bus in the environment (the SSH
+// login shell ≠ the graphical session; live-caught run 19-34-00Z: 0/18
+// session pings). The well-known path = /run/user/<uid>/bus. The system
+// scope = inherit (libdbus autodetects the system socket).
+func probeEnv(t probeTarget, opts *options) []string {
+	if t.Scope != "session" {
+		return nil
+	}
+	uid := opts.uid
+	if uid == "" {
+		// #nosec G204 — the uid probe of OUR OWN --user flag value; no
+		// shell, argv-form, and the user name never reaches a command
+		// string. The probe's whole contract = running things as/for this
+		// user.
+		if out, err := exec.Command("id", "-u", opts.user).Output(); err == nil {
+			uid = strings.TrimSpace(string(out))
+		}
+	}
+	if uid == "" {
+		return nil
+	}
+	return append(os.Environ(), "DBUS_SESSION_BUS_ADDRESS=unix:path=/run/user/"+uid+"/bus")
+}
+
 // supervisedWindow polls dinitctl for the unit's started marker; on a stop
 // within the window it accepts exit 0 (the idle-exit design) and rejects
 // anything else (exit ≠ 0 = the real crash).
@@ -226,7 +253,7 @@ func supervisedWindow(t probeTarget, opts *options, r *probeResult) bool {
 	unitName := filepath.Base(t.Unit)
 	args := dinitctlArgs(t.Scope)
 	for {
-		out, err := shOut(args[0], args[1:]...)
+		out, err := shOut(probeEnv(t, opts), args[0], args[1:]...)
 		if err == nil && unitStarted(out, unitName) {
 			return true
 		}
@@ -334,13 +361,19 @@ func joinWarn(a, b string) string {
 	return a + "; " + b
 }
 
-func sh(name string, args ...string) error {
-	return exec.Command(name, args...).Run()
+func sh(env []string, name string, args ...string) error {
+	cmd := exec.Command(name, args...)
+	if env != nil {
+		cmd.Env = env
+	}
+	return cmd.Run()
 }
 
-func shOut(name string, args ...string) (string, error) {
-	b, err := exec.Command(name, args...).Output()
+func shOut(env []string, name string, args ...string) (string, error) {
+	cmd := exec.Command(name, args...)
+	if env != nil {
+		cmd.Env = env
+	}
+	b, err := cmd.Output()
 	return string(b), err
 }
-
-// keep the file focused; no dangling helpers
