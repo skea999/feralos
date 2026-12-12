@@ -3,6 +3,7 @@ package main
 import (
 	"os"
 	"path/filepath"
+	"strings"
 	"testing"
 )
 
@@ -81,5 +82,46 @@ func TestJoinWarn(t *testing.T) {
 	}
 	if got := joinWarn("a", "b"); got != "a; b" {
 		t.Errorf("joinWarn = %q", got)
+	}
+}
+
+func TestLoadExemptionsEmbedded(t *testing.T) {
+	names, err := loadExemptions("")
+	if err != nil {
+		t.Fatalf("the embedded exemptions must parse: %v", err)
+	}
+	reason, ok := names["org.bluez.mesh"]
+	if !ok {
+		t.Fatal("org.bluez.mesh must be exempt (the adapterless QEMU gap)")
+	}
+	if !strings.Contains(reason, "Bluetooth adapter") {
+		t.Errorf("exemption reason = %q", reason)
+	}
+}
+
+func TestLoadExemptionsOverride(t *testing.T) {
+	dir := t.TempDir()
+	path := filepath.Join(dir, "ex.yaml")
+	if err := os.WriteFile(path, []byte("exemptions:\n  - name: org.example.Gone\n    reason: upstream broken\n    date: 2026-12-12\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	names, err := loadExemptions(path)
+	if err != nil {
+		t.Fatalf("override: %v", err)
+	}
+	if reason, ok := names["org.example.Gone"]; !ok || reason != "upstream broken" {
+		t.Errorf("override exemption = %q, %v", reason, ok)
+	}
+	if _, ok := names["org.bluez.mesh"]; ok {
+		t.Error("an override file REPLACES the embedded set")
+	}
+}
+
+func TestFirstLine(t *testing.T) {
+	if got := firstLine("one\ntwo\nthree"); got != "one" {
+		t.Errorf("firstLine = %q", got)
+	}
+	if got := firstLine("no-newline"); got != "no-newline" {
+		t.Errorf("firstLine = %q", got)
 	}
 }

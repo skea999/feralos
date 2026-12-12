@@ -27,6 +27,7 @@ package main
 
 import (
 	"bufio"
+	_ "embed"
 	"encoding/json"
 	"flag"
 	"fmt"
@@ -36,7 +37,27 @@ import (
 	"sort"
 	"strings"
 	"time"
+
+	"gopkg.in/yaml.v3"
 )
+
+// exemptions.yaml = the DOCUMENTED skips (readable in the repo, the harness
+// kcookiejar5 precedent: an exemption = a reason + a printed message, never
+// silence). Embedded = the binary carries it (debug_run needs no extra
+// files); --exemptions overrides with an external file.
+//
+//go:embed exemptions.yaml
+var exemptionsYAML []byte
+
+type exemptionsFile struct {
+	Exemptions []exemption `yaml:"exemptions"`
+}
+
+type exemption struct {
+	Name   string `yaml:"name"`
+	Reason string `yaml:"reason"`
+	Date   string `yaml:"date"`
+}
 
 type probeTarget struct {
 	Name    string `json:"name"`
@@ -61,13 +82,15 @@ func (r probeResult) ok() bool {
 }
 
 type options struct {
-	auditPath string
-	scope     string
-	user      string
-	uid       string
-	timeout   time.Duration
-	asJSON    bool
-	listOnly  bool
+	auditPath   string
+	scope       string
+	user        string
+	uid         string
+	timeout     time.Duration
+	asJSON      bool
+	listOnly    bool
+	exemptPath  string
+	exemptNames map[string]string // name → reason (the embedded or the override file)
 }
 
 func main() {
@@ -78,6 +101,7 @@ func main() {
 	timeoutSec := flag.Int("timeout", 15, "the activation→started-marker poll window in seconds")
 	asJSON := flag.Bool("json", false, "emit the results as JSON")
 	listOnly := flag.Bool("list-only", false, "print the inventory and exit (no probes)")
+	exemptPath := flag.String("exemptions", "", "an external exemptions YAML (default: the embedded cmd/dbusprobe/exemptions.yaml)")
 	flag.Parse()
 
 	if *user == "" {
@@ -86,8 +110,36 @@ func main() {
 	if *uid == "" {
 		*uid = currentUID()
 	}
-	opts := options{auditPath: *audit, scope: *scope, user: *user, uid: *uid, timeout: time.Duration(*timeoutSec) * time.Second, asJSON: *asJSON, listOnly: *listOnly}
+	exemptNames, err := loadExemptions(*exemptPath)
+	if err != nil {
+		fmt.Fprintf(os.Stderr, "dbusprobe: exemptions: %v\n", err)
+		os.Exit(1)
+	}
+	opts := options{auditPath: *audit, scope: *scope, user: *user, uid: *uid, timeout: time.Duration(*timeoutSec) * time.Second, asJSON: *asJSON, listOnly: *listOnly, exemptPath: *exemptPath, exemptNames: exemptNames}
 	os.Exit(run(&opts))
+}
+
+// loadExemptions parses the exemptions file (the embedded default, or the
+// --exemptions override) into name → reason. A missing OVERRIDE file = an
+// error (the operator asked for it); an EMPTY embedded set = valid.
+func loadExemptions(path string) (map[string]string, error) {
+	data := exemptionsYAML
+	if path != "" {
+		b, err := os.ReadFile(path)
+		if err != nil {
+			return nil, fmt.Errorf("read %s: %w", path, err)
+		}
+		data = b
+	}
+	var f exemptionsFile
+	if err := yaml.Unmarshal(data, &f); err != nil {
+		return nil, fmt.Errorf("parse the exemptions yaml: %w", err)
+	}
+	out := make(map[string]string, len(f.Exemptions))
+	for _, e := range f.Exemptions {
+		out[e.Name] = e.Reason
+	}
+	return out, nil
 }
 
 func currentUID() string {
@@ -115,7 +167,18 @@ func run(opts *options) int {
 		return 0
 	}
 
-	results := probeAll(targets, opts)
+	// the exempted targets = SKIP rows (the reason printed, never silent)
+	// and OUT of the probe set — the failures stay the failures only
+	live := make([]probeTarget, 0, len(targets))
+	for _, t := range targets {
+		if reason, exempt := opts.exemptNames[t.Name]; exempt {
+			fmt.Printf("SKIP %-12s %-45s (exempt) %s\n", t.Scope, t.Name, firstLine(reason))
+			continue
+		}
+		live = append(live, t)
+	}
+
+	results := probeAll(live, opts)
 	failed := 0
 	for _, r := range results {
 		status := "OK  "
@@ -129,7 +192,7 @@ func run(opts *options) int {
 		}
 		fmt.Printf("%s %-12s %-45s act=%v sup=%v owned=%v log=%v %s\n", status, r.Scope, r.Name, r.Activation, r.Supervised, r.Owned, r.LogPresent, detail)
 	}
-	fmt.Printf("\n%d/%d services green\n", len(results)-failed, len(results))
+	fmt.Printf("\n%d/%d services green, %d skipped (exempt)\n", len(results)-failed, len(results), len(targets)-len(live))
 	if opts.asJSON {
 		enc := json.NewEncoder(os.Stdout)
 		_ = enc.Encode(results)
@@ -359,6 +422,16 @@ func trunc(s string, n int) string {
 		return s
 	}
 	return s[:n] + "…"
+}
+
+// firstLine = the exemptions' folded reason rendered compactly in the SKIP
+// row (the full text lives in the file).
+func firstLine(s string) string {
+	s = strings.TrimSpace(s)
+	if i := strings.IndexByte(s, '\n'); i >= 0 {
+		s = s[:i]
+	}
+	return trunc(s, 100)
 }
 
 func joinWarn(a, b string) string {
