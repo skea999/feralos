@@ -125,9 +125,16 @@ type checksFile struct {
 
 type result struct {
 	Name   string `json:"name"`
-	Status string `json:"status"` // OK | FAIL | SKIP
+	Status string `json:"status"`
 	Detail string `json:"detail"`
 }
+
+// the check statuses (goconst: 5 occurrences of the raw strings)
+const (
+	statusOK   = "OK"
+	statusFAIL = "FAIL"
+	statusSKIP = "SKIP"
+)
 
 // probeOptions = what the merged dbus-probe logic needs per run.
 type probeOptions struct {
@@ -174,18 +181,23 @@ func main() {
 	results := execute(fileChecks(), cfg)
 	failed, skipped := 0, 0
 	for _, r := range results {
-		if r.Status == "FAIL" {
+		if r.Status == statusFAIL {
 			failed++
 		}
-		if r.Status == "SKIP" {
+		if r.Status == statusSKIP {
 			skipped++
 		}
 	}
 
 	md := renderMD(cfg, results, failed, skipped)
 	if err := os.MkdirAll(*outDir, 0o755); err == nil {
+		// #nosec G306 — verify_run.md carries NO secrets: the check results and
+		// the install metadata (the same content the harness verify.md holds;
+		// the file exists to be read on a running target)
 		_ = os.WriteFile(filepath.Join(*outDir, "verify_run.md"), []byte(md), 0o644)
 		j, _ := json.MarshalIndent(results, "", "  ")
+		// #nosec G306 — the machine twin of verify_run.md, the same
+		// no-secrets rule (the check results + the install metadata)
 		_ = os.WriteFile(filepath.Join(*outDir, "verify_run.json"), append(j, '\n'), 0o644)
 	}
 
@@ -272,6 +284,8 @@ func execute(f checksFile, cfg *installContext) []result {
 		probeOpts.timeout = 15 * time.Second
 	}
 	// the uid = resolved once for the session probes
+	// #nosec G204 — the uid probe of OUR OWN context user (no shell,
+	// argv-form); the probe contract = running things as/for this user.
 	if out, err := exec.Command("id", "-u", cfg.UserName).Output(); err == nil {
 		probeOpts.uid = strings.TrimSpace(string(out))
 	}
@@ -279,7 +293,7 @@ func execute(f checksFile, cfg *installContext) []result {
 	results := make([]result, 0, len(f.Checks))
 	for _, c := range f.Checks {
 		if !applies(c.When, cfg) {
-			results = append(results, result{Name: c.Name, Status: "SKIP", Detail: "when: not applicable on this install"})
+			results = append(results, result{Name: c.Name, Status: statusSKIP, Detail: "when: not applicable on this install"})
 			continue
 		}
 		switch c.Type {
@@ -292,9 +306,9 @@ func execute(f checksFile, cfg *installContext) []result {
 			if len(detail) > 2000 {
 				detail = detail[:2000] + "…"
 			}
-			st := "OK"
+			st := statusOK
 			if err != nil {
-				st = "FAIL"
+				st = statusFAIL
 				if detail == "" {
 					detail = err.Error()
 				} else {
@@ -321,12 +335,12 @@ func exemptNames(list []exemption) map[string]string {
 // printed — never silent), the probes run for the rest, the row = PASS
 // only when every probed service goes green.
 func runDBusProbe(c checkDef, opts *probeOptions) result {
-	r := result{Name: c.Name, Status: "OK", Detail: ""}
+	r := result{Name: c.Name, Status: statusOK, Detail: ""}
 	targets, err := inventory(opts.auditPath)
 	if err != nil {
-		return result{Name: c.Name, Status: "FAIL", Detail: err.Error()}
+		return result{Name: c.Name, Status: statusFAIL, Detail: err.Error()}
 	}
-	var probed []probeTarget
+	probed := make([]probeTarget, 0, len(targets))
 	exempted := 0
 	for _, t := range targets {
 		if t.Scope != c.Scope {
@@ -344,7 +358,7 @@ func runDBusProbe(c checkDef, opts *probeOptions) result {
 		results = append(results, probeOne(t, opts))
 	}
 	green, failed := 0, 0
-	var details []string
+	details := make([]string, 0, len(results))
 	for _, pr := range results {
 		if pr.ok() {
 			green++
@@ -359,7 +373,7 @@ func runDBusProbe(c checkDef, opts *probeOptions) result {
 	}
 	r.Detail = fmt.Sprintf("%d/%d green (%d exempt skipped)", green, len(results), exempted)
 	if failed > 0 {
-		r.Status = "FAIL"
+		r.Status = statusFAIL
 		r.Detail = joinWarn(r.Detail, strings.Join(details, "; "))
 	}
 	return r
@@ -384,9 +398,9 @@ func renderMD(cfg *installContext, results []result, failed, skipped int) string
 
 func statusIcon(s string) string {
 	switch s {
-	case "OK":
+	case statusOK:
 		return "🟢 PASS"
-	case "FAIL":
+	case statusFAIL:
 		return "🔴 FAIL"
 	}
 	return "⚪ SKIP"

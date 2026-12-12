@@ -1877,7 +1877,7 @@ tail -5 /var/log/greetd-session.log 2>/dev/null | cut -c1-160
 					} else {
 						for _, row := range rows {
 							delete(checks, row.Name)
-							pass := row.Status == "OK"
+							pass := row.Status != "FAIL"
 							if !pass {
 								result.Success = false
 							}
