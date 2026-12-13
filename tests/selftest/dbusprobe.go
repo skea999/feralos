@@ -291,7 +291,14 @@ func joinWarn(a, b string) string {
 }
 
 func sh(opts *probeOptions, env []string, name string, args ...string) error {
-	return probeExec(opts, env, name, args).Run()
+	cmd := probeExec(opts, env, name, args)
+	out, err := cmd.CombinedOutput()
+	if err != nil {
+		// the diagnostics = the probe's own stderr (the su/login errors are
+		// invisible without it — run 00-59-12Z: exit 127 with zero output)
+		return fmt.Errorf("%w: %s", err, trunc(strings.TrimSpace(string(out)), 300))
+	}
+	return nil
 }
 
 func shOut(opts *probeOptions, env []string, name string, args ...string) (string, error) {
@@ -317,11 +324,14 @@ func probeExec(opts *probeOptions, env []string, name string, args []string) *ex
 		for i, a := range args {
 			quoted[i] = "'" + strings.ReplaceAll(a, "'", "'\\''") + "'"
 		}
+		// the COMMAND (name) itself + the args — the caller passes them
+		// split (sh(name, args…)); without quote(name) the inner shell
+		// would try the FIRST FLAG as the command (the 127s).
 		// #nosec G204 — the su wrap = the DESIGNED session-user context
 		// (the user session bus drops root's replies; the args = the fixed
 		// probe vocabulary, single-quote-escaped). No safer form short of
 		// not probing.
-		return exec.Command("su", "-l", opts.user, "-s", "/bin/sh", "-c", prefix+strings.Join(quoted, " "))
+		return exec.Command("su", "-l", opts.user, "-s", "/bin/sh", "-c", prefix+"'"+name+"' "+strings.Join(quoted, " "))
 	}
 	cmd := exec.Command(name, args...)
 	if env != nil {
