@@ -7,7 +7,7 @@
 The whole FeralOS lifecycle (install, boot, desktop) as a VM inside an **Alpine 3.24** container on a host with **no graphics stack** — the desktop visible over **native QEMU VNC** and in a **browser** (noVNC). Orchestration = the binaries themselves: launching the harness does everything (install → boot → VNC up → browser bridge up); `debug_run --vnc` boots an existing run with VNC. There is NO start script.
 
 ```
-docker build -f tests/Containerfile -t feralos-run .
+docker build -f tests/Containerfile -t feralos-run tests/  (build context = tests/ so the image stays small)
 docker run --rm -it --device /dev/kvm --device /dev/dri/renderD128 \
   -v "$PWD":/repo -w /repo feralos-run sh -c '
     go build -o skea_harness ./tests/harness/cmd/skea_harness &&

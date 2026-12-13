@@ -42,7 +42,7 @@ RUN echo "b1003a11b6e6e8d8f7f5e5586daae7f8ca651d8aee0aa155ff9ac841c48f52c6  /tmp
  && rm /tmp/novnc.tgz
 
 # feralos-novnc prebuilt (serve | shot | input) — no runtime Go build.
-COPY tests/novnc/ /src/novnc/
+COPY novnc/ /src/novnc/
 RUN cd /src/novnc && GOFLAGS=-buildvcs=false go build -o /usr/local/bin/feralos-novnc . \
  && rm -rf /src/novnc
 
