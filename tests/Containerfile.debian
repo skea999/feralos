@@ -75,7 +75,6 @@ RUN GOFLAGS=-buildvcs=false go build -C /src/tests/harness -o /usr/local/bin/ske
  && GOFLAGS=-buildvcs=false go build -C /src/tests/novnc -o /usr/local/bin/feralos-novnc . \
  && GOFLAGS=-buildvcs=false go build -C /src/tests/debug_run -o /usr/local/bin/feralos-debug-run . \
  && rm -rf /src
-ENV LIBGL_ALWAYS_SOFTWARE=1
 ENV SKEA_NOVNC=/usr/local/bin/feralos-novnc
 
 # uid 1000 = the host user (see tests/Containerfile.alpine)

@@ -1,5 +1,5 @@
 # FeralOS container runtime (ALPINE variant) — selected by tests/harness/config.yaml `distro:`.
-# Alpine 3.23 (QEMU 10.1.5); the desktop is visible over native QEMU VNC (no X stack):
+# Alpine 3.24; the desktop is visible over native QEMU VNC (no X stack):
 #   -device virtio-gpu-pci -display egl-headless,gl=on -vnc 127.0.0.1:0
 # (virtio-vga-gl SEGFAULTS on Alpine 3.24 QEMU 11.0.5 — device init crash).
 # TPM: Alpine's swtpm never completes the QEMU CMD_SET_DATAFD ctrl
@@ -9,7 +9,7 @@
 # Agent tools = feralos-novnc shot|input (QMP screendump / input-send-event).
 # Host requirements: /dev/kvm (mandatory — software rendering is too slow)
 # and /dev/dri/renderD128 (the egl-headless GL surface).
-FROM alpine:3.23
+FROM alpine:3.24
 
 RUN apk update \
  && apk add --no-cache \
@@ -56,7 +56,6 @@ RUN GOFLAGS=-buildvcs=false go build -C /src/tests/harness -o /usr/local/bin/ske
  && GOFLAGS=-buildvcs=false go build -C /src/tests/novnc -o /usr/local/bin/feralos-novnc . \
  && GOFLAGS=-buildvcs=false go build -C /src/tests/debug_run -o /usr/local/bin/feralos-debug-run . \
  && rm -rf /src
-ENV LIBGL_ALWAYS_SOFTWARE=1
 
 ENV SKEA_NOVNC=/usr/local/bin/feralos-novnc
 
