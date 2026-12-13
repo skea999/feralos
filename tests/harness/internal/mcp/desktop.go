@@ -271,10 +271,20 @@ func (server *Server) desktopScreenshot(runDir string) (map[string]any, error) {
 	if qErr := desktopQMP(qmpPath, "screendump", map[string]any{"filename": tmp, "format": "ppm"}); qErr != nil {
 		return nil, qErr
 	}
-	blob, err := os.ReadFile(tmp)
+	// the QMP reply precedes the guest-visible file flush through the bind
+	// mount — retry the read (short/truncated rasters seen once per session)
+	var blob []byte
+	var readErr error
+	for attempt := 0; attempt < 3; attempt++ {
+		blob, readErr = os.ReadFile(tmp)
+		if readErr == nil && len(blob) > 0 {
+			break
+		}
+		time.Sleep(300 * time.Millisecond)
+	}
 	os.Remove(tmp)
-	if err != nil {
-		return nil, fmt.Errorf("read screendump: %w", err)
+	if readErr != nil {
+		return nil, fmt.Errorf("read screendump: %w", readErr)
 	}
 	if len(blob) < 100 {
 		return nil, fmt.Errorf("screendump suspiciously small (%d bytes)", len(blob))
