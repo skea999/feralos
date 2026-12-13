@@ -1860,22 +1860,31 @@ tail -5 /var/log/greetd-session.log 2>/dev/null | cut -c1-160
 				derr = cErr
 			}
 			if derr == nil {
-				// 2. ONE run: every live check in a single process
-				var out []byte
-				out, derr = guest.Output(verifyCtx, guestOpts, "/usr/local/share/feralos-selftest/feralos-selftest --context=/usr/local/share/feralos-selftest/context.json --rules=/usr/local/share/feralos-selftest/internal_rules.yaml --json")
-				if derr == nil {
+				// 2. ONE run: every live check in a single process.
+				//    OutputOK = STDOUT-ONLY (run 00-12-18Z: the ssh
+				//    known-hosts "Warning: Permanently added…" merged into
+				//    the combined output and the parse died on 'W') — the
+				//    stdout = ONLY the JSON.
+				outStr, serr := guest.OutputOK(verifyCtx, guestOpts, "/usr/local/share/feralos-selftest/feralos-selftest --context=/usr/local/share/feralos-selftest/context.json --rules=/usr/local/share/feralos-selftest/internal_rules.yaml --json")
+				if serr == nil {
 					// 3. the merge: the JSON rows into the checks map; the
-					//    migrated names leave the harness map. The stdout =
-					//    ONLY the JSON (--json machine-only; the LastIndex
-					//    hack once anchored inside a "[[+" detail — run
-					//    23-55-23Z, the parse died on the dinitctl markers)
+					//    migrated names leave the harness map. OutputOK =
+					//    STDOUT-ONLY (run 00-12-18Z: the ssh known-hosts
+					//    "Warning: Permanently added…" merged into the
+					//    combined output and the parse died on 'W') — the
+					//    stdout = ONLY the JSON.
 					var rows []struct {
 						Name   string `json:"name"`
 						Status string `json:"status"`
 						Detail string `json:"detail"`
 					}
-					if jerr := json.Unmarshal(out, &rows); jerr != nil {
-						derr = jerr
+					if jerr := json.Unmarshal([]byte(outStr), &rows); jerr != nil {
+						// the parse failure = the delivery row fails (the
+						// outer derr still nil → merge the serr)
+						derr = serr
+						if derr == nil {
+							derr = jerr
+						}
 					} else {
 						for _, row := range rows {
 							delete(checks, row.Name)
