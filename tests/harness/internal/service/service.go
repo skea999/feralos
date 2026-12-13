@@ -1458,42 +1458,68 @@ func (service *Service) bootAndVerifyTarget(ctx context.Context, cfg *RunConfig,
 			logHarness("harness: VNC server on target -vnc (SKEA_VNC_DISPLAY); set SKEA_NOVNC for the browser bridge\n")
 		}
 	}
-	var startErr error
-	targetInstance, startErr = qemu.Start(ctx, &qemu.LaunchConfig{
-		Binary:       cfg.QemuBinary,
-		Args:         targetArgs,
-		LogPath:      targetQemuLog,
-		QMPPath:      targetQMPPath,
-		SerialLog:    targetSerialLog,
-		StartTimeout: 10 * time.Second,
-		Persistent:   cfg.KeepTargetRunning,
-	})
-	if startErr != nil {
-		active.Status = statusFailed
-		active.Error = startErr.Error()
-		_ = stateStore.Save(active)
-		return RunResult{}, startErr
-	}
-
-	active.Phase = "waiting-for-target-ssh-verification"
-	_ = stateStore.Save(active)
-	// The passphrase fallback is ALWAYS available on the verify boot: a
-	// prompt on a TPM-bound boot = the TPM auto-unlock FAILED — the boot
-	// still proceeds (injection) and the failure surfaces as a failing
-	// tpm_auto_unlock check in the verify result (a completed diagnostic
-	// run beats a dead run).
-	logHarness("harness: verify boot — TPM binding successful=%v; the passphrase fallback is always available (a prompt = tpm_auto_unlock FAIL, not a dead run)\n", tpmBindingSuccessful)
 	var luksPromptSeen bool
-	if waitErr := waitForTargetSSH(ctx, targetInstance, targetGuest, cfg.BootTimeout, targetSerialLog, targetSerialSocketPath, targetQMPPath, cfg.InstalledPassword, 2, &luksPromptSeen, func() {
-		active.Status = statusRunning
+	// Retry the verification boot up to 3 times — the same intermittent
+	// races as the install boot (booster udev ENOBUFS during the device
+	// burst drops the LUKS uevents: "Unable to check available uevent, err:
+	// no buffer space available" → no passphrase prompt → root timeout;
+	// run 2026-12-13T22-34-44Z). The install boot already retries 3×.
+	const maxVerifyRetries = 3
+	for vAttempt := 1; vAttempt <= maxVerifyRetries; vAttempt++ {
+		if vAttempt > 1 {
+			logHarness("verify boot attempt %d/%d\n", vAttempt, maxVerifyRetries)
+			_ = qemu.StopSoftwareTPM(tpmPIDPath)
+			if tpmRestartErr := qemu.StartSoftwareTPM(&qemu.SoftwareTPMConfig{
+				SocketPath:   tpmSocketPath,
+				ControlPath:  tpmControlPath,
+				StateDir:     tpmStateDir,
+				PIDFile:      tpmPIDPath,
+				LogPath:      tpmLogPath,
+				StartTimeout: 10 * time.Second,
+			}); tpmRestartErr != nil {
+				return RunResult{}, fmt.Errorf("restart swtpm for verification retry: %w", tpmRestartErr)
+			}
+		}
+		var startErr error
+		targetInstance, startErr = qemu.Start(ctx, &qemu.LaunchConfig{
+			Binary:       cfg.QemuBinary,
+			Args:         targetArgs,
+			LogPath:      targetQemuLog,
+			QMPPath:      targetQMPPath,
+			SerialLog:    targetSerialLog,
+			StartTimeout: 10 * time.Second,
+			Persistent:   cfg.KeepTargetRunning,
+		})
+		if startErr != nil {
+			active.Status = statusFailed
+			active.Error = startErr.Error()
+			_ = stateStore.Save(active)
+			return RunResult{}, startErr
+		}
+
 		active.Phase = "waiting-for-target-ssh-verification"
 		_ = stateStore.Save(active)
-	}); waitErr != nil {
-		_ = targetInstance.Kill()
-		active.Status = statusFailed
-		active.Error = waitErr.Error()
-		_ = stateStore.Save(active)
-		return RunResult{}, waitErr
+		// The passphrase fallback is ALWAYS available on the verify boot: a
+		// prompt on a TPM-bound boot = the TPM auto-unlock FAILED — the boot
+		// still proceeds (injection) and the failure surfaces as a failing
+		// tpm_auto_unlock check in the verify result (a completed diagnostic
+		// run beats a dead run).
+		logHarness("harness: verify boot — TPM binding successful=%v; the passphrase fallback is always available (a prompt = tpm_auto_unlock FAIL, not a dead run)\n", tpmBindingSuccessful)
+		if waitErr := waitForTargetSSH(ctx, targetInstance, targetGuest, cfg.BootTimeout, targetSerialLog, targetSerialSocketPath, targetQMPPath, cfg.InstalledPassword, 2, &luksPromptSeen, func() {
+			active.Status = statusRunning
+			active.Phase = "waiting-for-target-ssh-verification"
+			_ = stateStore.Save(active)
+		}); waitErr != nil {
+			_ = targetInstance.Kill()
+			if vAttempt < maxVerifyRetries {
+				continue // retry the verification boot
+			}
+			active.Status = statusFailed
+			active.Error = waitErr.Error()
+			_ = stateStore.Save(active)
+			return RunResult{}, waitErr
+		}
+		break // SSH ready — proceed to the verify phase
 	}
 
 	active.Phase = "verifying"
