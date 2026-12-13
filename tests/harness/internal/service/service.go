@@ -841,8 +841,12 @@ func (service *Service) RunInstall(ctx context.Context, cfg *RunConfig) (RunResu
 	if cfg.EnableKVM {
 		runnerArgs = append(runnerArgs, "-enable-kvm")
 	}
-	// Always pass swtpm to runner — binaries need /dev/tpmrm0 during install
-	runnerArgs = append(runnerArgs, tpmQEMUArgs(tpmControlPath)...)
+	// swtpm to runner — binaries need /dev/tpmrm0 during install
+	// (SKEA_NO_TPM=1: the container flow — Alpine swtpm never completes the
+	// CMD_SET_DATAFD handshake; the guest install doesn't need TPM devices)
+	if !noTPMEnv() {
+		runnerArgs = append(runnerArgs, tpmQEMUArgs(tpmControlPath)...)
+	}
 
 	phase(1, "boot runner")
 	runnerInstance, err := qemu.Start(ctx, &qemu.LaunchConfig{
