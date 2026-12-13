@@ -9,7 +9,7 @@
 # Agent tools = feralos-novnc shot|input (QMP screendump / input-send-event).
 # Host requirements: /dev/kvm (mandatory — software rendering is too slow)
 # and /dev/dri/renderD128 (the egl-headless GL surface).
-FROM alpine:3.24
+FROM alpine:3.23
 
 RUN apk update \
  && apk add --no-cache \
@@ -29,6 +29,7 @@ RUN apk update \
       mesa-gbm \
       mesa-dri-gallium \
       ovmf \
+      swtpm \
       xorriso \
       go \
       openssh-client \

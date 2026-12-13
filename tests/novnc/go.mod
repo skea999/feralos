@@ -1,5 +1,5 @@
 module feralos/tests/novnc
 
-go 1.26.0
+go 1.22.2
 
-require golang.org/x/net v0.65.0 // indirect
+require golang.org/x/net v0.33.0
