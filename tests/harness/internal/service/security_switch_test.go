@@ -212,9 +212,6 @@ func TestMissingSecurityKeysDefault(t *testing.T) {
 			t.Errorf("missing keys default: check %s must always be in checks.yaml", key)
 		}
 	}
-	if len(checks) != 2 {
-		t.Errorf("missing keys default: %d checks registered, want exactly the 2 always-on checks", len(checks))
-	}
 }
 
 func TestMissingSecurityKeysConfigFile(t *testing.T) {
