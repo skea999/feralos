@@ -1,0 +1,197 @@
+package main
+
+// container.go — the debug_run Docker re-exec (owner 2026-12-13: debug_run
+// works IDENTICALLY to skea_harness run — same tests/harness/config.yaml,
+// same container image with its own QEMU; the host never runs QEMU).
+//
+// `feralos-debug-run` on the HOST re-executes ITSELF inside the
+// tests/Containerfile.<distro> image (distro = the config's `distro:`,
+// the image = `image:` with the feralos-run-<distro> default). Inside the
+// container the baked ENV SKEA_IN_CONTAINER=1 marks the nested invocation:
+// no recursion. TPM = unconditional (no opt-out anywhere).
+
+import (
+	"errors"
+	"fmt"
+	"os"
+	"os/exec"
+	"path/filepath"
+	"strings"
+
+	"gopkg.in/yaml.v3"
+)
+
+var containerImage = "feralos-run-debian"
+
+// harnessConfig = the SHARED tests/harness/config.yaml (the launch knobs;
+// debug_run consumes image/distro/artifactsDir/vnc the same way the harness
+// does). Empty strings/zero values = the re-exec defaults apply.
+type harnessConfig struct {
+	Distro        string `yaml:"distro"`
+	Image         string `yaml:"image"`
+	ArtifactsDir  string `yaml:"artifactsDir"`
+	Variables     string `yaml:"variables"`
+	VNC           bool   `yaml:"vnc"`
+	VNCBind       string `yaml:"vncBind"`
+	VNCHostPort   string `yaml:"vncHostPort"`
+	NoVNCHostPort string `yaml:"novncHostPort"`
+	QemuKeymap    string `yaml:"qemuKeymap"`
+	VGADevice     string `yaml:"vgaDevice"`
+	QemuExtraArgs string `yaml:"qemuExtraArgs"`
+}
+
+func loadHarnessConfig(repoRoot string) harnessConfig {
+	var cfg harnessConfig
+	b, err := os.ReadFile(filepath.Join(repoRoot, "tests", "harness", "config.yaml"))
+	if err != nil {
+		return cfg // no file = all defaults
+	}
+	_ = yaml.Unmarshal(b, &cfg)
+	return cfg
+}
+
+func hasFlag(args []string, name string) bool {
+	for _, a := range args {
+		if a == name || strings.HasPrefix(a, name+"=") {
+			return true
+		}
+	}
+	return false
+}
+
+func envOrDefault(key, def string) string {
+	if v := os.Getenv(key); v != "" {
+		return v
+	}
+	return def
+}
+
+func hostKVMgid(group string) string {
+	out, err := exec.Command("getent", "group", group).Output()
+	if err != nil {
+		return ""
+	}
+	parts := strings.Split(strings.TrimSpace(string(out)), ":")
+	if len(parts) < 3 {
+		return ""
+	}
+	return parts[2]
+}
+
+// reexecInContainer mirrors the harness re-exec (cmd/skea_harness/container.go)
+// with the debug binary. Returns (false, nil) when already in the container
+// or docker is missing (host-side attempt = fail loud on the missing qemu).
+func reexecInContainer(args []string) (bool, error) {
+	if os.Getenv("SKEA_IN_CONTAINER") == "1" {
+		return false, nil
+	}
+	// no docker on the host: proceed host-side (fail loud later) — deliberate
+	if _, lookErr := exec.LookPath("docker"); lookErr != nil {
+		return false, nil //nolint:nilerr // no docker = host-side attempt, not an error
+	}
+
+	cwd, wdErr := os.Getwd()
+	if wdErr != nil {
+		return true, wdErr
+	}
+	// the repo root on the host (walk up for the harness module marker):
+	// the bind mount = the repo at the IDENTICAL host path (qcow2 backing
+	// files carry absolute paths)
+	repoRoot := cwd
+	for {
+		if _, statErr := os.Stat(filepath.Join(repoRoot, "tests", "harness", "go.mod")); statErr == nil {
+			break
+		}
+		parent := filepath.Dir(repoRoot)
+		if parent == repoRoot {
+			return true, fmt.Errorf("container re-exec: no repository root above %s", cwd)
+		}
+		repoRoot = parent
+	}
+	cfg := loadHarnessConfig(repoRoot)
+
+	// distro → image tag + containerfile (config.yaml; explicit `image`
+	// still overrides the tag)
+	distro := cfg.Distro
+	if distro == "" {
+		distro = "alpine"
+	}
+	if cfg.Image != "" {
+		containerImage = cfg.Image
+	} else {
+		containerImage = "feralos-run-" + distro
+	}
+	containerfile := filepath.Join(repoRoot, "tests", "Containerfile."+distro)
+
+	// the workdir = the repo root (the config paths are relative to it);
+	// the run dir comes from the config's artifactsDir
+	if !hasFlag(args, "-run-dir") && cfg.ArtifactsDir != "" {
+		args = append(args, "-run-dir", filepath.Join(repoRoot, cfg.ArtifactsDir, "runs"))
+	}
+
+	if err := exec.Command("docker", "image", "inspect", containerImage).Run(); err != nil {
+		fmt.Println("[INFO] building the " + containerImage + " image (tests/Containerfile." + distro + ")...")
+		b := exec.Command("docker", "build", "-f", containerfile, "-t", containerImage, filepath.Join(repoRoot, "tests"))
+		b.Stdout, b.Stderr = os.Stdout, os.Stderr
+		if err := b.Run(); err != nil {
+			return true, fmt.Errorf("build %s: %w", containerImage, err)
+		}
+	}
+
+	dockerArgs := []string{"run", "--rm",
+		"--device", "/dev/kvm", "--device", "/dev/dri/renderD128",
+		"--user", "1000:1000",
+		"-v", repoRoot + ":" + repoRoot,
+		"-w", repoRoot,
+		"-e", "SKEA_IN_CONTAINER=1",
+	}
+	for _, kv := range os.Environ() {
+		if strings.HasPrefix(kv, "SKEA_") {
+			dockerArgs = append(dockerArgs, "-e", kv)
+		}
+	}
+	for _, g := range []string{"kvm", "render"} {
+		if gid := hostKVMgid(g); gid != "" {
+			dockerArgs = append(dockerArgs, "--group-add", gid)
+		}
+	}
+	if cfg.VNC || os.Getenv("SKEA_VNC") == "1" {
+		hostVNC := cfg.VNCHostPort
+		if hostVNC == "" {
+			hostVNC = envOrDefault("SKEA_VNC_HOST_PORT", "5900")
+		}
+		hostNovnc := cfg.NoVNCHostPort
+		if hostNovnc == "" {
+			hostNovnc = envOrDefault("SKEA_NOVNC_HOST_PORT", "6080")
+		}
+		dockerArgs = append(dockerArgs,
+			"-p", "127.0.0.1:"+hostVNC+":5900",
+			"-p", "127.0.0.1:"+hostNovnc+":6080",
+			"-e", "SKEA_VNC_BIND="+envOrDefault("SKEA_VNC_BIND", cfg.VNCBind),
+			"-e", "SKEA_VNC=1")
+		if cfg.QemuKeymap != "" {
+			dockerArgs = append(dockerArgs, "-e", "SKEA_QEMU_KEYMAP="+cfg.QemuKeymap)
+		}
+		fmt.Printf("[INFO] VNC on 127.0.0.1:%s — browser: 127.0.0.1:%s/vnc.html\n", hostVNC, hostNovnc)
+	}
+	if cfg.VGADevice != "" {
+		dockerArgs = append(dockerArgs, "-e", "SKEA_QEMU_VGA_DEVICE="+cfg.VGADevice)
+	}
+	if cfg.QemuExtraArgs != "" {
+		dockerArgs = append(dockerArgs, "-e", "SKEA_QEMU_EXTRA_ARGS="+cfg.QemuExtraArgs)
+	}
+	dockerArgs = append(dockerArgs, containerImage, "/usr/local/bin/feralos-debug-run")
+	dockerArgs = append(dockerArgs, args...)
+
+	cmd := exec.Command("docker", dockerArgs...)
+	cmd.Stdin, cmd.Stdout, cmd.Stderr = os.Stdin, os.Stdout, os.Stderr
+	if err := cmd.Run(); err != nil {
+		var exitErr *exec.ExitError
+		if errors.As(err, &exitErr) {
+			os.Exit(exitErr.ExitCode())
+		}
+		return true, err
+	}
+	os.Exit(0)
+	return true, nil // unreachable
+}

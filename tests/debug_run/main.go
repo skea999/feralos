@@ -707,6 +707,13 @@ func main() {
 }
 
 func run(args []string) error {
+	// everything via the container QEMU (never the host's): the host
+	// invocation re-executes itself inside the tests/Containerfile image —
+	// the same config.yaml, the same TPM-unconditional contract as the
+	// harness (owner 2026-12-13: debug_run identical to skea_harness run)
+	if reran, err := reexecInContainer(args); reran {
+		return err
+	}
 	artifactsRoot, err := detectArtifactsRoot()
 	if err != nil {
 		return err
