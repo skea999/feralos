@@ -43,10 +43,19 @@ RUN echo "b1003a11b6e6e8d8f7f5e5586daae7f8ca651d8aee0aa155ff9ac841c48f52c6  /tmp
  && tar -xzf /tmp/novnc.tgz -C /usr/share/novnc --strip-components=1 \
  && rm /tmp/novnc.tgz
 
-# feralos-novnc prebuilt (serve | shot | input) — no runtime Go build.
-COPY novnc/ /src/novnc/
-RUN cd /src/novnc && GOFLAGS=-buildvcs=false go build -o /usr/local/bin/feralos-novnc . \
- && rm -rf /src/novnc
+# The three binaries PREBUILT at image build — the container self-contained:
+# the host never needs Go or QEMU. Build context = tests/ (the modules are
+# self-contained: no repo-root imports).
+COPY harness/ /src/tests/harness/
+COPY selftest/ /src/tests/selftest/
+COPY novnc/ /src/tests/novnc/
+COPY debug_run/ /src/tests/debug_run/
+RUN GOFLAGS=-buildvcs=false go build -C /src/tests/harness -o /usr/local/bin/skea_harness ./cmd/skea_harness \
+ && GOFLAGS=-buildvcs=false go build -C /src/tests/selftest -o /usr/local/bin/feralos-selftest . \
+ && GOFLAGS=-buildvcs=false go build -C /src/tests/novnc -o /usr/local/bin/feralos-novnc . \
+ && GOFLAGS=-buildvcs=false go build -C /src/tests/debug_run -o /usr/local/bin/feralos-debug-run . \
+ && rm -rf /src
+ENV LIBGL_ALWAYS_SOFTWARE=1
 
 ENV SKEA_NOVNC=/usr/local/bin/feralos-novnc
 

@@ -1,0 +1,58 @@
+#!/bin/sh
+# skea — the ONLY entry point for the harness + debug_run: everything runs
+# inside the tests/Containerfile image (Alpine 3.24, its own QEMU). The host
+# never needs QEMU, Go or swtpm; nothing on the host is dirtied (uid 1000 =
+# the host user, artifacts land readable).
+#
+#   ./skea run -f tests/fixtures/variables/btrfs_standard_niriashell_dinit.yaml
+#   SKEA_VNC=1 ./skea run -f ...      # desktop over VNC + browser bridge
+#   ./skea debug-run [debug_run flags]
+#   ./skea verify ...                 # any harness subcommand, passthrough
+#   FORCE_BUILD=1 ./skea run ...      # rebuild the image first
+#
+# Host requirements: docker + /dev/kvm + /dev/dri/renderD128.
+set -eu
+repo=$(cd "$(dirname "$0")/../.." && pwd)
+image=${SKEA_IMAGE:-feralos-run}
+
+if ! docker image inspect "$image" >/dev/null 2>&1 || [ "${FORCE_BUILD:-0}" = 1 ]; then
+  echo "skea: building $image (tests/Containerfile)..."
+  docker build -q -f "$repo/tests/Containerfile" -t "$image" "$repo/tests/"
+fi
+
+# forward every SKEA_* var present in the host env
+envflags=""
+for v in $(env | sed -n 's/^\(SKEA_[A-Z_0-9]*\)=.*/\1/p'); do
+  envflags="$envflags -e $v"
+done
+
+# the host gids for /dev/kvm + /dev/dri/renderD128 (skipped when absent)
+gids=""
+for g in kvm render; do
+  gid=$(getent group "$g" 2>/dev/null | cut -d: -f3)
+  [ -n "$gid" ] && gids="$gids --group-add $gid"
+done
+
+# VNC ports published only when the desktop flow is on
+ports=""
+if [ "${SKEA_VNC:-0}" = 1 ]; then
+  ports="-p 127.0.0.1:5900:5900 -p 127.0.0.1:6080:6080"
+fi
+
+case "${1:-}" in
+  debug-run) shift; bin=/usr/local/bin/feralos-debug-run ;;
+  *)         bin=/usr/local/bin/skea_harness ;;
+esac
+
+exec docker run --rm ${SKEA_TTY:+-it} \
+  --device /dev/kvm --device /dev/dri/renderD128 \
+  --user 1000:1000 $gids \
+  -v "$repo:$repo" -w "$repo" \
+  $ports $envflags \
+  -e SKEA_SELFTEST=/usr/local/bin/feralos-selftest \
+  -e SKEA_SELFTEST_RULES=$repo/src/variables/internal_rules.yaml \
+  -e SKEA_NOVNC=/usr/local/bin/feralos-novnc \
+  -e SKEA_NO_TPM=1 \
+  -e SKEA_QEMU_VGA_DEVICE=virtio-gpu-gl-pci \
+  -e SKEA_QEMU_EXTRA_ARGS=-device\ qemu-xhci\ -device\ usb-tablet \
+  "$image" "$bin" "$@"
