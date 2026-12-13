@@ -1429,6 +1429,29 @@ func (service *Service) bootAndVerifyTarget(ctx context.Context, cfg *RunConfig,
 	// Verification boot — boot with TPM, check LUKS auto-unlock
 	phase(8, "boot target (verification)")
 	targetArgs = buildTargetArgs(true)
+	// SKEA_VNC=1 + SKEA_NOVNC binary: spawn the noVNC bridge so the desktop
+	// is reachable in a browser (container desktop flow, docs/harness/
+	// vm-desktop.md). Best-effort: a missing binary = a logged warning, the
+	// plain VNC port still answers.
+	if os.Getenv("SKEA_VNC") == "1" {
+		if novncBin := os.Getenv("SKEA_NOVNC"); novncBin != "" {
+			if _, statErr := os.Stat(novncBin); statErr == nil {
+				vncAddr := "127.0.0.1:" + strconv.Itoa(5900+func() int { n, _ := strconv.Atoi(envOr("SKEA_VNC_DISPLAY", "0")); return n }())
+				novncCmd := exec.Command(novncBin, "serve", "-vnc", vncAddr)
+				novncCmd.Stdout = nil
+				novncCmd.Stderr = nil
+				if spawnErr := novncCmd.Start(); spawnErr == nil {
+					logHarness("harness: VNC on %s — browser: feralos-novnc serve on 127.0.0.1:6080 (vnc.html)\n", vncAddr)
+				} else {
+					logHarness("WARNING: feralos-novnc spawn failed: %v\n", spawnErr)
+				}
+			} else {
+				logHarness("WARNING: SKEA_NOVNC binary missing (%s) — plain VNC only\n", novncBin)
+			}
+		} else {
+			logHarness("harness: VNC server on target -vnc (SKEA_VNC_DISPLAY); set SKEA_NOVNC for the browser bridge\n")
+		}
+	}
 	var startErr error
 	targetInstance, startErr = qemu.Start(ctx, &qemu.LaunchConfig{
 		Binary:       cfg.QemuBinary,
@@ -2002,7 +2025,7 @@ tail -5 /var/log/greetd-session.log 2>/dev/null | cut -c1-160
 	if bindingCheck, ok := result.Checks["clevis_bindings"]; ok && strings.Contains(bindingCheck.Detail, "tpm2") {
 		tpmExpected = true
 	}
-	if tpmExpected {
+	if tpmExpected && !noTPMEnv() {
 		if deviceCheck, ok := result.Checks["tpm_devices"]; ok && !strings.Contains(deviceCheck.Detail, "/dev/tpm") {
 			deviceCheck.Pass = false
 			deviceCheck.Detail += "\nExpected a TPM device node when TPM-backed LUKS unlock is enabled"

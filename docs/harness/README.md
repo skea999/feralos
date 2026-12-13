@@ -12,6 +12,7 @@
 | [building.md](building.md) | Where to put the compiled `skea_harness` binary so it stays gitignored |
 | [development.md](development.md) | How to code the harness — module structure, key patterns, adding checks |
 | [commands.md](commands.md) | CLI reference for all `skea_harness` commands and MCP tools |
+| [vm-desktop.md](vm-desktop.md) | Container desktop over VNC (Alpine 3.24) — env knobs, noVNC bridge, agent tools |
 | [debug_run.md](debug_run.md) | `tests/debug_run/` — boot existing run without reinstall, auto-detect latest, LUKS inject |
 
 ## Quick links

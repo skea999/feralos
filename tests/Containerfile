@@ -1,0 +1,49 @@
+# FeralOS container runtime for the harness + debug_run desktop flow.
+# Alpine 3.24; the desktop is visible over native QEMU VNC (no X stack):
+#   -device virtio-gpu-pci -display egl-headless,gl=on -vnc 127.0.0.1:0
+# (virtio-vga-gl SEGFAULTS on Alpine 3.24 QEMU 11.0.5 — device init crash).
+# TPM: Alpine's swtpm never completes the QEMU CMD_SET_DATAFD ctrl
+# handshake → container runs carry SKEA_NO_TPM=1 (fixtures with
+# enableTPM: false never use the guest TPM; docs/harness/vm-desktop.md).
+# Orchestration = the harness itself (SKEA_VNC=1); no start script.
+# Agent tools = feralos-novnc shot|input (QMP screendump / input-send-event).
+# Host requirements: /dev/kvm (mandatory — software rendering is too slow)
+# and /dev/dri/renderD128 (the egl-headless GL surface).
+FROM alpine:3.24
+
+RUN apk update \
+ && apk add --no-cache \
+      qemu-system-x86_64 \
+      qemu-img \
+      qemu-hw-display-virtio-gpu \
+      qemu-hw-display-virtio-gpu-pci \
+      qemu-hw-display-virtio-vga \
+      qemu-ui-egl-headless \
+      qemu-ui-opengl \
+      virglrenderer \
+      mesa \
+      mesa-gl \
+      mesa-egl \
+      mesa-gbm \
+      mesa-dri-gallium \
+      ovmf \
+      xorriso \
+      go \
+      openssh-client \
+      socat \
+ && rm -rf /var/cache/apk/* /tmp/* /usr/share/man/*
+
+# noVNC web client, pinned; the Go bridge (tests/novnc) serves it and the
+# QMP agent tools live in the same binary.
+ADD https://github.com/novnc/noVNC/archive/refs/tags/v1.7.0.tar.gz /tmp/novnc.tgz
+RUN echo "b1003a11b6e6e8d8f7f5e5586daae7f8ca651d8aee0aa155ff9ac841c48f52c6  /tmp/novnc.tgz" | sha256sum -c - \
+ && mkdir -p /usr/share/novnc \
+ && tar -xzf /tmp/novnc.tgz -C /usr/share/novnc --strip-components=1 \
+ && rm /tmp/novnc.tgz
+
+# feralos-novnc prebuilt (serve | shot | input) — no runtime Go build.
+COPY tests/novnc/ /src/novnc/
+RUN cd /src/novnc && GOFLAGS=-buildvcs=false go build -o /usr/local/bin/feralos-novnc . \
+ && rm -rf /src/novnc
+
+ENV SKEA_NOVNC=/usr/local/bin/feralos-novnc
