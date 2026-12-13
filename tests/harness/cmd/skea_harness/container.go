@@ -26,8 +26,8 @@ import (
 var containerImage = "feralos-run-debian"
 
 // hostKVMgid looks up a host group id (kvm/render) — empty when absent.
-func envOrDefault(key, def string) string {
-	if v := os.Getenv(key); v != "" {
+func pathOrDefault(v, def string) string {
+	if v != "" {
 		return v
 	}
 	return def
@@ -40,11 +40,16 @@ type harnessConfig struct {
 	Image         string `yaml:"image"`
 	ArtifactsDir  string `yaml:"artifactsDir"`
 	Variables     string `yaml:"variables"`
+	SelftestPath  string `yaml:"selftestPath"`
+	RulesPath     string `yaml:"selftestRulesPath"`
+	NovncPath     string `yaml:"novncPath"`
 	VNC           bool   `yaml:"vnc"`
 	VNCBind       string `yaml:"vncBind"`
+	VNCDisplay    string `yaml:"vncDisplay"`
 	VNCHostPort   string `yaml:"vncHostPort"`
 	NoVNCHostPort string `yaml:"novncHostPort"`
 	QemuKeymap    string `yaml:"qemuKeymap"`
+	QemuDisplay   string `yaml:"qemuDisplay"`
 	VGADevice     string `yaml:"vgaDevice"`
 	QemuExtraArgs string `yaml:"qemuExtraArgs"`
 }
@@ -151,15 +156,12 @@ func reexecInContainer(args []string) (bool, error) {
 		"-v", repoRoot + ":" + repoRoot,
 		"-w", cwd,
 		"-e", "SKEA_IN_CONTAINER=1",
-		"-e", "SKEA_SELFTEST=/usr/local/bin/feralos-selftest",
-		"-e", "SKEA_SELFTEST_RULES=" + repoRoot + "/src/variables/internal_rules.yaml",
-		"-e", "SKEA_NOVNC=/usr/local/bin/feralos-novnc",
+		"-e", "SKEA_SELFTEST=" + pathOrDefault(cfg.SelftestPath, "/usr/local/bin/feralos-selftest"),
+		"-e", "SKEA_SELFTEST_RULES=" + pathOrDefault(cfg.RulesPath, repoRoot+"/src/variables/internal_rules.yaml"),
+		"-e", "SKEA_NOVNC=" + pathOrDefault(cfg.NovncPath, "/usr/local/bin/feralos-novnc"),
 	}
-	for _, kv := range os.Environ() {
-		if strings.HasPrefix(kv, "SKEA_") {
-			dockerArgs = append(dockerArgs, "-e", kv)
-		}
-	}
+	// NO host SKEA_* passthrough: every knob lives in config.yaml — the env
+	// is only the INTERNAL transport the re-exec fills from the config below
 	for _, g := range []string{"kvm", "render"} {
 		if gid := hostKVMgid(g); gid != "" {
 			dockerArgs = append(dockerArgs, "--group-add", gid)
@@ -169,16 +171,17 @@ func reexecInContainer(args []string) (bool, error) {
 	if cfg.VNC {
 		hostVNC := cfg.VNCHostPort
 		if hostVNC == "" {
-			hostVNC = envOrDefault("SKEA_VNC_HOST_PORT", "5900")
+			hostVNC = "5900"
 		}
 		hostNovnc := cfg.NoVNCHostPort
 		if hostNovnc == "" {
-			hostNovnc = envOrDefault("SKEA_NOVNC_HOST_PORT", "6080")
+			hostNovnc = "6080"
 		}
 		dockerArgs = append(dockerArgs,
 			"-p", "127.0.0.1:"+hostVNC+":5900",
 			"-p", "127.0.0.1:"+hostNovnc+":6080",
-			"-e", "SKEA_VNC_BIND="+envOrDefault("SKEA_VNC_BIND", cfg.VNCBind),
+			"-e", "SKEA_VNC_BIND="+cfg.VNCBind,
+			"-e", "SKEA_VNC_DISPLAY="+cfg.VNCDisplay,
 			"-e", "SKEA_VNC=1")
 		if cfg.QemuKeymap != "" {
 			dockerArgs = append(dockerArgs, "-e", "SKEA_QEMU_KEYMAP="+cfg.QemuKeymap)
@@ -195,6 +198,9 @@ func reexecInContainer(args []string) (bool, error) {
 	}
 	if vga != "" {
 		dockerArgs = append(dockerArgs, "-e", "SKEA_QEMU_VGA_DEVICE="+vga)
+	}
+	if cfg.QemuDisplay != "" {
+		dockerArgs = append(dockerArgs, "-e", "SKEA_QEMU_DISPLAY="+cfg.QemuDisplay)
 	}
 	if cfg.QemuExtraArgs != "" {
 		dockerArgs = append(dockerArgs, "-e", "SKEA_QEMU_EXTRA_ARGS="+cfg.QemuExtraArgs)

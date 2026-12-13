@@ -1,27 +1,33 @@
-# The harness launch configuration — everything the container flow needs.
-# `skea_harness run` (host) re-executes inside this image with these values;
-# explicit CLI flags (-f, -artifacts-root ...) still win over the file.
-# the container distro: alpine (tests/Containerfile.alpine) or debian
-# (tests/Containerfile.debian) — the Debian pair (QEMU+swtpm) is the
-# host-proven TPM path
-distro: debian
-image: feralos-run-debian
+# The harness + debug_run launch configuration — EVERY knob lives here, no
+# environment variables as a user interface (only the internal
+# SKEA_IN_CONTAINER marker stays an env, set by the re-exec itself).
+# `skea_harness run` and `feralos-debug-run` (host) re-execute inside this
+# image with these values; explicit CLI flags (-f, -artifacts-root,
+# --run-dir...) still win over the file.
+
+# distro: alpine (tests/Containerfile.alpine) or debian
+# (tests/Containerfile.debian). debian = the host-proven TPM+GPU pair.
+distro: alpine
+image: feralos-run-alpine
 artifactsDir: tests/artifacts/harness
 variables: tests/fixtures/variables/btrfs_standard_niriashell_dinit.yaml
+
+# paths the container flow needs (repo-relative; empty = the baked defaults)
+selftestPath: ""       # empty = /usr/local/bin/feralos-selftest (baked)
+selftestRulesPath: ""  # empty = <repo>/src/variables/internal_rules.yaml
+novncPath: ""          # empty = /usr/local/bin/feralos-novnc (baked)
 
 # the desktop flow
 vnc: true
 vncBind: 0.0.0.0        # 127.0.0.1 = loopback only (no port publish needed in-container)
+vncDisplay: "0"         # the QEMU -vnc display N (port 5900+N)
 vncHostPort: 15901      # host-side port → container 5900
 novncHostPort: 16081    # host-side port → container 6080 (browser: /vnc.html)
 qemuKeymap: it
 
-# Alpine fact (spike 2026-12-13): virtio-vga-gl segfaults (→ virtio-gpu-gl-pci).
-# TPM: ALWAYS present in every run (swtpm passed even when unused — the
-# documented harness behavior). noTPM exists in the harness as an opt-in
-# env only; the config never sets it.
+# the QEMU knobs
+# qemuDisplay: empty = the harness default (egl-headless,gl=on; debug_run: egl-headless)
 # vgaDevice: empty = the per-distro default (debian = virtio-vga-gl, the
 # host-proven device; alpine = virtio-gpu-gl-pci — its virtio-vga-gl module
 # segfaults). Override here only for debugging.
-# vgaDevice: virtio-gpu-gl-pci
 qemuExtraArgs: "-device qemu-xhci -device usb-tablet"
