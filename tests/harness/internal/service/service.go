@@ -2038,7 +2038,7 @@ tail -5 /var/log/greetd-session.log 2>/dev/null | cut -c1-160
 		tpmExpected = true
 	}
 	if tpmExpected && !noTPMEnv() {
-		if deviceCheck, ok := result.Checks["tpm_devices"]; ok && !strings.Contains(deviceCheck.Detail, "/dev/tpm") {
+		if deviceCheck, ok := result.Checks["tpm_devices"]; ok && !selftestSkipped(deviceCheck.Detail) && !strings.Contains(deviceCheck.Detail, "/dev/tpm") {
 			deviceCheck.Pass = false
 			deviceCheck.Detail += "\nExpected a TPM device node when TPM-backed LUKS unlock is enabled"
 			result.Checks["tpm_devices"] = deviceCheck

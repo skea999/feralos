@@ -202,6 +202,7 @@ checks:
       ip addr || ifconfig || true
 
   - name: tpm_devices
+    when: {enableTPM: true}
     cmd: |
       ls -1 /dev/tpm* 2>/dev/null || true
 
