@@ -61,6 +61,11 @@ func run(args []string) error {
 		}
 		return printJSON(result)
 	case "run":
+		// everything via the container QEMU (never the host's): the host
+		// invocation re-executes itself inside the tests/Containerfile image
+		if reran, err := reexecInContainer(args); reran {
+			return err
+		}
 		cfg, err := parseRunArgs(args[1:], repoRoot, artifactsRoot)
 		if err != nil {
 			return err
