@@ -174,8 +174,12 @@ func reexecInContainer(args []string) (bool, error) {
 		}
 		fmt.Printf("[INFO] VNC on 127.0.0.1:%s — browser: 127.0.0.1:%s/vnc.html\n", hostVNC, hostNovnc)
 	}
-	if cfg.VGADevice != "" {
-		dockerArgs = append(dockerArgs, "-e", "SKEA_QEMU_VGA_DEVICE="+cfg.VGADevice)
+	vga := cfg.VGADevice
+	if vga == "" && distro == "alpine" {
+		vga = "virtio-gpu-gl-pci"
+	}
+	if vga != "" {
+		dockerArgs = append(dockerArgs, "-e", "SKEA_QEMU_VGA_DEVICE="+vga)
 	}
 	if cfg.QemuExtraArgs != "" {
 		dockerArgs = append(dockerArgs, "-e", "SKEA_QEMU_EXTRA_ARGS="+cfg.QemuExtraArgs)

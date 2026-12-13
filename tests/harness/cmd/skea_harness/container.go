@@ -185,8 +185,16 @@ func reexecInContainer(args []string) (bool, error) {
 		}
 		fmt.Printf("[INFO] VNC on 127.0.0.1:%s — browser: 127.0.0.1:%s/vnc.html\n", hostVNC, hostNovnc)
 	}
-	if cfg.VGADevice != "" {
-		dockerArgs = append(dockerArgs, "-e", "SKEA_QEMU_VGA_DEVICE="+cfg.VGADevice)
+	// the GL VGA device: the DEFAULT is per-distro — debian keeps the
+	// host-proven virtio-vga-gl; alpine 3.24's virtio-vga-gl module
+	// SEGFAULTS (gdb-proven) → virtio-gpu-gl-pci there. The config value
+	// (vgaDevice) always wins.
+	vga := cfg.VGADevice
+	if vga == "" && distro == "alpine" {
+		vga = "virtio-gpu-gl-pci"
+	}
+	if vga != "" {
+		dockerArgs = append(dockerArgs, "-e", "SKEA_QEMU_VGA_DEVICE="+vga)
 	}
 	if cfg.QemuExtraArgs != "" {
 		dockerArgs = append(dockerArgs, "-e", "SKEA_QEMU_EXTRA_ARGS="+cfg.QemuExtraArgs)

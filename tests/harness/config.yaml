@@ -20,5 +20,8 @@ qemuKeymap: it
 # TPM: ALWAYS present in every run (swtpm passed even when unused — the
 # documented harness behavior). noTPM exists in the harness as an opt-in
 # env only; the config never sets it.
-vgaDevice: virtio-gpu-gl-pci
+# vgaDevice: empty = the per-distro default (debian = virtio-vga-gl, the
+# host-proven device; alpine = virtio-gpu-gl-pci — its virtio-vga-gl module
+# segfaults). Override here only for debugging.
+# vgaDevice: virtio-gpu-gl-pci
 qemuExtraArgs: "-device qemu-xhci -device usb-tablet"
