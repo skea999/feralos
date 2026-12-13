@@ -1865,14 +1865,16 @@ tail -5 /var/log/greetd-session.log 2>/dev/null | cut -c1-160
 				out, derr = guest.Output(verifyCtx, guestOpts, "/usr/local/share/feralos-selftest/feralos-selftest --context=/usr/local/share/feralos-selftest/context.json --rules=/usr/local/share/feralos-selftest/internal_rules.yaml --json")
 				if derr == nil {
 					// 3. the merge: the JSON rows into the checks map; the
-					//    migrated names leave the harness map
+					//    migrated names leave the harness map. The stdout =
+					//    ONLY the JSON (--json machine-only; the LastIndex
+					//    hack once anchored inside a "[[+" detail — run
+					//    23-55-23Z, the parse died on the dinitctl markers)
 					var rows []struct {
 						Name   string `json:"name"`
 						Status string `json:"status"`
 						Detail string `json:"detail"`
 					}
-					start := strings.LastIndex(string(out), "[")
-					if jerr := json.Unmarshal([]byte(string(out)[start:]), &rows); jerr != nil {
+					if jerr := json.Unmarshal(out, &rows); jerr != nil {
 						derr = jerr
 					} else {
 						for _, row := range rows {
