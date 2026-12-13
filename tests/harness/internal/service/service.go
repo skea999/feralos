@@ -4066,9 +4066,17 @@ func serialLogHasPrompt(path, needle string, minOffset int64) bool {
 		return false
 	}
 	dataStr := string(data)
-	// Check for LUKS prompt — may be interleaved with kernel output.
-	// Look for "Enter passphrase" + "luks" separately (not continuous).
-	if strings.Contains(dataStr, "Enter passphrase") && strings.Contains(dataStr, "luks") {
+	// Check for LUKS prompt — the serial console may interleave kernel
+	// output ANYWHERE inside the text, including MID-WORD (run
+	// 2026-12-13T03-29-26Z: `Enter pas[ 2.615983] booster: blkinfo …
+	// sphrase for luks-…` — the intact "Enter passphrase" never existed,
+	// the old whole-word split-check missed it, NO injection fired, booster
+	// hit its 180s root timeout and the run died at the SSH gate). Fire on
+	// fragments that ONLY a real passphrase prompt produces: any single
+	// interleaving break leaves at least one of them intact.
+	if strings.Contains(dataStr, "passphrase for luks-") ||
+		strings.Contains(dataStr, "sphrase for luks-") ||
+		strings.Contains(dataStr, "Enter passphrase") {
 		return true
 	}
 	return strings.Contains(dataStr, needle)
