@@ -7,7 +7,7 @@
 # their own loader.
 FROM ubuntu:24.04 AS qemu-src
 RUN apt-get update && DEBIAN_FRONTEND=noninteractive apt-get install -y --no-install-recommends \
-      qemu-system-x86 swtpm && rm -rf /var/lib/apt/lists/*
+      qemu-system-x86 qemu-system-gui swtpm && rm -rf /var/lib/apt/lists/*
 # bundle the full ldd closure of both binaries + the qemu data files
 RUN mkdir -p /out/lib /out/qemu /out/bin \
  && for bin in /usr/bin/qemu-system-x86_64 /usr/bin/swtpm; do \
@@ -15,7 +15,7 @@ RUN mkdir -p /out/lib /out/qemu /out/bin \
       cp -L "$bin" /out/bin/; \
     done \
  && cp -L /lib64/ld-linux-x86-64.so.2 /out/lib/ \
- && cp -a /usr/lib/x86_64-linux-gnu/qemu /out/qemu \
+  && cp -a /usr/lib/x86_64-linux-gnu/qemu/. /out/qemu/ \
  && cp -a /usr/share/qemu/. /out/share-qemu/ \
  && cp -a /usr/share/seabios/. /out/share-qemu/ \
  && cp -a /usr/lib/ipxe/qemu/. /out/share-qemu/
