@@ -603,16 +603,13 @@ func buildTargetArgs(cfg targetArgsInput) []string {
 		}
 	}
 
-	// Always pass swtpm — binaries need /dev/tpmrm0 (SKEA_NO_TPM=1: the
-	// container flow — Alpine's swtpm never completes the CMD_SET_DATAFD
-	// ctrl handshake and the whole QEMU init stalls)
-	if os.Getenv("SKEA_NO_TPM") != "1" {
-		args = append(args,
-			"-chardev", "socket,id=chrtpm,path="+cfg.TPMControlPath,
-			"-tpmdev", "emulator,id=tpm0,chardev=chrtpm",
-			"-device", "tpm-tis,tpmdev=tpm0",
-		)
-	}
+	// Always pass swtpm — binaries need /dev/tpmrm0 (no opt-out: the TPM is
+	// present in EVERY run, owner directive 2026-12-13)
+	args = append(args,
+		"-chardev", "socket,id=chrtpm,path="+cfg.TPMControlPath,
+		"-tpmdev", "emulator,id=tpm0,chardev=chrtpm",
+		"-device", "tpm-tis,tpmdev=tpm0",
+	)
 
 	if cfg.EnableKVM {
 		args = append(args, "-enable-kvm")

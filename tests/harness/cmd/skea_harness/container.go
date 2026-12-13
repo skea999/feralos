@@ -44,7 +44,6 @@ type harnessConfig struct {
 	VNCHostPort   string `yaml:"vncHostPort"`
 	NoVNCHostPort string `yaml:"novncHostPort"`
 	QemuKeymap    string `yaml:"qemuKeymap"`
-	NoTPM         bool   `yaml:"noTPM"`
 	VGADevice     string `yaml:"vgaDevice"`
 	QemuExtraArgs string `yaml:"qemuExtraArgs"`
 }
@@ -172,11 +171,6 @@ func reexecInContainer(args []string) (bool, error) {
 			dockerArgs = append(dockerArgs, "-e", "SKEA_QEMU_KEYMAP="+cfg.QemuKeymap)
 		}
 		fmt.Printf("[INFO] VNC on 127.0.0.1:%s — browser: 127.0.0.1:%s/vnc.html\n", hostVNC, hostNovnc)
-	}
-	// TPM = ALWAYS present in every run; SKEA_NO_TPM is an explicit
-	// opt-in env only (the config never sets it)
-	if cfg.NoTPM {
-		dockerArgs = append(dockerArgs, "-e", "SKEA_NO_TPM=1")
 	}
 	if cfg.VGADevice != "" {
 		dockerArgs = append(dockerArgs, "-e", "SKEA_QEMU_VGA_DEVICE="+cfg.VGADevice)

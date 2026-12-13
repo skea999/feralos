@@ -781,24 +781,22 @@ func (service *Service) RunInstall(ctx context.Context, cfg *RunConfig) (RunResu
 	}
 
 	stopTPM := false
-	if !noTPMEnv() {
-		if tpmErr := qemu.StartSoftwareTPM(&qemu.SoftwareTPMConfig{
-			SocketPath:   tpmSocketPath,
-			ControlPath:  tpmControlPath,
-			StateDir:     tpmStateDir,
-			PIDFile:      tpmPIDPath,
-			LogPath:      tpmLogPath,
-			StartTimeout: 10 * time.Second,
-		}); tpmErr != nil {
-			return RunResult{}, tpmErr
-		}
-		stopTPM = true
-		defer func() {
-			if stopTPM {
-				_ = qemu.StopSoftwareTPM(tpmPIDPath)
-			}
-		}()
+	if tpmErr := qemu.StartSoftwareTPM(&qemu.SoftwareTPMConfig{
+		SocketPath:   tpmSocketPath,
+		ControlPath:  tpmControlPath,
+		StateDir:     tpmStateDir,
+		PIDFile:      tpmPIDPath,
+		LogPath:      tpmLogPath,
+		StartTimeout: 10 * time.Second,
+	}); tpmErr != nil {
+		return RunResult{}, tpmErr
 	}
+	stopTPM = true
+	defer func() {
+		if stopTPM {
+			_ = qemu.StopSoftwareTPM(tpmPIDPath)
+		}
+	}()
 
 	stateStore := runstate.New(cfg.ArtifactsRoot)
 	active := runstate.ActiveRun{
@@ -844,9 +842,7 @@ func (service *Service) RunInstall(ctx context.Context, cfg *RunConfig) (RunResu
 	// swtpm to runner — binaries need /dev/tpmrm0 during install
 	// (SKEA_NO_TPM=1: the container flow — Alpine swtpm never completes the
 	// CMD_SET_DATAFD handshake; the guest install doesn't need TPM devices)
-	if !noTPMEnv() {
-		runnerArgs = append(runnerArgs, tpmQEMUArgs(tpmControlPath)...)
-	}
+	runnerArgs = append(runnerArgs, tpmQEMUArgs(tpmControlPath)...)
 
 	phase(1, "boot runner")
 	runnerInstance, err := qemu.Start(ctx, &qemu.LaunchConfig{
@@ -1051,7 +1047,7 @@ fi
 	// CMD_SHUTDOWN to swtpm, causing swtpm to exit and remove the ctrl
 	// socket. Restart swtpm (preserving tpm-state/) before booting the
 	// target so it can reconnect to the ctrl socket.
-	if cfg.shouldBootInstalledTarget() && !noTPMEnv() {
+	if cfg.shouldBootInstalledTarget() {
 		if err := qemu.StartSoftwareTPM(&qemu.SoftwareTPMConfig{
 			SocketPath:   tpmSocketPath,
 			ControlPath:  tpmControlPath,
@@ -1220,7 +1216,7 @@ func (service *Service) bootAndVerifyTarget(ctx context.Context, cfg *RunConfig,
 				"-device", "virtio-blk-pci,drive=targetdisk2,bootindex=2",
 			)
 		}
-		if includeTPM && !noTPMEnv() {
+		if includeTPM {
 			// QEMU 10 tpmdev emulator connects to the swtpm --ctrl socket (not
 			// the --server socket). QEMU provides its data fd via CMD_SET_DATAFD.
 			args = append(args, tpmQEMUArgs(filepath.Join(runDir, "tpm.sock.ctrl"))...)
@@ -1420,20 +1416,18 @@ func (service *Service) bootAndVerifyTarget(ctx context.Context, cfg *RunConfig,
 	tpmStateDir := filepath.Join(runDir, "tpm-state")
 	tpmPIDPath := filepath.Join(runDir, "tpm.pid")
 	_ = qemu.StopSoftwareTPM(tpmPIDPath)
-	if !noTPMEnv() {
-		if tpmRestartErr := qemu.StartSoftwareTPM(&qemu.SoftwareTPMConfig{
-			SocketPath:   tpmSocketPath,
-			ControlPath:  tpmControlPath,
-			StateDir:     tpmStateDir,
-			PIDFile:      tpmPIDPath,
-			LogPath:      tpmLogPath,
-			StartTimeout: 10 * time.Second,
-		}); tpmRestartErr != nil {
-			active.Status = statusFailed
-			active.Error = fmt.Sprintf("restart swtpm for verification: %s", tpmRestartErr.Error())
-			_ = stateStore.Save(active)
-			return RunResult{}, fmt.Errorf("restart swtpm for verification: %w", tpmRestartErr)
-		}
+	if tpmRestartErr := qemu.StartSoftwareTPM(&qemu.SoftwareTPMConfig{
+		SocketPath:   tpmSocketPath,
+		ControlPath:  tpmControlPath,
+		StateDir:     tpmStateDir,
+		PIDFile:      tpmPIDPath,
+		LogPath:      tpmLogPath,
+		StartTimeout: 10 * time.Second,
+	}); tpmRestartErr != nil {
+		active.Status = statusFailed
+		active.Error = fmt.Sprintf("restart swtpm for verification: %s", tpmRestartErr.Error())
+		_ = stateStore.Save(active)
+		return RunResult{}, fmt.Errorf("restart swtpm for verification: %w", tpmRestartErr)
 	}
 
 	// Verification boot — boot with TPM, check LUKS auto-unlock
@@ -2037,7 +2031,7 @@ tail -5 /var/log/greetd-session.log 2>/dev/null | cut -c1-160
 	if bindingCheck, ok := result.Checks["clevis_bindings"]; ok && strings.Contains(bindingCheck.Detail, "tpm2") {
 		tpmExpected = true
 	}
-	if tpmExpected && !noTPMEnv() {
+	if tpmExpected {
 		if deviceCheck, ok := result.Checks["tpm_devices"]; ok && !selftestSkipped(deviceCheck.Detail) && !strings.Contains(deviceCheck.Detail, "/dev/tpm") {
 			deviceCheck.Pass = false
 			deviceCheck.Detail += "\nExpected a TPM device node when TPM-backed LUKS unlock is enabled"
@@ -2710,15 +2704,6 @@ func extractLsattrSection(detail, dir string) string {
 // nix-less install).
 func selftestSkipped(detail string) bool {
 	return detail == "when: not applicable on this install"
-}
-
-// noTPMEnv — SKEA_NO_TPM=1: skip the swtpm spawn and the target TPM device
-// (the container flow — Alpine's swtpm build never completes the QEMU
-// CMD_SET_DATAFD ctrl handshake, the whole QEMU init stalls). Fixtures with
-// enableTPM: false never use the guest TPM; the tpm_devices check stays
-// off (no tpmdev args → no "TPM expected" content in booster/clevis).
-func noTPMEnv() bool {
-	return os.Getenv("SKEA_NO_TPM") == "1"
 }
 
 // envOr reads an env var with a default (the container flow knobs).
