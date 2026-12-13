@@ -16,7 +16,8 @@ RUN mkdir -p /out/lib /out/qemu /out/bin \
     done \
  && cp -L /lib64/ld-linux-x86-64.so.2 /out/lib/ \
  && cp -a /usr/lib/x86_64-linux-gnu/qemu /out/qemu \
- && cp -a /usr/share/qemu /out/share-qemu
+ && cp -a /usr/share/qemu/. /out/share-qemu/ \
+ && cp -a /usr/share/seabios/. /out/share-qemu/
 
 FROM alpine:3.24
 
@@ -80,3 +81,4 @@ ENV SKEA_NOVNC=/usr/local/bin/feralos-novnc
 RUN addgroup -g 1000 feralos && adduser -D -u 1000 -G feralos feralos \
  && mkdir -p /home/skem/Progetti/feralos && chown feralos:feralos /home/skem/Progetti/feralos
 USER feralos
+
