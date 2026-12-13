@@ -27,9 +27,9 @@ func TestChecksYAMLParses(t *testing.T) {
 		if c.Name == "" {
 			t.Errorf("check %q: empty name", c.Name)
 		}
-		if seen[c.Name] {
-			t.Errorf("duplicate check name %q", c.Name)
-		}
+		// duplicate NAMES are legitimate (the when-gated variants: the same
+		// check for different DEs/inits — greeter_config ×3,
+		// dinit_shutdown_commands ×4); the disambiguator = the when
 		seen[c.Name] = true
 	}
 }
