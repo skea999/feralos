@@ -34,3 +34,9 @@ Runtime closure (ldd-proven, 2026-12-13): `libswtpm_libtpms.so.0 libtpms.so.0` (
 - gcompat must stay in the image; a Debian swtpm ABI change (soname bump) fails at the COPY/build — caught at build time, not runtime.
 - The vendored swtpm writes its state with Debian uid semantics — same uid 1000 runtime as the rest of the image.
 - If a future Alpine swtpm fixes the handshake, the multi-stage can be dropped (supersede this ADR).
+
+## Finding (2026-12-13, later runs): the container TPM saga closed, the GL tradeoff recorded
+
+- The swtpm hunt was a FALSE trail: the harness-exact swtpm invocation (`--flags not-need-init,startup-clear`, no `--server`) makes the CMD_SET_DATAFD handshake work in-container on QEMU 11 + swtpm 0.10.2 (my manual probes used wrong flags). TPM = unconditional, nothing to exclude, nothing vendored.
+- The REAL container-vs-host delta = the GL stack: the vendored QEMU cannot use the HOST's Mesa driver closure (the dri `dri.so` stack cannot be vendored piecemeal). In-container = **SOFTWARE GL by design** (`LIBGL_ALWAYS_SOFTWARE=1` in the images): niri runs via the in-guest software renderer (compositor live, outputs present), and the 3 render-sensitive checks (niri_screenshot, the wlr portal pair) are the honest cost. Hardware GL for the guest virgl = the HOST runs (164/164).
+- Options for hardware GL in-container (NOT chosen — open): vendor the full Mesa driver stack (the dri closure) or mount the host mesa libs (rejected: host components).
