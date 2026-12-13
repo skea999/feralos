@@ -19,9 +19,11 @@ import (
 	"os/exec"
 	"path/filepath"
 	"strings"
+
+	"gopkg.in/yaml.v3"
 )
 
-const containerImage = "feralos-run"
+var containerImage = "feralos-run"
 
 // hostKVMgid looks up a host group id (kvm/render) — empty when absent.
 func envOrDefault(key, def string) string {
@@ -29,6 +31,41 @@ func envOrDefault(key, def string) string {
 		return v
 	}
 	return def
+}
+
+// harnessConfig = tests/harness/config.yaml (the launch knobs; see the
+// file header). Empty strings = the re-exec defaults apply.
+type harnessConfig struct {
+	Image         string `yaml:"image"`
+	ArtifactsDir  string `yaml:"artifactsDir"`
+	Variables     string `yaml:"variables"`
+	VNC           bool   `yaml:"vnc"`
+	VNCBind       string `yaml:"vncBind"`
+	VNCHostPort   string `yaml:"vncHostPort"`
+	NoVNCHostPort string `yaml:"novncHostPort"`
+	QemuKeymap    string `yaml:"qemuKeymap"`
+	NoTPM         bool   `yaml:"noTPM"`
+	VGADevice     string `yaml:"vgaDevice"`
+	QemuExtraArgs string `yaml:"qemuExtraArgs"`
+}
+
+func loadHarnessConfig(repoRoot string) harnessConfig {
+	var cfg harnessConfig
+	b, err := os.ReadFile(filepath.Join(repoRoot, "tests", "harness", "config.yaml"))
+	if err != nil {
+		return cfg // no file = all defaults
+	}
+	_ = yaml.Unmarshal(b, &cfg)
+	return cfg
+}
+
+func hasFlag(args []string, name string) bool {
+	for _, a := range args {
+		if a == name || strings.HasPrefix(a, name+"=") {
+			return true
+		}
+	}
+	return false
 }
 
 func hostKVMgid(group string) string {
@@ -61,9 +98,6 @@ func reexecInContainer(args []string) (bool, error) {
 	if wdErr != nil {
 		return true, wdErr
 	}
-	// the REPO ROOT on the host (walk up for the harness module marker):
-	// the bind mount = the repo at the IDENTICAL host path (qcow2 backing
-	// files carry absolute paths), while the workdir stays the caller's cwd.
 	repoRoot := cwd
 	for {
 		if _, statErr := os.Stat(filepath.Join(repoRoot, "tests", "harness", "go.mod")); statErr == nil {
@@ -75,6 +109,19 @@ func reexecInContainer(args []string) (bool, error) {
 		}
 		repoRoot = parent
 	}
+	cfg := loadHarnessConfig(repoRoot)
+
+	// the workdir = the repo root (the fixture/artifact paths in the config
+	// are relative to it); -f/-artifacts-root from the config when the
+	// caller gave no explicit flags
+	if !hasFlag(args, "-f") && cfg.Variables != "" {
+		args = append(args, "-f", cfg.Variables)
+	}
+	if !hasFlag(args, "-artifacts-root") && cfg.ArtifactsDir != "" {
+		args = append(args, "-artifacts-root", filepath.Join(repoRoot, cfg.ArtifactsDir))
+	}
+	// the workdir = the caller's cwd (lives under the repo mount)
+	_ = cwd
 	// image present? else build once from tests/Containerfile (context = tests/)
 	if err := exec.Command("docker", "image", "inspect", containerImage).Run(); err != nil {
 		fmt.Println("[INFO] building the " + containerImage + " image (tests/Containerfile)...")
@@ -92,9 +139,6 @@ func reexecInContainer(args []string) (bool, error) {
 		"-v", repoRoot + ":" + repoRoot,
 		"-w", cwd,
 		"-e", "SKEA_IN_CONTAINER=1",
-		"-e", "SKEA_NO_TPM=1",
-		"-e", "SKEA_QEMU_VGA_DEVICE=virtio-gpu-gl-pci",
-		"-e", "SKEA_QEMU_EXTRA_ARGS=-device qemu-xhci -device usb-tablet",
 		"-e", "SKEA_SELFTEST=/usr/local/bin/feralos-selftest",
 		"-e", "SKEA_SELFTEST_RULES=" + repoRoot + "/src/variables/internal_rules.yaml",
 		"-e", "SKEA_NOVNC=/usr/local/bin/feralos-novnc",
@@ -109,16 +153,37 @@ func reexecInContainer(args []string) (bool, error) {
 			dockerArgs = append(dockerArgs, "--group-add", gid)
 		}
 	}
-	if os.Getenv("SKEA_VNC") == "1" {
-		// SKEA_VNC_HOST_PORT / SKEA_NOVNC_HOST_PORT: the host-side ports
-		// (defaults 5900/6080; override when another service holds them)
-		hostVNC := envOrDefault("SKEA_VNC_HOST_PORT", "5900")
-		hostNovnc := envOrDefault("SKEA_NOVNC_HOST_PORT", "6080")
+	// the desktop flow = config-driven (tests/harness/config.yaml)
+	if cfg.VNC {
+		hostVNC := cfg.VNCHostPort
+		if hostVNC == "" {
+			hostVNC = envOrDefault("SKEA_VNC_HOST_PORT", "5900")
+		}
+		hostNovnc := cfg.NoVNCHostPort
+		if hostNovnc == "" {
+			hostNovnc = envOrDefault("SKEA_NOVNC_HOST_PORT", "6080")
+		}
 		dockerArgs = append(dockerArgs,
 			"-p", "127.0.0.1:"+hostVNC+":5900",
 			"-p", "127.0.0.1:"+hostNovnc+":6080",
-			"-e", "SKEA_VNC_BIND=0.0.0.0")
+			"-e", "SKEA_VNC_BIND="+envOrDefault("SKEA_VNC_BIND", cfg.VNCBind),
+			"-e", "SKEA_VNC=1")
+		if cfg.QemuKeymap != "" {
+			dockerArgs = append(dockerArgs, "-e", "SKEA_QEMU_KEYMAP="+cfg.QemuKeymap)
+		}
 		fmt.Printf("[INFO] VNC on 127.0.0.1:%s — browser: 127.0.0.1:%s/vnc.html\n", hostVNC, hostNovnc)
+	}
+	if cfg.NoTPM {
+		dockerArgs = append(dockerArgs, "-e", "SKEA_NO_TPM=1")
+	}
+	if cfg.VGADevice != "" {
+		dockerArgs = append(dockerArgs, "-e", "SKEA_QEMU_VGA_DEVICE="+cfg.VGADevice)
+	}
+	if cfg.QemuExtraArgs != "" {
+		dockerArgs = append(dockerArgs, "-e", "SKEA_QEMU_EXTRA_ARGS="+cfg.QemuExtraArgs)
+	}
+	if cfg.Image != "" && containerImage == "feralos-run" && cfg.Image != containerImage {
+		containerImage = cfg.Image
 	}
 	dockerArgs = append(dockerArgs, containerImage, "/usr/local/bin/skea_harness")
 	dockerArgs = append(dockerArgs, args...)

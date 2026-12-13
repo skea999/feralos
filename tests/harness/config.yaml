@@ -1,0 +1,19 @@
+# The harness launch configuration — everything the container flow needs.
+# `skea_harness run` (host) re-executes inside this image with these values;
+# explicit CLI flags (-f, -artifacts-root ...) still win over the file.
+image: feralos-run
+artifactsDir: tests/artifacts/harness
+variables: tests/fixtures/variables/btrfs_standard_niriashell_dinit.yaml
+
+# the desktop flow
+vnc: true
+vncBind: 0.0.0.0        # 127.0.0.1 = loopback only (no port publish needed in-container)
+vncHostPort: 15901      # host-side port → container 5900
+novncHostPort: 16081    # host-side port → container 6080 (browser: /vnc.html)
+qemuKeymap: it
+
+# Alpine facts (spike 2026-12-13): swtpm CMD_SET_DATAFD never completes
+# (→ noTPM), virtio-vga-gl segfaults (→ virtio-gpu-gl-pci).
+noTPM: true
+vgaDevice: virtio-gpu-gl-pci
+qemuExtraArgs: "-device qemu-xhci -device usb-tablet"
