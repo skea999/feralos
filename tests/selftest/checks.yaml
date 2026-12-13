@@ -18,10 +18,17 @@
 # {{kernel_flavor}} {{disk_layout}} — substituted from
 # /opt/feralos/config.yaml before the exec.
 #
-# Migration ledger: this file starts with the UNCONDITIONAL core + the
-# dinit basics; the remaining builders migrate builder-by-builder (the
-# harness keeps executing whatever is NOT listed here — the hybrid is
-# always complete).
+# Migration ledger (owner 2026-12-13): COMPLETE — ALL verify_builders.go
+# builders are translated here (storage / boot / log / rest-usage /
+# greeter / security-stack / feature / dinit / desktop / session /
+# dbus-activation). The first 16 entries are the original migration seed
+# (kept byte-for-byte); everything below follows the builder order, with
+# per-DE payloads (greeter / niri / session stacks) and per-init variants
+# (dinit vs OpenRC) = one entry per variant, the `when` map disambiguates.
+# The harness-side checks NEVER migrate: oo7_pam_unlock, security_switches,
+# ssh_preflight, login_readiness, session_logs, final_disk_usage,
+# selftest_delivery, dbusprobe_delivery — plus veila_unlock_pam (it embeds
+# the per-install password; no placeholder exists).
 checks:
   - name: kernel_cmdline
     cmd: cat /etc/kernel/cmdline
@@ -95,3 +102,1528 @@ checks:
     scope: session
     run_as: user
     when: {desktopEnvironment: niriAshell}
+
+  # ============================================================
+  # buildStorageChecks (storage domain) — disk layout, fstab,
+  # subvolumes, swap/zswap, maintenance schedule, apk inventory.
+  # ============================================================
+  - name: storage_layout
+    cmd: |
+      printf '===blkid===\n'; blkid; printf '\n===mapper===\n'; ls -1 /dev/mapper/luks-* 2>/dev/null; printf '\n===mounts===\n'; grep ' / ' /proc/mounts; printf '\n===btrfs_show===\n'; btrfs filesystem show /; printf '\n===btrfs_usage===\n'; btrfs filesystem usage -T /
+
+  - name: fstab
+    cmd: |
+      cat /etc/fstab
+
+  - name: fstab_vs_mount
+    cmd: |
+      echo "=== FSTAB vs MOUNT COMPARISON ===" && for mp in $(awk '/btrfs/ && !/^#/ {print $2}' /etc/fstab | sort -u); do fstab_opts=$(awk -v mp="$mp" '$2==mp && /btrfs/ && !/^#/ {print $4}' /etc/fstab | head -1); mount_opts=$(awk -v mp="$mp" '$2==mp {print $4}' /proc/mounts | head -1); if [ -n "$fstab_opts" ] && [ -n "$mount_opts" ]; then echo "=== $mp ==="; echo "  fstab:  $fstab_opts"; echo "  mount:  $mount_opts"; for opt in $(echo "$fstab_opts" | tr ',' '\n' | sort); do if ! echo "$mount_opts" | tr ',' '\n' | grep -q "^${opt}$"; then echo "  MISSING in mount: $opt"; fi; done; for opt in $(echo "$mount_opts" | tr ',' '\n' | sort); do if ! echo "$fstab_opts" | tr ',' '\n' | grep -q "^${opt}$"; then echo "  EXTRA in mount: $opt"; fi; done; fi; done; echo "=== DONE ==="
+
+  - name: disk_schedule
+    cmd: |
+      test -x /etc/periodic/weekly/btrfs-trim && echo 'trim script OK' || echo 'trim script MISSING'; for pat in 'btrfs-trim' 'scrub start' 'btrbk run'; do n=$(grep -c "$pat" /etc/crontabs/root 2>/dev/null); echo "cron [$pat]: ${n:-0}"; done
+
+  - name: zswap_status
+    cmd: |
+      cat /sys/kernel/debug/zswap/ 2>/dev/null || cat /sys/module/zswap/parameters/enabled 2>/dev/null || echo 'zswap not available'
+
+  - name: swap_status
+    cmd: |
+      swapon -s 2>/dev/null || cat /proc/swaps 2>/dev/null || echo 'no swap active'
+
+  - name: apk_packages
+    cmd: |
+      apk info | sort
+
+  - name: lsattr_nocow
+    cmd: |
+      echo '=== NoCoW subvolume attributes ==='; for dir in /swap /srv /var/lib/ex /var/log /var/spool /var/tmp /nix/var/log; do echo "=== $dir ==="; lsattr -d "$dir" 2>&1; f=$(find "$dir" -type f 2>/dev/null | head -1); if [ -n "$f" ]; then lsattr "$f" 2>&1; else echo 'no files in dir'; fi; done; echo '=== Compressed subvolume attributes ==='; for dir in / /home /opt /root /tmp /var /var/lib/libvirt /var/lib/incus /var/lib/containerd /var/lib/docker /var/lib/containers /var/lib/vector /var/cache /var/opt /usr/local /boot /nix/store /nix/var/nix /nix/var/nix/build /btrbk; do echo "=== $dir ==="; lsattr -d "$dir" 2>&1; done
+
+  # ADR-013 R2 / btrbk 0.32 syntax: the config must PARSE (the old one had
+  # pre-0.32 options — run_as/compact/logdir/compare/keep_* — and btrbk
+  # refused it, so cron never created a single snapshot). dryrun performs
+  # the full flow minus write actions, as root, on the live btrfs.
+  - name: btrbk_config
+    cmd: |
+      btrbk -c /etc/btrbk/btrbk.conf dryrun >/dev/null 2>&1 && echo 'btrbk config valid (dryrun passed)' || echo 'btrbk config INVALID'
+
+  # The real thing: create a snapshot with OUR config (btrbk snapshot
+  # applies snapshot_preserve retention), then prove a new btrfs snapshot
+  # dir exists under /btrbk/snapshots on the @btrbk mount.
+  - name: btrbk_snapshot
+    cmd: |
+      before=$(ls -1 /btrbk/snapshots 2>/dev/null | wc -l)
+      btrbk -c /etc/btrbk/btrbk.conf snapshot >/dev/null 2>&1 || { echo 'FAIL: btrbk snapshot command failed'; exit 1; }
+      after=$(ls -1 /btrbk/snapshots 2>/dev/null | wc -l)
+      if [ "$after" -le "$before" ]; then echo "FAIL: no new snapshot (before=$before after=$after)"; exit 1; fi
+      new=$(ls -1t /btrbk/snapshots | head -1)
+      btrfs subvolume show "/btrbk/snapshots/$new" >/dev/null 2>&1 || { echo "FAIL: $new is not a btrfs snapshot"; exit 1; }
+      echo "btrbk snapshot OK: new btrfs snapshot '$new' (before=$before after=$after)"
+
+  # ============================================================
+  # buildBootChecks (boot/system domain) — kernel cmdline, booster/UKI
+  # artifacts, identity, TPM/clevis surface, services_status feed, sudo
+  # stack, less shim, conf.d dump. kernel_cmdline/hostname and the four
+  # config-file markers already live at the top (migrated first).
+  # ============================================================
+  - name: booster_conf
+    cmd: |
+      cat /etc/booster.yaml
+
+  - name: uki_artifacts
+    cmd: |
+      ls -lah /boot/efi/Alpine /boot/efi/EFI/BOOT || true
+
+  - name: booster_image
+    cmd: |
+      ls -lah /boot/booster-lts.img || true
+
+  - name: subvolumes
+    cmd: |
+      btrfs subvolume list / || true
+
+  - name: incus_packages
+    cmd: |
+      apk info | grep '^incus-feature' || true
+
+  - name: sshd_service
+    cmd: |
+      rc-update show | grep sshd || true
+
+  - name: installed_user
+    cmd: |
+      id {{user}}
+
+  - name: network_interfaces
+    cmd: |
+      ip addr || ifconfig || true
+
+  - name: tpm_devices
+    cmd: |
+      ls -1 /dev/tpm* 2>/dev/null || true
+
+  - name: clevis_packages
+    cmd: |
+      apk info | grep -E '^(bash|clevis|jose|luksmeta|tpm2-tools|tpm2-tss|tpm2-tss-tcti-device)$' || true
+
+  - name: clevis_bindings
+    cmd: |
+      for dev in $(blkid -o device -t TYPE=crypto_LUKS 2>/dev/null); do printf '===%s===\n' "$dev"; clevis luks list -d "$dev" 2>/dev/null || cryptsetup token list "$dev" || true; done
+
+  - name: confd_dump
+    cmd: |
+      for f in /etc/conf.d/*; do echo "===$f==="; cat "$f" 2>/dev/null; done; echo '===END==='
+
+  - name: sudo_installed
+    cmd: |
+      apk info | grep '^sudo-rs$' && echo 'sudo-rs installed' || echo 'sudo-rs not installed'
+
+  - name: sudo_wheel
+    cmd: |
+      grep '^%wheel' /etc/sudoers.d/wheel 2>/dev/null || echo 'no wheel sudoers config'
+
+  - name: sudoers_includedir
+    cmd: |
+      grep -q '^@includedir' /etc/sudoers && echo 'includedir enabled' || echo 'includedir disabled'
+
+  - name: sudo_works
+    cmd: |
+      sudo -n id 2>&1 || echo 'sudo requires password (expected for non-root)'
+
+  # less shim (feralos-aports less-dummy): /usr/bin/less is a wrapper
+  # script (NOT a symlink — moor rejects the hardcoded less flags tools
+  # pass to their pager: `-R -F -K --no-init` → "flag provided but not
+  # defined: -R", broke fish `history`). The wrapper drops every less
+  # flag and execs moor, which pages interactively on a TTY and passes
+  # content through on a pipe. Falsifiable, 5 assertions: package
+  # installed + regular file + moor dependency present + less flag set
+  # accepted (dropped by the wrapper) + content actually passes through
+  # (stdin, file operand, `--` form). moor parses args BEFORE any TTY
+  # check, so the flag test is a real discriminator even on the non-TTY
+  # verify SSH.
+  - name: less_dummy
+    cmd: |
+      fail=0
+      apk info -e less-dummy || { echo 'FAIL: less-dummy not installed'; exit 1; }
+      test -f /usr/bin/less && ! test -L /usr/bin/less || { echo 'FAIL: /usr/bin/less is not a regular file'; exit 1; }
+      apk info -e moor || { echo 'FAIL: moor not installed (less-dummy dependency)'; exit 1; }
+      out=$(printf 'shim-marker-123\n' | /usr/bin/less -R -F -K --no-init 2>&1) || { echo "FAIL: less flag set rejected: $out"; exit 1; }
+      [ -n "$out" ] || { echo 'FAIL: wrapper output empty'; exit 1; }
+      echo "$out" | grep -q 'shim-marker-123' || { echo "FAIL: stdin content lost: $out"; exit 1; }
+      printf 'file-marker-456\n' > /tmp/.less-test
+      out=$(/usr/bin/less /tmp/.less-test 2>&1) || { echo "FAIL: file operand rejected: $out"; exit 1; }
+      echo "$out" | grep -q 'file-marker-456' || { echo "FAIL: file content lost: $out"; exit 1; }
+      printf 'dash-marker-789\n' > /tmp/.less-test-dash
+      out=$(/usr/bin/less -- /tmp/.less-test-dash 2>&1) || { echo "FAIL: -- form rejected: $out"; exit 1; }
+      echo "$out" | grep -q 'dash-marker-789' || { echo "FAIL: -- content lost: $out"; exit 1; }
+      rm -f /tmp/.less-test /tmp/.less-test-dash
+      echo 'less shim OK: pkg+moor installed, regular file, less flags dropped, moor passthrough stdin+file+--'
+
+  # The ORIGINAL bug: fish `history` piped to $PAGER on a TTY and got
+  # an arg-parse error ("unexpected argument '-R'") instead of history.
+  # Guard: run fish history and fail on ANY arg-parse error text in the
+  # output (moor never produces this — the wrapper eats the flags).
+  - name: less_fish_history
+    cmd: |
+      fish -ic 'history' > /tmp/.fish-h.out 2>&1
+      if grep -q 'unexpected argument' /tmp/.fish-h.out; then echo 'FAIL: clap error in fish history output:'; cat /tmp/.fish-h.out; rm -f /tmp/.fish-h.out; exit 1; fi
+      rm -f /tmp/.fish-h.out
+      echo 'fish history clean (no clap error)'
+
+  # Bounded boot-wait before the snapshot: a slow boot oneshot (cold
+  # cache, image or key generation) can keep boot.target "not-started"
+  # for minutes — poll up to 180s, then snapshot as-is (the eval judges
+  # the final state).
+  - name: services_status
+    cmd: |
+      if [ -S /run/dinitctl ]; then i=0; while [ $i -lt 90 ]; do dinitctl list 2>/dev/null | grep -qE '^\[\[\+\] *boot' && break; sleep 2; i=$((i+1)); done; dinitctl list; else rc-status --all 2>/dev/null || rc-status 2>/dev/null; fi
+
+  # ============================================================
+  # buildLogChecks (logging domain) — vector/klogd chain.
+  # ============================================================
+  - name: vector_service
+    cmd: |
+      if [ -S /run/dinitctl ]; then dinitctl list 2>/dev/null | grep vector || test -e /etc/dinit.d/boot.d/vector && echo "vector (boot.d)" || test -e /lib/dinit.d/vector && echo "vector (service file)"; else rc-status boot 2>/dev/null | grep vector || rc-update show 2>/dev/null | grep vector || true; fi
+
+  - name: vector_logs
+    when: {enableDinit: true}
+    cmd: |
+      ls -la /var/log/vector*.log 2>/dev/null || echo 'no vector log files'
+
+  - name: vector_running
+    cmd: |
+      pgrep -f '/usr/bin/vector' 2>/dev/null && echo 'running' || echo 'vector not running'
+
+  - name: vector_diag
+    cmd: |
+      rc-status boot 2>/dev/null | grep vector; pgrep -la vector 2>/dev/null; ls -la /var/log/vector* 2>/dev/null; echo '===vector.log==='; cat /var/log/vector.log 2>/dev/null | tail -30; echo '===end==='; vector --version 2>&1 || true
+
+  - name: klogd_service
+    cmd: |
+      if [ -S /run/dinitctl ]; then dinitctl list 2>/dev/null | grep klogd || test -e /etc/dinit.d/boot.d/klogd && echo 'klogd (boot.d)'; else rc-status boot 2>/dev/null | grep klogd || rc-update show 2>/dev/null | grep klogd || echo 'klogd not wired'; grep -q 'klogd (vector)' /etc/init.d/klogd && echo 'klogd vector override file' || echo 'klogd override file MISSING'; fi
+
+  - name: klogd_running
+    cmd: |
+      pidof klogd >/dev/null 2>&1 && echo 'klogd running' || echo 'klogd not running'
+
+  - name: dmesg_saved
+    cmd: |
+      test -s /var/log/dmesg && grep -q 'Linux version' /var/log/dmesg && echo 'dmesg saved' || echo 'dmesg dump missing'
+
+  - name: kern_log
+    cmd: |
+      test -s /var/log/kern.log && echo "kern.log $(wc -l < /var/log/kern.log) lines" || echo 'kern.log empty'
+
+  - name: vector_validate
+    cmd: |
+      vector validate --skip-healthchecks /etc/vector/vector.yaml >/dev/null 2>&1 && echo 'vector config valid' || echo 'vector config INVALID'
+
+  # conf.d merge proof greps the DINIT wrapper — absent under OpenRC
+  # (vector-dinit is not installed there); the dir+README still are.
+  - name: vector_conf_d
+    when: {enableDinit: true}
+    cmd: |
+      test -d /etc/vector/conf.d && test -f /etc/vector/conf.d/README.md && grep -q 'conf.d' /usr/lib/dinit/vector && echo 'conf.d ready (dir + README + wrapper merge)' || echo 'conf.d INCOMPLETE'
+
+  - name: log_coverage
+    cmd: |
+      for f in messages auth.log daemon.log kern.log sudo.log firewalld.log wayle-session.log vector.log dmesg; do if [ -s /var/log/$f ]; then echo "$f: $(wc -l < /var/log/$f) lines"; else echo "$f: MISSING"; fi; done
+
+  # ADR-013 R1 regression guard: the sink FILES are configuration (shipped +
+  # owned by vector-config's post-install), the service wrapper creates
+  # nothing, and the generic logrotate rule has exactly one owner (the
+  # vendor fail2ban snippet is stubbed — two entries would make every daily
+  # run fail with "duplicate log entry").
+  - name: logging_config_packages
+    cmd: |
+      fail=0
+      for f in messages auth.log daemon.log kern.log sudo.log firewalld.log user-session.log; do
+        if [ -e "/var/log/$f" ]; then
+          o=$(stat -c %U "/var/log/$f" 2>/dev/null)
+          [ "$o" = vector ] || { echo "FAIL: /var/log/$f owner $o (want vector)"; fail=1; }
+        else
+          echo "FAIL: /var/log/$f missing (vector-config post-install)"; fail=1
+        fi
+      done
+      grep -q '/var/log/\*\.log' /etc/logrotate.d/feralos 2>/dev/null || { echo 'FAIL: /etc/logrotate.d/feralos generic rule missing'; fail=1; }
+      grep -qE '^[^#]*/var/log' /etc/logrotate.d/fail2ban 2>/dev/null && { echo 'FAIL: vendor fail2ban logrotate entry not stubbed'; fail=1; }
+      grep -qE '(chown|touch) ' /usr/lib/dinit/vector 2>/dev/null && { echo 'FAIL: vector wrapper creates configuration'; fail=1; }
+      [ $fail -eq 0 ] && echo 'logging config packages OK (sinks vector-owned, generic rule, wrapper config-free)'
+      exit $fail
+
+  # ============================================================
+  # buildRestUsageChecks (at-rest footprint) — executed FIRST (pre-pass)
+  # so they measure the pristine post-boot state. Absolute values only
+  # (GiB/MiB) — pure measurement, the baseline the security stack is
+  # judged against.
+  # ============================================================
+  - name: rest_disk_usage
+    cmd: |
+      for m in / /home; do set -- $(df -k "$m" | awk 'NR==2{print $3, $4}'); awk -v u="$1" -v a="$2" -v m="$m" 'BEGIN{printf "%s: %.2f GiB used, %.2f GiB free\n", m, u/1048576, a/1048576}'; done
+
+  - name: rest_ram_usage
+    cmd: |
+      awk '/MemTotal/{t=$2} /MemAvailable/{a=$2} END{printf "ram: %d MiB used of %d MiB total\n", (t-a)/1024, t/1024}' /proc/meminfo
+
+  # ============================================================
+  # buildGreeterChecks (greeter/login stack) — greetd + regreet, niri
+  # family only. login_readiness + session_logs stay harness-side
+  # (special-cased runners, not shell one-liners).
+  # ============================================================
+  # DE-aware greeter validation (the 2026-12-03 greetd package split):
+  # greetd-config ships ONLY the general pieces (regreet.toml + the
+  # greeter provisioning post-install); each DE greetd package ships
+  # /etc/greetd/config.toml with the default_session command = its OWN
+  # greeter script directly. One DE per install, so the check = per-DE.
+  - name: greeter_config
+    when: {desktopEnvironment: niri}
+    cmd: |
+      test -f /etc/greetd/config.toml && grep -q '^vt = 7' /etc/greetd/config.toml && grep -q 'command = "/etc/greetd/greeter-niri.sh"' /etc/greetd/config.toml && grep -q 'user = "greeter"' /etc/greetd/config.toml && test -x /etc/greetd/greeter-niri.sh && grep -q regreet /etc/greetd/greeter-niri.sh && grep -q niri /etc/greetd/greeter-niri.sh && test -f /etc/greetd/regreet.toml && grep -q font_name /etc/greetd/regreet.toml && command -v regreet >/dev/null && command -v niri >/dev/null && id greeter >/dev/null 2>&1 && apk info -e greetd-config >/dev/null && apk info -e greetd-dux-config >/dev/null && test -f /var/log/greetd-session.log && test -L /usr/share/icons/hicolor/scalable/apps/feralos-logo.svg && echo 'greetd+regreet config valid' || echo 'greeter config INVALID'
+
+  - name: greeter_config
+    when: {desktopEnvironment: niriWayle}
+    cmd: |
+      test -f /etc/greetd/config.toml && grep -q '^vt = 7' /etc/greetd/config.toml && grep -q 'command = "/etc/greetd/greeter-wayle.sh"' /etc/greetd/config.toml && grep -q 'user = "greeter"' /etc/greetd/config.toml && test -x /etc/greetd/greeter-wayle.sh && grep -q regreet /etc/greetd/greeter-wayle.sh && grep -q niri /etc/greetd/greeter-wayle.sh && test -f /etc/greetd/regreet.toml && grep -q font_name /etc/greetd/regreet.toml && command -v regreet >/dev/null && command -v niri >/dev/null && id greeter >/dev/null 2>&1 && apk info -e greetd-config >/dev/null && apk info -e greetd-wayle-config >/dev/null && test -f /var/log/greetd-session.log && test -L /usr/share/icons/hicolor/scalable/apps/feralos-logo.svg && echo 'greetd+regreet config valid' || echo 'greeter config INVALID'
+
+  - name: greeter_config
+    when: {desktopEnvironment: niriAshell}
+    cmd: |
+      test -f /etc/greetd/config.toml && grep -q '^vt = 7' /etc/greetd/config.toml && grep -q 'command = "/etc/greetd/greeter-ashell.sh"' /etc/greetd/config.toml && grep -q 'user = "greeter"' /etc/greetd/config.toml && test -x /etc/greetd/greeter-ashell.sh && grep -q regreet /etc/greetd/greeter-ashell.sh && grep -q niri /etc/greetd/greeter-ashell.sh && test -f /etc/greetd/regreet.toml && grep -q font_name /etc/greetd/regreet.toml && command -v regreet >/dev/null && command -v niri >/dev/null && id greeter >/dev/null 2>&1 && apk info -e greetd-config >/dev/null && apk info -e greetd-ashell-config >/dev/null && test -f /var/log/greetd-session.log && test -L /usr/share/icons/hicolor/scalable/apps/feralos-logo.svg && echo 'greetd+regreet config valid' || echo 'greeter config INVALID'
+
+  # ============================================================
+  # buildSecurityStackChecks (security variables, ADR-014) — the
+  # enterprise stack (auditd, AIDE, fail2ban, Tracee, lynis) only under
+  # enableCompleteSecurity; clamd/freshclam only under enableHardening;
+  # the AppArmor family only under enableBaseSecurity. Both inits
+  # covered per check. config_packages_static + os_identity = every
+  # install.
+  # ============================================================
+  - name: auditd_service
+    when: {enableCompleteSecurity: true}
+    cmd: |
+      if [ -S /run/dinitctl ]; then dinitctl list 2>/dev/null | grep -w auditd || test -e /etc/dinit.d/boot.d/auditd && echo 'auditd (boot.d)' || test -e /lib/dinit.d/auditd && echo 'auditd (service file)'; else rc-update show 2>/dev/null | grep -w auditd; fi
+
+  - name: auditd_rules
+    when: {enableCompleteSecurity: true}
+    cmd: |
+      auditctl -l 2>/dev/null | grep -qE '(^|[[:space:]])-w ' && echo 'audit rules loaded' || echo 'audit rules NOT loaded'
+
+  - name: auditd_immutable
+    when: {enableCompleteSecurity: true}
+    cmd: |
+      grep -q '^-e 2$' /etc/audit/audit.rules && auditctl -l >/dev/null 2>&1 && echo 'rules file present, kernel accepted the load' || echo 'rules file/kernel load BROKEN'
+
+  # pgrep -f self-match guard: the [x] bracket trick keeps the check's own
+  # `sh -c` cmdline (which contains the literal pattern) from matching
+  # itself (freshclam_service PASSed wrongly in run 2026-11-15T16-07-11Z).
+  - name: fail2ban_service
+    when: {enableCompleteSecurity: true}
+    cmd: |
+      pgrep -f '[f]ail2ban-server' >/dev/null && echo 'fail2ban-server running' || echo 'fail2ban-server NOT running'
+
+  # jail presence lives in the OVERALL status (Jail list:) — `status sshd`
+  # prints the per-jail block WITHOUT a Jail list line (run7: jail was up,
+  # check grepped the wrong output).
+  - name: fail2ban_sshd
+    when: {enableCompleteSecurity: true}
+    cmd: |
+      fail2ban-client status 2>/dev/null | grep -q 'Jail list.*sshd' && echo 'sshd jail active' || echo 'sshd jail MISSING'; fail2ban-client status 2>&1 | head -3; ls -la /var/log/auth.log 2>&1
+
+  - name: tracee_running
+    when: {enableCompleteSecurity: true}
+    cmd: |
+      pgrep -f '[/]usr/libexec/tracee/tracee' >/dev/null && echo 'tracee running' || echo 'tracee NOT running'
+
+  # tracee_log: a JSON event line required, not just a non-empty file —
+  # a startup error text (e.g. an unknown --events name kills tracee at
+  # arg parse) also lands in the dinit logfile and would make "-s" a
+  # false PASS. The --output json schema = one trace.Event per line,
+  # "timestamp" first (types/trace: trace.go).
+  - name: tracee_log
+    when: {enableCompleteSecurity: true}
+    cmd: |
+      for f in /var/log/dinit/tracee.log /var/log/tracee.log; do head -c 200000 "$f" 2>/dev/null | grep -q '"timestamp"' && { echo "$f has JSON events"; exit 0; }; done; echo 'tracee log has no JSON events (missing, empty or startup error text only)'; exit 1
+
+  - name: aide_baseline
+    when: {enableCompleteSecurity: true}
+    cmd: |
+      test -f /var/lib/aide/aide.db && echo 'aide baseline db present' || echo 'aide baseline db MISSING'
+
+  - name: aide_cron
+    when: {enableCompleteSecurity: true}
+    cmd: |
+      test -x /etc/periodic/daily/aide-check && echo 'aide daily check installed' || echo 'aide daily check MISSING'
+
+  - name: lynis_present
+    when: {enableCompleteSecurity: true}
+    cmd: |
+      test -x /usr/sbin/lynis && test -e /etc/periodic/daily/lynis && echo 'lynis + daily cron installed' || echo 'lynis MISSING'
+
+  # complete-security-config (ADR-013 wave B): the static configs are
+  # apk-owned — assert the representative files still land.
+  - name: config_packages_complete_security
+    when: {enableCompleteSecurity: true}
+    cmd: |
+      fail=0
+      apk info -e complete-security-config >/dev/null 2>&1 || { echo "FAIL: complete-security-config not installed"; fail=1; }
+      grep -q '^-w /etc/passwd' /etc/audit/audit.rules 2>/dev/null || { echo "FAIL: audit.rules identity watches missing"; fail=1; }
+      grep -q '^-e 2$' /etc/audit/audit.rules 2>/dev/null || { echo "FAIL: audit.rules immutable marker missing"; fail=1; }
+      test -f /etc/aide.conf || { echo "FAIL: aide.conf missing"; fail=1; }
+      test -x /etc/periodic/daily/aide-check || { echo "FAIL: aide-check cron missing"; fail=1; }
+      [ $fail -eq 0 ] && echo 'complete security config packages OK (audit.rules + aide.conf + cron)'
+      exit $fail
+
+  # security_log_posture: the ADR-018 warn-and-above posture (issue
+  # #5). The shipped defaults: tracee scoped to the signature
+  # detections + sched_process_exec with --log warn, fail2ban at
+  # WARNING, auditd rules lean (immutable, no all-syscall watch).
+  # Detection capability is NOT part of the trim: the signature
+  # engine derives from base events internally.
+  - name: security_log_posture
+    when: {enableCompleteSecurity: true}
+    cmd: |
+      fail=0
+      grep -q -- '--log warn' /etc/dinit.d/config/tracee.conf 2>/dev/null || grep -q -- '--log warn' /etc/conf.d/tracee 2>/dev/null || { echo "FAIL: tracee --log warn missing"; fail=1; }
+      grep -q 'sched_process_exec' /etc/dinit.d/config/tracee.conf 2>/dev/null || grep -q 'sched_process_exec' /etc/conf.d/tracee 2>/dev/null || { echo "FAIL: tracee event scope missing"; fail=1; }
+      grep -qiE '^loglevel[[:space:]]*=[[:space:]]*WARNING' /etc/fail2ban/jail.d/50-feralos.conf 2>/dev/null || { echo "FAIL: fail2ban loglevel WARNING missing"; fail=1; }
+      grep -q -- '-e 2' /etc/audit/audit.rules 2>/dev/null || { echo "FAIL: audit rules not immutable"; fail=1; }
+      grep -qE -- '-S all([^,a-z]|$)' /etc/audit/audit.rules 2>/dev/null && { echo "FAIL: audit watches all syscalls"; fail=1; }
+      [ $fail -eq 0 ] && echo 'security log posture OK (tracee scoped + --log warn, fail2ban WARNING, auditd lean)'
+      exit $fail
+
+  # base-security-config (ADR-014): the AppArmor family + the LSM
+  # cmdline fragment (moved OUT of the hardening fragment).
+  - name: config_packages_base_security
+    when: {enableBaseSecurity: true}
+    cmd: |
+      fail=0
+      apk info -e base-security-config >/dev/null 2>&1 || { echo "FAIL: base-security-config not installed"; fail=1; }
+      grep -q 'apparmor=1' /etc/kernel/cmdline 2>/dev/null || { echo "FAIL: apparmor=1 missing from cmdline"; fail=1; }
+      if [ -S /run/dinitctl ]; then
+        test -e /etc/dinit.d/boot.d/apparmor || { echo "FAIL: apparmor boot.d link missing"; fail=1; }
+      else
+        rc-update show boot 2>/dev/null | grep -q apparmor || { echo "FAIL: apparmor not in boot runlevel"; fail=1; }
+      fi
+      [ $fail -eq 0 ] && echo 'base security config packages OK (apparmor stack + LSM cmdline, both inits)'
+      exit $fail
+
+  # hardening-config (ADR-013 wave A) is hardening-gated like its
+  # service family: sysctl drop-ins + module blacklist. AppArmor is
+  # NOT here anymore (ADR-014 — it rides base-security-config).
+  - name: config_packages_hardening
+    when: {enableHardening: true}
+    cmd: |
+      fail=0
+      grep -q tcp_syncookies /etc/sysctl.d/93-ipv4Configs.conf 2>/dev/null || { echo "FAIL: 93-ipv4Configs.conf missing"; fail=1; }
+      grep -q 'kernel.printk=3 3 3 3' /etc/sysctl.d/94-limitLogs.conf 2>/dev/null || { echo "FAIL: 94-limitLogs.conf missing"; fail=1; }
+      grep -q 'kernel.io_uring_disabled=1' /etc/sysctl.d/98-hardening.conf 2>/dev/null || { echo "FAIL: 98-hardening.conf missing"; fail=1; }
+      grep -q 'kernel.dmesg_restrict=1' /etc/sysctl.d/99-cmdline-hardening.conf 2>/dev/null || { echo "FAIL: 99-cmdline-hardening.conf missing"; fail=1; }
+      test -f /etc/sysctl.d/bridging.conf || { echo "FAIL: bridging.conf missing"; fail=1; }
+      grep -q 'install dccp /bin/false' /etc/modprobe.d/disabledModules.conf 2>/dev/null || { echo "FAIL: disabledModules.conf missing"; fail=1; }
+      test -x /etc/init.d/set-permissions || { echo "FAIL: set-permissions initd missing"; fail=1; }
+      test -f /lib/dinit.d/set-permissions || { echo "FAIL: set-permissions dinit unit missing"; fail=1; }
+      if [ -S /run/dinitctl ]; then
+        test -e /etc/dinit.d/boot.d/set-permissions || { echo "FAIL: set-permissions boot.d link missing (not enabled)"; fail=1; }
+      else
+        rc-update show boot 2>/dev/null | grep -q set-permissions || { echo "FAIL: set-permissions not in boot runlevel (not enabled)"; fail=1; }
+      fi
+      [ $fail -eq 0 ] && echo 'hardening config packages OK (sysctl 93-99 + bridging + modprobe + set-permissions)'
+      exit $fail
+
+  # ADR-013 wave A: the static configs are apk-owned now — assert the
+  # representative files still land (a package dropped from the rules would
+  # silently take the file with it).
+  - name: config_packages_static
+    cmd: |
+      fail=0
+      grep -q 'PAGER=moor' /etc/profile.d/pager.sh 2>/dev/null || { echo "FAIL: pager.sh missing"; fail=1; }
+      grep -q 'EDITOR=micro' /etc/profile.d/editor.sh 2>/dev/null || { echo "FAIL: editor.sh missing"; fail=1; }
+      grep -q DEVICESCAN /etc/smartd.conf 2>/dev/null || { echo "FAIL: smartd.conf missing"; fail=1; }
+      [ $fail -eq 0 ] && echo 'static config packages OK (profile, smartd)'
+      exit $fail
+
+  # feralos-branding-cli: the FeralOS CLI identity (os-release takeover —
+  # /etc/os-release = the vendor symlink to /usr/lib/os-release; issue +
+  # motd are vendor takeovers too). /etc/alpine-release stays vendor.
+  - name: os_identity
+    cmd: |
+      fail=0
+      grep -q '^NAME="FeralOS"' /usr/lib/os-release || { echo "FAIL: os-release NAME not FeralOS"; fail=1; }
+      grep -q '^ID=feralos' /usr/lib/os-release || { echo "FAIL: os-release ID not feralos"; fail=1; }
+      grep -q 'ID_LIKE="alpine"' /usr/lib/os-release || { echo "FAIL: os-release ID_LIKE missing"; fail=1; }
+      grep -q 'FeralOS 0.1' /etc/issue || { echo "FAIL: issue banner not FeralOS"; fail=1; }
+      grep -q 'Welcome to FeralOS' /etc/motd || { echo "FAIL: motd not FeralOS"; fail=1; }
+      [ -s /etc/alpine-release ] || { echo "FAIL: /etc/alpine-release missing (stays vendor)"; fail=1; }
+      [ $fail -eq 0 ] && echo 'os identity OK (FeralOS os-release + issue + motd; alpine-release vendor)'
+      exit $fail
+
+  # pgrep WITHOUT -x: busybox pgrep may not honor -x, and comm matching
+  # is safe here (the `sh -c` process comm is "sh", no self-match —
+  # run7: `pgrep -x clamd` reported NOT running while dinitctl had pid).
+  - name: clamd_service
+    when: {enableHardening: true}
+    cmd: |
+      pgrep clamd >/dev/null && echo 'clamd running' || echo 'clamd NOT running'
+
+  - name: freshclam_service
+    when: {enableHardening: true}
+    cmd: |
+      pgrep -f '[f]reshclam --daemon' >/dev/null && echo 'freshclam running' || echo 'freshclam NOT running'
+
+  - name: clamav_db_snapshot
+    when: {enableHardening: true}
+    cmd: |
+      (test -s /var/lib/clamav/main.cvd || test -s /var/lib/clamav/main.cld || test -s /var/lib/clamav/daily.cvd || test -s /var/lib/clamav/daily.cld) && echo 'clamav db snapshot present' || echo 'clamav db snapshot MISSING'
+
+  # ============================================================
+  # buildFeatureChecks (feature domain) — nix/podman/flatpak plus the
+  # always-registered nix config markers. secureboot_conf stays
+  # commented out in the Go (owner decision 2026-12-07: Secure Boot
+  # does not work under QEMU) — never registered here either.
+  # ============================================================
+  - name: trusted_users_clean
+    cmd: |
+      ! grep -q "{{user}}" /etc/nix/nix.conf
+
+  - name: nix_packages_missing
+    cmd: |
+      su - {{user}} -c 'nix profile list 2>/dev/null' | grep -oE "quickshell|dms-shell|rclone-ui|rclone|mission-center|cups-browsed" | sort -u | wc -l
+
+  # Flatpak checks — generic, only when a fixture explicitly requests
+  # (flatpakPackages; the context carries the enableFlatpak boolean).
+  - name: flatpak_installed
+    when: {enableFlatpak: true}
+    cmd: |
+      flatpak list 2>/dev/null | wc -l
+
+  # Podman checks — container runtime
+  - name: podman_installed
+    when: {enablePodman: true}
+    cmd: |
+      podman --version
+
+  - name: podman_running
+    when: {enablePodman: true}
+    cmd: |
+      podman ps
+
+  - name: docker_symlink
+    when: {enablePodman: true}
+    cmd: |
+      docker ps
+
+  # Nix tmp exec — nix builds use the upstream default build dir (/tmp),
+  # so /tmp must be mounted WITHOUT noexec (old /nix/var/nix/build/tmp
+  # workaround is gone).
+  - name: nix_tmp_exec
+    when: {enableNix: true}
+    cmd: |
+      mount | grep ' /tmp ' | grep -q noexec && echo 'noexec!' || echo 'exec ok'
+
+  # trusted-users = root @wheel (NixOS default): wheel is trusted,
+  # the session user is NEVER individually injected into nix.conf.
+  - name: nix_trusted_wheel
+    when: {enableNix: true}
+    cmd: |
+      grep -q 'trusted-users = root @wheel' /etc/nix/nix.conf
+
+  # nix_registry_stable: flake registry pinned to the stable branch
+  # (26.05) — the builtin default maps nixpkgs → nixpkgs-unstable and
+  # would override the stable channel for `nixpkgs#...` references.
+  # System registry file (covers root) + user registry both pinned.
+  - name: nix_registry_stable
+    when: {enableNix: true}
+    cmd: |
+      grep -q 'nixos-26.05' /etc/nix/registry.json && su - {{user}} -c 'nix registry list 2>/dev/null' | grep -q 'nixpkgs/nixos-26.05'
+
+  # ============================================================
+  # buildDinitChecks (dinit domain) — PID1/cmdline/socket, repo+key,
+  # shutdown wiring, conf.d-equivalents. The 8 basics live at the top
+  # (migrated first); dinit_services + dinit_shutdown_commands here.
+  # Every command exits non-zero when the condition is false — a bare
+  # "&& echo ok || echo fail" fallback would always exit 0.
+  # ============================================================
+  - name: dinit_services
+    when: {enableDinit: true}
+    cmd: |
+      dinitctl list | grep -E 'boot|getty' || { echo 'no dinit services'; exit 1; }
+
+  # Conventional shutdown commands wired to dinit helpers by the
+  # installer (busybox poweroff/reboot do not work under dinit).
+  # + elogind shutdown hook: loginctl poweroff/reboot (DMS power menu)
+  #   reaches dinit via /etc/elogind/system-shutdown.
+  # + Custom reboot seed per DE: niri via DMS customPowerActionReboot in
+  #   settings.json; niriWayle via the seeded wayle config.toml
+  #   dropdown-reboot-command (the feralos-reboot wrapper). The zz-power
+  #   sudoers rule must sort AFTER /etc/sudoers.d/wheel (sudo-rs
+  #   last-match-wins — live-caught 2026-10-11); written by the
+  #   niri/niriWayle/niriAshell owners only (the rule must NOT be
+  #   demanded on kde/cosmic/server installs).
+  - name: dinit_shutdown_commands
+    when: {enableDinit: true, desktopEnvironment: niri}
+    cmd: |
+      test -x /usr/bin/poweroff -a -x /usr/bin/reboot -a -x /usr/bin/halt -a -x /usr/bin/shutdown -a -x /usr/bin/soft-reboot && test -x /etc/elogind/system-shutdown/50-feralos-dinit.sh && grep -q dinit-poweroff /etc/elogind/system-shutdown/50-feralos-dinit.sh && test -f /etc/sudoers.d/zz-power && grep -q '/usr/bin/reboot' /etc/sudoers.d/zz-power && grep -q customPowerActionReboot /home/{{user}}/.config/DankMaterialShell/settings.json && echo 'shutdown commands OK' || { echo 'shutdown commands MISSING'; exit 1; }
+
+  - name: dinit_shutdown_commands
+    when: {enableDinit: true, desktopEnvironment: niriWayle}
+    cmd: |
+      test -x /usr/bin/poweroff -a -x /usr/bin/reboot -a -x /usr/bin/halt -a -x /usr/bin/shutdown -a -x /usr/bin/soft-reboot && test -x /etc/elogind/system-shutdown/50-feralos-dinit.sh && grep -q dinit-poweroff /etc/elogind/system-shutdown/50-feralos-dinit.sh && test -f /etc/sudoers.d/zz-power && grep -q '/usr/bin/reboot' /etc/sudoers.d/zz-power && grep -q 'dropdown-reboot-command = "feralos-reboot"' /home/{{user}}/.config/wayle/config.toml && echo 'shutdown commands OK' || { echo 'shutdown commands MISSING'; exit 1; }
+
+  - name: dinit_shutdown_commands
+    when: {enableDinit: true, desktopEnvironment: niriAshell}
+    cmd: |
+      test -x /usr/bin/poweroff -a -x /usr/bin/reboot -a -x /usr/bin/halt -a -x /usr/bin/shutdown -a -x /usr/bin/soft-reboot && test -x /etc/elogind/system-shutdown/50-feralos-dinit.sh && grep -q dinit-poweroff /etc/elogind/system-shutdown/50-feralos-dinit.sh && test -f /etc/sudoers.d/zz-power && grep -q '/usr/bin/reboot' /etc/sudoers.d/zz-power && echo 'shutdown commands OK' || { echo 'shutdown commands MISSING'; exit 1; }
+
+  - name: dinit_shutdown_commands
+    when: {enableDinit: true, desktopEnvironment: [kde, cosmic, none]}
+    cmd: |
+      test -x /usr/bin/poweroff -a -x /usr/bin/reboot -a -x /usr/bin/halt -a -x /usr/bin/shutdown -a -x /usr/bin/soft-reboot && test -x /etc/elogind/system-shutdown/50-feralos-dinit.sh && grep -q dinit-poweroff /etc/elogind/system-shutdown/50-feralos-dinit.sh && echo 'shutdown commands OK' || { echo 'shutdown commands MISSING'; exit 1; }
+
+  # ============================================================
+  # buildDesktopChecks (desktop domain) — niri-family statics, greeter,
+  # power, DMS-only, bluetooth/wifi/keymap, session wiring, niri
+  # runtime, Wayle/Veila/Raffi/oo7, ashell. dbus_probe_system/
+  # dbus_probe_session live at the top (type: dbus-probe);
+  # oo7_pam_unlock + veila_unlock_pam stay harness-side.
+  # ============================================================
+  # the 2026-12-03 base.kdl dedup: ONE shared static base (niri-base-config
+  # ships /usr/share/niri/base.kdl); niri (DMS) keeps /usr/share/dms.
+  - name: niri_config_valid
+    when: {desktopEnvironment: niri}
+    cmd: |
+      niri validate --config /var/lib/greetd/.config/niri/config.kdl && niri validate --config /home/{{user}}/.config/niri/config.kdl && grep -qF 'include "/usr/share/dms/niri/base.kdl"' /home/{{user}}/.config/niri/config.kdl && grep -q '^prefer-no-csd' /usr/share/dms/niri/base.kdl && grep -q 'QT_WAYLAND_DISABLE_WINDOWDECORATION "1"' /usr/share/dms/niri/base.kdl && grep -q 'layout' /home/{{user}}/.config/niri/config.kdl && echo 'niri config valid (installer-written include + package base: prefer-no-csd + Qt no-decoration)'
+
+  - name: niri_config_valid
+    when: {desktopEnvironment: niriWayle}
+    cmd: |
+      niri validate --config /var/lib/greetd/.config/niri/config.kdl && niri validate --config /home/{{user}}/.config/niri/config.kdl && grep -qF 'include "/usr/share/niri/base.kdl"' /home/{{user}}/.config/niri/config.kdl && grep -q '^prefer-no-csd' /usr/share/niri/base.kdl && grep -q 'QT_WAYLAND_DISABLE_WINDOWDECORATION "1"' /usr/share/niri/base.kdl && grep -q 'layout' /home/{{user}}/.config/niri/config.kdl && echo 'niri config valid (installer-written include + package base: prefer-no-csd + Qt no-decoration)'
+
+  - name: niri_config_valid
+    when: {desktopEnvironment: niriAshell}
+    cmd: |
+      niri validate --config /var/lib/greetd/.config/niri/config.kdl && niri validate --config /home/{{user}}/.config/niri/config.kdl && grep -qF 'include "/usr/share/niri/base.kdl"' /home/{{user}}/.config/niri/config.kdl && grep -q '^prefer-no-csd' /usr/share/niri/base.kdl && grep -q 'QT_WAYLAND_DISABLE_WINDOWDECORATION "1"' /usr/share/niri/base.kdl && grep -q 'layout' /home/{{user}}/.config/niri/config.kdl && echo 'niri config valid (installer-written include + package base: prefer-no-csd + Qt no-decoration)'
+
+  # niri-base-config (ADR-013 wave C): the SHARED niri-family statics —
+  # dconf profile, NM manage conf, lo-only interfaces + the SHARED
+  # identity materialization (hicolor logo + wallpapers). The identity
+  # lives HERE (shared) because the smoke CI installs every apk into ONE
+  # root (CI run 45301085299).
+  - name: config_packages_niri_base
+    when: {desktopEnvironment: [niri, niriWayle, niriAshell]}
+    cmd: |
+      fail=0
+      apk info -e niri-base-config >/dev/null 2>&1 || { echo "FAIL: niri-base-config not installed"; fail=1; }
+      grep -q 'system-db:local' /etc/dconf/profile/user || { echo "FAIL: dconf profile missing"; fail=1; }
+      grep -q 'managed=true' /etc/NetworkManager/conf.d/10-manage.conf || { echo "FAIL: NM manage conf missing"; fail=1; }
+      grep -q 'iface lo inet loopback' /etc/network/interfaces || { echo "FAIL: lo-only interfaces missing"; fail=1; }
+      test -L /usr/share/wallpapers/feralos-default.png || { echo "FAIL: wallpaper link missing"; fail=1; }
+      grep -q 'password optional pam_oo7.so' /etc/pam.d/passwd || { echo "FAIL: oo7 passwd override missing"; fail=1; }
+      grep -q 'password include base-password' /etc/pam.d/passwd || { echo "FAIL: oo7 passwd base include missing"; fail=1; }
+      grep -q 'auth       optional pam_oo7.so' /etc/pam.d/greetd || { echo "FAIL: oo7 greetd PAM auth line missing"; fail=1; }
+      grep -q 'session    optional pam_oo7.so auto_start' /etc/pam.d/greetd || { echo "FAIL: oo7 greetd PAM session line missing"; fail=1; }
+      test -f /etc/xdg-desktop-portal/niri-portals.conf || { echo "FAIL: portals admin conf missing"; fail=1; }
+      grep -q 'Secret=oo7-portal' /etc/xdg-desktop-portal/niri-portals.conf || { echo "FAIL: oo7 portal pin missing"; fail=1; }
+      readlink /usr/share/wallpapers/feralos-default.png | grep -q 'feralos/branding/feralos-wallpaper-1080p.png' || { echo "FAIL: wallpaper link target wrong"; fail=1; }
+      readlink /usr/share/wallpapers/feralos-default-3440x1440.png | grep -q 'feralos/branding/feralos-wallpaper-1440p.png' || { echo "FAIL: UW wallpaper link target wrong"; fail=1; }
+      readlink /usr/share/icons/hicolor/scalable/apps/feralos-logo.svg | grep -q 'feralos/branding/feralos-logo.svg' || { echo "FAIL: hicolor link target wrong"; fail=1; }
+      apk info -e xdg-su >/dev/null 2>&1 || { echo "FAIL: xdg-su package missing (rides niri-base-config depends)"; fail=1; }
+      test -x /usr/bin/xdg-su || { echo "FAIL: xdg-su wrapper missing"; fail=1; }
+      grep -q 'alacritty -e su' /usr/bin/xdg-su || { echo "FAIL: xdg-su wrapper not the niri alacritty+su wrapper"; fail=1; }
+      [ $fail -eq 0 ] && echo 'niri base config packages OK (dconf profile + NM manage + lo interfaces + wallpaper + logo links + oo7 passwd PAM + greetd PAM lines + portals admin + skel entry)'
+      exit $fail
+
+  # dms-config is the niri (DMS) variant's greeter package — NOT
+  # installed on niriWayle (which carries wayle-config): gate it.
+  # dms-config 0.2.0: the DMS static base (include target) + the greeter
+  # script + the package-owned regreet.toml (greetd-config, shared, NO
+  # timezone key — regreet uses the system tz).
+  - name: config_packages_dms
+    when: {desktopEnvironment: niri}
+    cmd: |
+              fail=0
+              apk info -e dms-config >/dev/null 2>&1 || { echo "FAIL: dms-config not installed"; fail=1; }
+              apk info -e greetd-config >/dev/null 2>&1 || { echo "FAIL: greetd-config not installed"; fail=1; }
+              test -f /usr/share/dms/niri/base.kdl || { echo "FAIL: dms niri base.kdl missing"; fail=1; }
+              grep -q '^prefer-no-csd' /usr/share/dms/niri/base.kdl || { echo "FAIL: dms base.kdl prefer-no-csd missing"; fail=1; }
+              grep -q 'font_name = "DejaVu Sans 16"' /etc/greetd/regreet.toml || { echo "FAIL: regreet.toml not the shared static (DejaVu)"; fail=1; }
+              grep -q 'timezone' /etc/greetd/regreet.toml && { echo "FAIL: regreet.toml must NOT pin a timezone (system tz)"; fail=1; }
+              test -d /var/lib/greetd/.cache/fontconfig || { echo "FAIL: greeter fontconfig cache dir missing (greetd-config post-install)"; fail=1; }
+              [ $fail -eq 0 ] && echo 'dms config packages OK (niri base.kdl + shared static regreet + greeter provisioning)'
+              exit $fail
+
+  # the 2026-12-03 greetd split: greeter.sh dispatcher = GONE; the
+  # default_session command = the DE greeter script directly
+  # (greetd-<de>-config owns config.toml + the script).
+  - name: greetd_config
+    when: {desktopEnvironment: niri}
+    cmd: |
+      ls /etc/greetd/config.toml /etc/greetd/regreet.toml /var/lib/greetd/.config/niri/config.kdl && grep -q 'command = "/etc/greetd/greeter-niri.sh"' /etc/greetd/config.toml && test -x /etc/greetd/greeter-niri.sh && [ "$(id -u greeter)" -lt 1000 ] && echo "greeter is a system user (hidden from ReGreet's UID-filtered list)"
+
+  - name: greetd_config
+    when: {desktopEnvironment: niriWayle}
+    cmd: |
+      ls /etc/greetd/config.toml /etc/greetd/regreet.toml /var/lib/greetd/.config/niri/config.kdl && grep -q 'command = "/etc/greetd/greeter-wayle.sh"' /etc/greetd/config.toml && test -x /etc/greetd/greeter-wayle.sh && [ "$(id -u greeter)" -lt 1000 ] && echo "greeter is a system user (hidden from ReGreet's UID-filtered list)"
+
+  - name: greetd_config
+    when: {desktopEnvironment: niriAshell}
+    cmd: |
+      ls /etc/greetd/config.toml /etc/greetd/regreet.toml /var/lib/greetd/.config/niri/config.kdl && grep -q 'command = "/etc/greetd/greeter-ashell.sh"' /etc/greetd/config.toml && test -x /etc/greetd/greeter-ashell.sh && [ "$(id -u greeter)" -lt 1000 ] && echo "greeter is a system user (hidden from ReGreet's UID-filtered list)"
+
+  # greetd_socket: greetd daemon alive (IPC socket). Runtime complement
+  # to the static greetd_config check. NOTE: greetd's default socket
+  # path is PID-suffixed (/run/greetd-<pid>.sock) — glob it.
+  - name: greetd_socket
+    when: {desktopEnvironment: [niri, niriWayle, niriAshell]}
+    cmd: |
+      i=0; while [ $i -lt 30 ]; do for s in /run/greetd-*.sock; do test -S "$s" && { echo "greetd IPC socket OK ($s)"; exit 0; }; done; sleep 1; i=$((i+1)); done; echo 'no greetd socket'; exit 1
+
+  # greeter compositor: greetd/niri start late on some QEMU boots
+  # (turnstile/user-dinit + apparmor storm delay) — poll up to 60s.
+  - name: niri_greeter
+    when: {desktopEnvironment: [niri, niriWayle, niriAshell]}
+    cmd: |
+      i=0; while [ $i -lt 60 ]; do pgrep -x niri >/dev/null && { echo 'niri running'; exit 0; }; sleep 1; i=$((i+1)); done; echo 'niri not running'; exit 1
+
+  # power_polkit_rule: the wheel login1 rule (written by the installer
+  # for BOTH inits — required under dinit because elogind cannot
+  # attribute PIDs to sessions there). Covers the DMS/Wayle power
+  # buttons and stasis' automatic `loginctl suspend` idle step.
+  - name: power_polkit_rule
+    when: {desktopEnvironment: [niri, niriWayle, niriAshell]}
+    cmd: |
+      test -f /etc/polkit-1/rules.d/49-feralos-power.rules && grep -q login1.power-off /etc/polkit-1/rules.d/49-feralos-power.rules && grep -q login1.suspend /etc/polkit-1/rules.d/49-feralos-power.rules && grep -q org.freedesktop.UPower.PowerProfiles.switch-profile /etc/polkit-1/rules.d/49-feralos-power.rules && grep -q isInGroup /etc/polkit-1/rules.d/49-feralos-power.rules && echo 'power polkit rule OK (wheel: power-off/reboot/halt/suspend + power profiles)'
+
+  # power_profiles: power-profiles-daemon reachable AND switchable
+  # (Wayle battery dropdown / DMS power UI). ADR-010: both activation
+  # files route through the dinit shim; the unit is ACTIVATION-ONLY
+  # (never boot-enabled). Runtime: a REAL switch as the session user,
+  # then the dinit started-marker proves the unit came up through dbus
+  # activation → shim → dinit (dinit installs only).
+  - name: power_profiles
+    when: {enableDinit: true, desktopEnvironment: [niri, niriWayle, niriAshell]}
+    cmd: |
+      test -f /usr/share/dinit/dbus-system-services/org.freedesktop.UPower.PowerProfiles.service && grep -q 'Exec=/usr/libexec/dinit/dbus-activate org.freedesktop.UPower.PowerProfiles' /usr/share/dinit/dbus-system-services/org.freedesktop.UPower.PowerProfiles.service && test -f /usr/share/dinit/dbus-system-services/net.hadess.PowerProfiles.service && grep -q 'Exec=/usr/libexec/dinit/dbus-activate org.freedesktop.UPower.PowerProfiles' /usr/share/dinit/dbus-system-services/net.hadess.PowerProfiles.service && test -f /lib/dinit.d/org.freedesktop.UPower.PowerProfiles || { echo 'PPD dinit activation wiring missing'; exit 1; }; test -f /usr/share/polkit-1/actions/power-profiles-daemon.policy && grep -q 'org.freedesktop.UPower.PowerProfiles.switch-profile' /usr/share/polkit-1/actions/power-profiles-daemon.policy || { echo 'PPD polkit policy missing'; exit 1; }; su - {{user}} -s /bin/sh -c 'p=$(powerprofilesctl get) || exit 1; powerprofilesctl set power-saver || exit 1; n=$(powerprofilesctl get); powerprofilesctl set "$p" || exit 1; if [ "$n" = power-saver ]; then echo "power profiles OK (real switch: $p -> power-saver -> $p)"; else echo "power profile switch did not take effect ($n)"; exit 1; fi'; dinitctl list 2>/dev/null | grep -Eq '(\{\+|\[\+).*\] org\.freedesktop\.UPower\.PowerProfiles( |$)' && echo 'PPD started on demand (dbus activation -> shim -> dinit)' || { echo 'PPD unit not started after the real switch (activation routing broken)'; exit 1; };
+
+  - name: power_profiles
+    when: {enableDinit: false, desktopEnvironment: [niri, niriWayle, niriAshell]}
+    cmd: |
+      test -f /usr/share/dinit/dbus-system-services/org.freedesktop.UPower.PowerProfiles.service && grep -q 'Exec=/usr/libexec/dinit/dbus-activate org.freedesktop.UPower.PowerProfiles' /usr/share/dinit/dbus-system-services/org.freedesktop.UPower.PowerProfiles.service && test -f /usr/share/dinit/dbus-system-services/net.hadess.PowerProfiles.service && grep -q 'Exec=/usr/libexec/dinit/dbus-activate org.freedesktop.UPower.PowerProfiles' /usr/share/dinit/dbus-system-services/net.hadess.PowerProfiles.service && test -f /lib/dinit.d/org.freedesktop.UPower.PowerProfiles || { echo 'PPD dinit activation wiring missing'; exit 1; }; test -f /usr/share/polkit-1/actions/power-profiles-daemon.policy && grep -q 'org.freedesktop.UPower.PowerProfiles.switch-profile' /usr/share/polkit-1/actions/power-profiles-daemon.policy || { echo 'PPD polkit policy missing'; exit 1; }; su - {{user}} -s /bin/sh -c 'p=$(powerprofilesctl get) || exit 1; powerprofilesctl set power-saver || exit 1; n=$(powerprofilesctl get); powerprofilesctl set "$p" || exit 1; if [ "$n" = power-saver ]; then echo "power profiles OK (real switch: $p -> power-saver -> $p)"; else echo "power profile switch did not take effect ($n)"; exit 1; fi'
+
+  # dbus_activation_units_live: real activation proof for the third-party
+  # targets covered by the new units (ADR-010): one system daemon
+  # (org.freedesktop.Avahi → avahi-daemon) and one session daemon
+  # (org.gnome.OnlineAccounts → goa-daemon). The system half needs a
+  # system dinit AND avahi; the session half skips honestly when
+  # gnome-online-accounts is absent.
+  - name: dbus_activation_units_live
+    when: {desktopEnvironment: [niri, niriWayle, niriAshell]}
+    cmd: |
+      if [ "$(cat /proc/1/comm)" != "dinit" ]; then
+          echo "system unit activation SKIPPED (no system dinit)"
+      elif ! apk info -e avahi >/dev/null 2>&1; then
+          echo "system unit activation SKIPPED (avahi not installed)"
+      else
+          pkill avahi-daemon 2>/dev/null || true
+          dinitctl --system stop org.freedesktop.Avahi >/dev/null 2>&1 || true
+          sleep 1
+          dbus-send --system --print-reply --dest=org.freedesktop.Avahi /org/freedesktop/DBus org.freedesktop.DBus.Peer.Ping >/dev/null 2>&1 || true
+          i=0; ok=0
+          while [ $i -lt 30 ]; do
+              if dinitctl --system list 2>/dev/null | grep -Eq "(\{\+|\[\+).*\] org\.freedesktop\.Avahi( |$)" && pgrep avahi-daemon >/dev/null 2>&1; then ok=1; break; fi
+              sleep 1; i=$((i+1))
+          done
+          if [ "$ok" != 1 ]; then dinitctl --system status org.freedesktop.Avahi 2>&1 || true; dinitctl --system list 2>/dev/null | grep -i avahi || true; echo "system: Avahi unit did not start via dbus activation"; exit 1; fi
+          pid=$(pgrep avahi-daemon | head -1)
+          if tr "\0" "\n" < /proc/$pid/environ | grep -q "^DBUS_STARTER_"; then echo "system: avahi-daemon spawned raw (DBUS_STARTER_* present)"; exit 1; fi
+          dinitctl --system stop org.freedesktop.Avahi >/dev/null 2>&1 || true
+          echo "system unit activation OK (Avahi via shim + dinit)"
+      fi
+      if apk info -e gnome-online-accounts >/dev/null 2>&1; then
+      su - {{user}} -s /bin/sh -c '
+      export XDG_RUNTIME_DIR=/run/user/$(id -u)
+      export DBUS_SESSION_BUS_ADDRESS="unix:path=$XDG_RUNTIME_DIR/bus"
+      dinitctl --user stop org.gnome.OnlineAccounts.user >/dev/null 2>&1 || true
+      pkill -f "^/usr/libexec/goa-daemon$" 2>/dev/null || true
+      sleep 1
+      dbus-send --session --print-reply --dest=org.gnome.OnlineAccounts /org/freedesktop/DBus org.freedesktop.DBus.Peer.Ping >/dev/null 2>&1 || true
+      i=0; ok=0
+      while [ $i -lt 20 ]; do
+          if dinitctl --user list 2>/dev/null | grep -Eq "(\{\+|\[\+).*\] org\.gnome\.OnlineAccounts\.user( |$)" && pgrep -f "^/usr/libexec/goa-daemon$" >/dev/null 2>&1; then ok=1; break; fi
+          sleep 1; i=$((i+1))
+      done
+      if [ "$ok" != 1 ]; then echo "session: goa unit did not start via dbus activation"; dinitctl --user list 2>/dev/null | grep -i onlineaccounts || true; exit 1; fi
+      pid=$(pgrep -f "^/usr/libexec/goa-daemon$" | head -1)
+      if tr "\0" "\n" < /proc/$pid/environ | grep -q "^DBUS_STARTER_"; then echo "session: goa spawned raw (DBUS_STARTER_* present)"; exit 1; fi
+      dinitctl --user stop org.gnome.OnlineAccounts.user >/dev/null 2>&1 || true
+      echo "session unit activation OK (goa via shim + dinit)"
+      ' || exit 1
+      else
+          echo "session unit activation SKIPPED (gnome-online-accounts not installed)"
+      fi
+      echo 'dbus activation units live OK'
+
+  # DMS-only (niri DE): niriWayle has NO DMS — Wayle is the shell.
+  - name: dms_installed
+    when: {desktopEnvironment: niri}
+    cmd: |
+      apk info -e dms-shell quickshell && test -x /usr/bin/dms
+
+  # dms_window_buttons: the window-controls plugin chain — package
+  # installed, plugin enabled, widget wired in the bar's right section.
+  - name: dms_window_buttons
+    when: {desktopEnvironment: niri}
+    cmd: |
+      apk info -e dms-window-buttons && test -f /etc/xdg/quickshell/dms-plugins/dmsWindowButtons/plugin.json && test -f /etc/xdg/quickshell/dms-plugins/dmsWindowButtons/WindowButtons.qml && grep -q dmsWindowButtons /home/{{user}}/.config/DankMaterialShell/plugin_settings.json && grep -q dmsWindowButtons /home/{{user}}/.config/DankMaterialShell/settings.json && echo 'window buttons plugin OK'
+
+  # matugen: DMS dynamic-theming backend (feralos-aports 4.2.0, absent
+  # in Alpine). niriAshell = OUT (2026-12-05 user directive: matugen is
+  # not supported on ashell) — runs for niri (DMS) and niriWayle only.
+  - name: matugen_installed
+    when: {desktopEnvironment: [niri, niriWayle]}
+    cmd: |
+      apk info -e matugen >/dev/null && v=$(matugen --version 2>&1) && echo "matugen OK ($v)" || { echo "matugen BROKEN"; exit 1; }
+
+  # dms_icons: the DMS icon chain end-to-end (packages + Adwaita on
+  # disk). The settings.ini is NOT seeded — dms-theme-sync writes it at
+  # runtime.
+  - name: dms_icons
+    when: {desktopEnvironment: [niri, niriWayle, niriAshell]}
+    cmd: |
+      apk info -e adwaita-icon-theme hicolor-icon-theme && test -f /usr/share/icons/Adwaita/index.theme && echo 'icon themes OK (Adwaita present; settings.ini owned by dms-theme-sync)'
+
+  # bluetooth_service: DMS BT widget speaks org.bluez dbus — the stack
+  # must be alive (started marker + bluetoothd + org.bluez on the bus).
+  # No BT adapter exists in QEMU — org.bluez registers anyway.
+  - name: bluetooth_service
+    when: {enableDinit: true, desktopEnvironment: [niri, niriWayle, niriAshell]}
+    cmd: |
+      dinitctl list | grep -E '\[[^]]*\] *bluetooth( |$)' && pgrep bluetoothd >/dev/null && dbus-send --system --print-reply --dest=org.freedesktop.DBus / org.freedesktop.DBus.ListNames 2>/dev/null | grep -q org.bluez && echo 'bluetooth stack OK (started, bluetoothd, org.bluez on bus)' || { echo 'bluetooth stack BROKEN'; exit 1; }
+
+  - name: bluetooth_service
+    when: {enableDinit: false, desktopEnvironment: [niri, niriWayle, niriAshell]}
+    cmd: |
+      rc-status --all 2>/dev/null | grep -E 'bluetooth[^[]*\[ *started' && pgrep bluetoothd >/dev/null && dbus-send --system --print-reply --dest=org.freedesktop.DBus / org.freedesktop.DBus.ListNames 2>/dev/null | grep -q org.bluez && echo 'bluetooth stack OK (started, bluetoothd, org.bluez on bus)' || { echo 'bluetooth stack BROKEN'; exit 1; }
+
+  # nm_wifi_support: Alpine splits the wifi PLUGIN subpackage
+  # (networkmanager-wifi) — its presence is the actual discriminator.
+  # Init-agnostic; real wifi runtime needs real hardware.
+  - name: nm_wifi_support
+    when: {desktopEnvironment: [niri, niriWayle, niriAshell]}
+    cmd: |
+      apk info -e networkmanager-wifi wireless-regdb wpa_supplicant && test -s /lib/firmware/regulatory.db && test -x /sbin/wpa_supplicant && r=$(nmcli radio wifi 2>&1) && echo "nm wifi OK (radio: $r)" || { echo "nm wifi BROKEN (radio: ${r:-n/a})"; exit 1; }
+
+  # console_keymap: init-conditional — the layout is loaded at boot in
+  # BOTH init systems, but the started-marker source differs (dinitctl
+  # list vs rc-status --all).
+  - name: console_keymap
+    when: {enableDinit: true, desktopEnvironment: [niri, niriWayle, niriAshell]}
+    cmd: |
+      grep -q 'bkeymaps' /etc/conf.d/loadkmap && dinitctl list | grep -E '\[[^]]*\] *loadkmap' && echo 'console keymap loaded'
+
+  - name: console_keymap
+    when: {enableDinit: false, desktopEnvironment: [niri, niriWayle, niriAshell]}
+    cmd: |
+      grep -q 'bkeymaps' /etc/conf.d/loadkmap && rc-status --all 2>/dev/null | grep -E 'loadkmap[^[]*\[ *started' && echo 'console keymap loaded (openrc)'
+
+  # niri session wiring: FeralOS niri-session (niri-user-dinit),
+  # login-shell trick (passwd shell listed in /etc/shells — pkexec
+  # requires it), turnstile PAM → user dinit.
+  - name: niri_user_service
+    when: {desktopEnvironment: [niri, niriWayle, niriAshell]}
+    cmd: |
+      test -f /etc/dinit.d/user/niri && grep -q 'niri --session' /etc/dinit.d/user/niri
+
+  - name: login_shell_trick
+    when: {desktopEnvironment: [niri, niriWayle, niriAshell]}
+    cmd: |
+      getent passwd {{user}} | cut -d: -f7 | grep -q libexec/login-shell && test -L /usr/libexec/login-shell && grep -qxF /usr/libexec/login-shell /etc/shells
+
+  # turnstile_pkg: dual-init session launcher — files on BOTH inits;
+  # the service must actually RUN. GOTCHA (live-caught): busybox
+  # `pgrep -x turnstiled` matches the WHOLE argv[0] — use -f.
+  - name: turnstile_pkg
+    when: {enableDinit: true, desktopEnvironment: [niri, niriWayle, niriAshell]}
+    cmd: |
+      test -f /etc/dinit.d/turnstiled && test -e /etc/dinit.d/boot.d/turnstiled && test -f /usr/lib/security/pam_turnstile.so && dinitctl list | grep -E '\[[^]]*\] *turnstiled' && echo 'turnstile OK (dinit)'
+
+  - name: turnstile_pkg
+    when: {enableDinit: false, desktopEnvironment: [niri, niriWayle, niriAshell]}
+    cmd: |
+      test -f /etc/dinit.d/turnstiled && test -f /etc/init.d/turnstiled && test -f /usr/lib/security/pam_turnstile.so && rc-status --all 2>/dev/null | grep -E 'turnstiled[^[]*\[ *started' && pgrep -f '/usr/bin/turnstiled' >/dev/null && echo 'turnstile OK (openrc)'
+
+  # openrc_fallback_ready (dinit installs): OpenRC enablement is never
+  # conditional — a dinit install must stay bootable under OpenRC.
+  - name: openrc_fallback_ready
+    when: {enableDinit: true, desktopEnvironment: [niri, niriWayle, niriAshell]}
+    cmd: |
+      test -L /etc/runlevels/default/turnstiled && test -L /etc/runlevels/default/greetd && test -L /etc/runlevels/boot/vector-setup && test -L /etc/runlevels/boot/klogd && test -x /etc/init.d/vector-setup && test -x /etc/init.d/turnstiled && apk info -e klogd-openrc >/dev/null && echo 'OpenRC fallback ready (runlevels + services)'
+
+  # user_session_env: the Chimera turnstile env chain, proven
+  # END-TO-END (pipewire runs ONLY as a user-dinit service, so its
+  # /proc environ is direct proof). Asserts BOTH seed tails: flatpak
+  # exports (original) and .nix-profile/share (nix XDG gap fix).
+  - name: user_session_env
+    when: {desktopEnvironment: [niri, niriWayle, niriAshell]}
+    cmd: |
+      pid=$(pgrep -u {{user}} -x pipewire | head -n1); [ -n "$pid" ] || { echo 'no pipewire process (user dinit down?)'; exit 1; }; tr '\0' '\n' < /proc/$pid/environ | grep -q '^XDG_DATA_DIRS=.*flatpak/exports' || { echo 'XDG_DATA_DIRS missing flatpak exports in user service env'; exit 1; }; tr '\0' '\n' < /proc/$pid/environ | grep -q '^XDG_DATA_DIRS=.*\.nix-profile/share' || { echo 'XDG_DATA_DIRS missing nix profile in user service env'; exit 1; }; echo 'session env OK (pam_env -> user dinit chain delivers XDG_DATA_DIRS)'
+
+  # Runtime checks — the verification boot runs the REAL user session
+  # (test-only greetd autologin). The session comes up late, so every
+  # check polls like niri_greeter (90s).
+  - name: niri_session_user
+    when: {desktopEnvironment: [niri, niriWayle, niriAshell]}
+    cmd: |
+      i=0; while [ $i -lt 90 ]; do pgrep -u {{user}} -x niri >/dev/null && { echo 'niri user session running'; exit 0; }; sleep 1; i=$((i+1)); done; echo 'no niri session for user'; exit 1
+
+  - name: niri_wayland_socket
+    when: {desktopEnvironment: [niri, niriWayle, niriAshell]}
+    cmd: |
+      uid=$(id -u {{user}}); i=0; while [ $i -lt 90 ]; do ls /run/user/$uid/wayland-1 >/dev/null 2>&1 && { echo 'wayland-1 socket OK'; exit 0; }; sleep 1; i=$((i+1)); done; echo 'no wayland socket'; exit 1
+
+  # IPC proves the compositor actually responds — the socket must
+  # exist AND `niri msg outputs` must answer.
+  - name: niri_ipc
+    when: {desktopEnvironment: [niri, niriWayle, niriAshell]}
+    cmd: |
+      uid=$(id -u {{user}}); i=0; while [ $i -lt 90 ]; do s=$(ls /run/user/$uid/niri*.sock 2>/dev/null | head -1); if [ -n "$s" ]; then if XDG_RUNTIME_DIR=/run/user/$uid WAYLAND_DISPLAY=wayland-1 NIRI_SOCKET="$s" niri msg outputs >/dev/null 2>&1; then echo 'niri IPC OK'; exit 0; fi; fi; sleep 1; i=$((i+1)); done; echo 'niri IPC failed'; exit 1
+
+  # niri_msg_version: sharper IPC+binary proof — `niri msg version`
+  # answers only if the IPC socket is live AND the binary speaks the
+  # protocol; first 2 lines of output become the check detail.
+  - name: niri_msg_version
+    when: {desktopEnvironment: [niri, niriWayle, niriAshell]}
+    cmd: |
+      uid=$(id -u {{user}}); i=0; while [ $i -lt 90 ]; do s=$(ls /run/user/$uid/niri*.sock 2>/dev/null | head -1); if [ -n "$s" ]; then out=$(NIRI_SOCKET="$s" XDG_RUNTIME_DIR=/run/user/$uid niri msg version 2>&1); if [ $? -eq 0 ]; then echo "$out" | head -2; exit 0; fi; fi; sleep 1; i=$((i+1)); done; echo 'niri msg version failed'; exit 1
+
+  # niri_windows: compositor state query — rc 0 proves the IPC layer
+  # answers a state query; the window list may legitimately be tiny.
+  - name: niri_windows
+    when: {desktopEnvironment: [niri, niriWayle, niriAshell]}
+    cmd: |
+      uid=$(id -u {{user}}); i=0; while [ $i -lt 90 ]; do s=$(ls /run/user/$uid/niri*.sock 2>/dev/null | head -1); if [ -n "$s" ]; then out=$(NIRI_SOCKET="$s" XDG_RUNTIME_DIR=/run/user/$uid niri msg windows 2>&1); if [ $? -eq 0 ]; then echo "$out" | head -5; exit 0; fi; fi; sleep 1; i=$((i+1)); done; echo 'niri windows query failed'; exit 1
+
+  # niri_outputs_count — real check, >=1 output expected on EVERY host
+  # (the GPU chain renders — niri holds Virtual-1 1280x800 in QEMU too).
+  - name: niri_outputs_count
+    when: {desktopEnvironment: [niri, niriWayle, niriAshell]}
+    cmd: |
+      uid=$(id -u {{user}}); s=$(ls /run/user/$uid/niri*.sock 2>/dev/null | head -1); out=$(NIRI_SOCKET="$s" XDG_RUNTIME_DIR=/run/user/$uid niri msg outputs 2>&1); if [ $? -ne 0 ]; then echo 'niri msg outputs failed'; exit 1; fi; n=$(echo "$out" | grep -c '^Output'); if [ "$n" -ge 1 ]; then echo "outputs: $n"; exit 0; fi; echo 'no outputs'; exit 1
+
+  # dms_ipc (NIRI-ONLY: niriWayle has no DMS): DMS IPC liveness through
+  # the real CLI (`dms ipc call outputs status` — a REAL read-only
+  # target/function pair; DMS answers unknown targets rc 0). The dms
+  # binary REFUSES to run as root — su to the installed user.
+  - name: dms_ipc
+    when: {desktopEnvironment: niri}
+    cmd: |
+      i=0; while [ $i -lt 60 ]; do su - {{user}} -s /bin/sh -c 'export XDG_RUNTIME_DIR=/run/user/$(id -u); NIRI_SOCKET=$(ls /run/user/$(id -u)/niri*.sock 2>/dev/null | head -1); timeout 10 dms ipc call outputs status' >/dev/null 2>&1 && { echo 'dms IPC OK'; exit 0; }; sleep 1; i=$((i+1)); done; echo 'dms IPC failed'; exit 1
+
+  # dms_runtime (NIRI-ONLY): process-level check — dms-session execs
+  # `dms run`; quickshell is the actual shell process — match both.
+  - name: dms_runtime
+    when: {desktopEnvironment: niri}
+    cmd: |
+      i=0; while [ $i -lt 90 ]; do pgrep -u {{user}} -f 'dms run|quickshell' >/dev/null && { echo 'dms shell running'; exit 0; }; sleep 1; i=$((i+1)); done; echo 'dms not running'; exit 1
+
+  # niri_layers: layer-shell surfaces MAPPED to an output — the "it
+  # actually displays" proof. Deeper than dms_runtime (process alive)
+  # and dms_ipc (IPC answers): proves the shell RENDERS.
+  - name: niri_layers
+    when: {desktopEnvironment: [niri, niriWayle, niriAshell]}
+    cmd: |
+      uid=$(id -u {{user}}); i=0; while [ $i -lt 90 ]; do s=$(ls /run/user/$uid/niri*.sock 2>/dev/null | head -1); if [ -n "$s" ]; then out=$(NIRI_SOCKET="$s" XDG_RUNTIME_DIR=/run/user/$uid niri msg layers 2>&1); if [ $? -eq 0 ]; then n=$(echo "$out" | grep -c '^Output'); if [ "$n" -ge 1 ]; then echo "layer surfaces mapped on $n output(s)"; echo "$out" | head -5; exit 0; fi; fi; fi; sleep 1; i=$((i+1)); done; echo 'no layer surfaces (DMS bar not rendered?)'; exit 1
+
+  # Session runtime sockets — the services being "started" is necessary
+  # but not sufficient; the consumer endpoints must EXIST.
+  - name: session_dbus_socket
+    when: {desktopEnvironment: [niri, niriWayle, niriAshell]}
+    cmd: |
+      uid=$(id -u {{user}}); i=0; while [ $i -lt 60 ]; do test -S /run/user/$uid/bus && { echo 'session dbus socket OK'; exit 0; }; sleep 1; i=$((i+1)); done; echo 'no session dbus socket'; exit 1
+
+  - name: session_pipewire_socket
+    when: {desktopEnvironment: [niri, niriWayle, niriAshell]}
+    cmd: |
+      uid=$(id -u {{user}}); i=0; while [ $i -lt 60 ]; do test -S /run/user/$uid/pipewire-0 && { echo 'pipewire socket OK'; exit 0; }; sleep 1; i=$((i+1)); done; echo 'no pipewire socket'; exit 1
+
+  # GPU userspace drivers (videoDriver: virtio) — packages installed AND
+  # the gallium megadriver under /usr/lib/dri.
+  - name: video_driver
+    when: {videoDriver: virtio}
+    cmd: |
+      apk info -e mesa-dri-gallium mesa-vulkan-virtio && ls /usr/lib/dri/ | grep -q virtio && echo 'virtio GPU userspace OK' || { echo 'virtio GPU userspace missing'; exit 1; }
+
+  # wayvnc listens on :5900 — real check on every host (the GPU chain
+  # renders; wayvnc holds an output and keeps the listener up).
+  - name: niri_wayvnc_port
+    when: {desktopEnvironment: [niri, niriWayle, niriAshell]}
+    cmd: |
+      i=0; while [ $i -lt 90 ]; do netstat -tln 2>/dev/null | grep -q ':5900' && { echo 'wayvnc listening on 5900'; exit 0; }; sleep 1; i=$((i+1)); done; echo 'wayvnc not listening'; exit 1
+
+  # Real-rendering proof: screenshot + non-empty PNG. Compare PNG COUNTS
+  # before/after the action (the action returns rc 0 BEFORE the file
+  # write lands — n == f race, lost 90/90 on the live target 2026-10-09).
+  - name: niri_screenshot
+    when: {desktopEnvironment: [niri, niriWayle, niriAshell]}
+    cmd: |
+      uid=$(id -u {{user}}); i=0; while [ $i -lt 60 ]; do s=$(ls /run/user/$uid/niri*.sock 2>/dev/null | head -1); if [ -n "$s" ]; then b=$(ls /home/{{user}}/Pictures/Screenshots/*.png 2>/dev/null | wc -l); XDG_RUNTIME_DIR=/run/user/$uid WAYLAND_DISPLAY=wayland-1 NIRI_SOCKET="$s" niri msg action screenshot-screen >/dev/null 2>&1; sleep 1; a=$(ls /home/{{user}}/Pictures/Screenshots/*.png 2>/dev/null | wc -l); if [ "$a" -gt "$b" ]; then n=$(ls -t /home/{{user}}/Pictures/Screenshots/*.png 2>/dev/null | head -1); if ! head -c 8 "$n" | od -An -tx1 | grep -q '89 50 4e 47 0d 0a 1a 0a'; then echo "screenshot NOT a valid PNG: $n"; exit 1; fi; echo "screenshot OK (valid PNG): $n ($(wc -c < "$n") bytes)"; exit 0; fi; fi; sleep 1; i=$((i+1));         done; echo 'screenshot failed'; exit 1
+
+  # oo7_secrets: gnome-keyring replacement — suite core + PAM module
+  # packages present (shared by the niri-family desktops: the DMS runs
+  # the same oo7 stack as niriWayle; niriAshell joined 2026-12-03).
+  - name: oo7_secrets
+    when: {desktopEnvironment: [niri, niriWayle, niriAshell]}
+    cmd: |
+      apk info -e oo7 oo7-pam && echo 'oo7 secrets installed'
+
+  # Issue #16: the wallpaper chain (awww-daemon) lives in the USER
+  # session — the check runs via su -l into the installed user. The
+  # probe script = /tmp/wayle-wallpaper-check.sh, written by the
+  # harness pre-pass TARGET-side. wayle_wallpaper: niriWayle (the wayle
+  # CLI) + niriAshell (awww) — NOT niri (DMS owns its wallpaper).
+  - name: wayle_wallpaper
+    when: {desktopEnvironment: [niriWayle, niriAshell]}
+    cmd: |
+      su -l {{user}} -c /tmp/wayle-wallpaper-check.sh
+
+  # keyrack_flatpak: Key Rack (app.drey.KeyRack) — Flathub flatpak, NOT
+  # an apk (seahorse conflicts with oo7-server on
+  # org.freedesktop.secrets.service). Asserts the install AND the
+  # Secret portal pin (oo7-portal explicitly).
+  - name: keyrack_flatpak
+    when: {desktopEnvironment: [niri, niriWayle, niriAshell]}
+    cmd: |
+      flatpak info app.drey.KeyRack >/dev/null 2>&1 && grep -q 'org.freedesktop.impl.portal.Secret=oo7-portal' /etc/xdg-desktop-portal/niri-portals.conf && echo 'Key Rack flatpak installed + Secret=oo7-portal pinned'
+
+  # wayle-config (ADR-013 wave C): the niriWayle STATIC system pieces
+  # are package-owned — the init-agnostic reboot wrapper. The $HOME
+  # seeds stay installer-written by design (home files are
+  # installer-owned AND user-editable — owner decision 2026-11-23).
+  - name: config_packages_wayle
+    when: {desktopEnvironment: niriWayle}
+    cmd: |
+      fail=0
+      apk info -e wayle-config >/dev/null 2>&1 || { echo "FAIL: wayle-config not installed"; fail=1; }
+      test -x /usr/bin/feralos-reboot || { echo "FAIL: feralos-reboot wrapper missing"; fail=1; }
+      grep -q '/run/dinitctl' /usr/bin/feralos-reboot || { echo "FAIL: wrapper dinit path missing"; fail=1; }
+      grep -q 'exec loginctl reboot' /usr/bin/feralos-reboot || { echo "FAIL: wrapper OpenRC path missing"; fail=1; }
+      test -f /usr/share/niri/base.kdl || { echo "FAIL: niri base.kdl missing (the 2026-12-03 dedup: niri-base-config ships /usr/share/niri/base.kdl)"; fail=1; }
+      grep -q '^prefer-no-csd' /usr/share/niri/base.kdl || { echo "FAIL: base.kdl prefer-no-csd missing"; fail=1; }
+      grep -q 'Mod+T' /usr/share/niri/base.kdl || { echo "FAIL: base.kdl binds missing"; fail=1; }
+      [ $fail -eq 0 ] && echo 'wayle config packages OK (reboot wrapper + niri base.kdl)'
+      exit $fail
+
+  # wayle_running: the Wayle shell process alive for the session user
+  # (poll 90s — the shell starts after greetd + turnstile + user dinit
+  # + niri).
+  - name: wayle_running
+    when: {desktopEnvironment: niriWayle}
+    cmd: |
+      i=0; while [ $i -lt 90 ]; do pgrep -u {{user}} -f '/usr/bin/wayle' >/dev/null && { echo 'wayle shell running'; exit 0; }; sleep 1; i=$((i+1)); done; echo 'wayle not running'; exit 1
+
+  # wayle_session_actions: the Wayle session-action seed (installer step
+  # 7b). Static assert: 4 dropdown commands + the dashboard left-click +
+  # the Windows-style bottom bar + the window-list module and its Raffi
+  # click (user request 2026-10-31). The reboot = the package-shipped
+  # feralos-reboot wrapper (wayle-config 0.1.1, init-agnostic).
+  - name: wayle_session_actions
+    when: {desktopEnvironment: niriWayle}
+    cmd: |
+      f=/home/{{user}}/.config/wayle/config.toml; test -f "$f" || { echo 'wayle config.toml missing'; exit 1; }; grep -q 'dropdown-lock-command = "veila lock"' "$f" || { echo 'lock command missing'; exit 1; }; grep -q 'dropdown-logout-command = "niri msg action quit --skip-confirmation"' "$f" || { echo 'logout command missing'; exit 1; }; grep -q 'dropdown-reboot-command = "feralos-reboot"' "$f" || { echo 'reboot command missing'; exit 1; }; grep -q 'dropdown-poweroff-command = "loginctl poweroff"' "$f" || { echo 'poweroff command missing'; exit 1; }; grep -q 'left-click = "dropdown:dashboard"' "$f" || { echo 'dashboard left-click missing'; exit 1; }; grep -q 'location = "bottom"' "$f" || { echo 'bar not at bottom'; exit 1; }; grep -q 'theme-provider = "matugen"' "$f" || { echo 'matugen theme provider missing'; exit 1; }; grep -qF 'left = ["custom-launcher", "niri-workspaces", "window-title"]' "$f" || { echo 'launcher+workspaces+window-title layout missing'; exit 1; }; grep -qF 'right = ["systray", "battery", "bluetooth", "network", "microphone", "volume", "notifications", "custom-windows", "clock", "dashboard"]' "$f" || { echo 'right layout mismatch'; exit 1; }; grep -qF 'id = "windows"' "$f" || { echo 'window-list custom module missing'; exit 1; }; grep -qF "left-click = \"raffi -i 'win '\"" "$f" || { echo 'window switcher (raffi -i win) not wired'; exit 1; }; grep -q 'label-show = false' "$f" || { echo 'icon-only status modules missing'; exit 1; }; grep -q 'border-show = true' "$f" || { echo 'dashboard borders missing'; exit 1; }; grep -q 'left-click = "/usr/bin/raffi-toggle"' "$f" || { echo 'launcher toggle not wired'; exit 1; }; echo 'wayle session actions OK (Windows-style bottom bar + dashboard dropdown + raffi-toggle launcher + window-list switcher)'
+
+  # niriwayle_session_unique: ONE greeter session entry (real-hw
+  # finding — regreet listed BOTH the upstream bare `niri` session and
+  # the FeralOS niriWayle one). ReGreet respects Hidden/NoDisplay; the
+  # installer appends NoDisplay=true to niri.desktop on niriWayle.
+  - name: niriwayle_session_unique
+    when: {desktopEnvironment: niriWayle}
+    cmd: |
+      test -f /usr/share/wayland-sessions/niriwayle.desktop || { echo 'niriwayle.desktop missing'; exit 1; }; grep -q '^NoDisplay=true' /usr/share/wayland-sessions/niri.desktop || { echo 'bare niri session not hidden (NoDisplay=true missing from niri.desktop)'; exit 1; }; grep -q '^Name=niriWayle' /usr/share/wayland-sessions/niriwayle.desktop || { echo 'niriwayle.desktop Name= line missing'; exit 1; }; echo 'niriWayle session unique OK (niriwayle.desktop + bare niri NoDisplay-hidden)'
+
+  # SHARED niri-session-desktop components (niriWayle + niriAshell):
+  # the Veila lock daemon, the Raffi launcher, the stasis idle manager.
+  # veila_unlock_pam stays harness-side (it embeds the per-install
+  # password — no placeholder exists for it here).
+  - name: veila_daemon
+    when: {desktopEnvironment: [niriWayle, niriAshell]}
+    cmd: |
+      test -f /etc/dinit.d/user/scripts/veilad-session && grep -q 'command = /etc/dinit.d/user/scripts/veilad-session' /etc/dinit.d/user/veila.user && grep -q 'exec veilad' /etc/dinit.d/user/scripts/veilad-session && i=0; while [ $i -lt 90 ]; do pgrep -u {{user}} -f 'veilad' >/dev/null && { echo 'veila daemon running (veilad-session wrapper)'; exit 0; }; sleep 1; i=$((i+1)); done; echo 'veilad not running'; exit 1
+
+  - name: raffi_installed
+    when: {desktopEnvironment: [niriWayle, niriAshell]}
+    cmd: |
+      apk info -e raffi raffi-toggle && test -x /usr/bin/raffi && test -x /usr/bin/raffi-toggle && echo 'raffi + raffi-toggle installed'
+
+  # stasis_idle: the stasis context-aware idle manager — package +
+  # supervised session service. STATIC: the system config + the `-c`
+  # startup (the ABSENCE of the user file proves `-c` was honored).
+  # RUNTIME: started marker in the user dinit + `stasis info` IPC.
+  - name: stasis_idle
+    when: {desktopEnvironment: [niriWayle, niriAshell]}
+    cmd: |
+      apk info -e stasis >/dev/null && test -f /etc/dinit.d/user/stasis.user || { echo 'stasis package or stasis.user service missing'; exit 1; }; test -f /etc/stasis/stasis.rune || { echo '/etc/stasis/stasis.rune missing'; exit 1; }; grep -q 'command "veila lock"' /etc/stasis/stasis.rune || { echo 'veila lock missing from stasis config'; exit 1; }; grep -q 'loginctl suspend' /etc/stasis/stasis.rune || { echo 'loginctl suspend missing from stasis config'; exit 1; }; grep -q -- '-c /etc/stasis/stasis.rune' /etc/dinit.d/user/scripts/stasis-session || { echo 'stasis-session does not use -c /etc/stasis/stasis.rune'; exit 1; }; test ! -f /home/{{user}}/.config/stasis/stasis.rune || { echo 'user stasis config exists (bootstrap ran?)'; exit 1; }; uid=$(id -u {{user}}); export XDG_RUNTIME_DIR=/run/user/$uid; i=0; ok=0; while [ $i -lt 90 ]; do out=$(dinitctl --user list 2>/dev/null) || { sleep 1; i=$((i+1)); continue; }; echo "$out" | grep -Eq '(\{\+|\[\+).*\] stasis\.user( |$)' && { ok=1; break; }; sleep 1; i=$((i+1)); done; [ "$ok" = 1 ] || { echo 'stasis.user not running'; exit 1; }; su - {{user}} -s /bin/sh -c 'export XDG_RUNTIME_DIR=/run/user/$(id -u); for s in $XDG_RUNTIME_DIR/wayland-*; do [ -S "$s" ] && export WAYLAND_DISPLAY="${s##*/}"; done; stasis info >/dev/null 2>&1' && echo 'stasis idle manager OK (system config + stasis.user started + info IPC)' || { echo 'stasis info failed'; exit 1; }
+
+  # niriAshell-only: the Ashell bar runtime, the awww wallpaper daemon,
+  # the ashell IPC socket, the satty annotator and the ashell-config
+  # statics (the Settings wiring + the skel).
+  - name: config_packages_ashell
+    when: {desktopEnvironment: niriAshell}
+    cmd: |
+      fail=0
+      apk info -e ashell-config >/dev/null 2>&1 || { echo "FAIL: ashell-config not installed"; fail=1; }
+      test -f /etc/skel/.config/ashell/config.toml || { echo "FAIL: ashell skel config.toml missing"; fail=1; }
+      grep -q 'lock_cmd = "veila lock"' /etc/skel/.config/ashell/config.toml || { echo "FAIL: ashell skel lock_cmd (veila) missing"; fail=1; }
+      grep -q 'suspend_cmd = "loginctl suspend"' /etc/skel/.config/ashell/config.toml || { echo "FAIL: ashell skel suspend_cmd (loginctl) missing"; fail=1; }
+      grep -q 'logout_cmd = "loginctl kill-user' /etc/skel/.config/ashell/config.toml || { echo "FAIL: ashell skel logout_cmd missing"; fail=1; }
+      test -f /var/log/ashell-session.log || { echo "FAIL: /var/log/ashell-session.log missing (ensureSessionLogs)"; fail=1; }
+      test -d /var/log/dinit/greeter || { echo "FAIL: /var/log/dinit/greeter missing (greetd-config post-install)"; fail=1; }
+      [ $fail -eq 0 ] && echo 'ashell config packages OK (skel settings wiring + /var/log session logs + greeter dinit log dir)'
+      exit $fail
+
+  # ashell_layout: the flagship module layout — BOTH the skel AND the
+  # session user's home copy. Asserts the FULL 12-module layout (owner
+  # 2026-12-12), the bottom bar, the Raffi launcher button, the updates
+  # check_cmd and the power wiring.
+  - name: ashell_layout
+    when: {desktopEnvironment: niriAshell}
+    cmd: |
+      fail=0
+      for f in /etc/skel/.config/ashell/config.toml /home/{{user}}/.config/ashell/config.toml; do
+          test -f "$f" || { echo "FAIL: $f missing"; fail=1; continue; }
+          grep -q '^position = "Bottom"' "$f" || { echo "FAIL: $f position Bottom"; fail=1; }
+          grep -qF 'left = ["Raffi", "Workspaces", "MediaPlayer", "Notifications", "Updates"]' "$f" || { echo "FAIL: $f left modules"; fail=1; }
+          grep -qF 'center = ["WindowTitle"]' "$f" || { echo "FAIL: $f center modules"; fail=1; }
+          grep -qF 'right = ["SystemInfo", "KeyboardLayout", "KeyboardSubmap", "Tray", "Privacy", "Tempo", "Settings"]' "$f" || { echo "FAIL: $f right modules"; fail=1; }
+          grep -q 'name = "Raffi"' "$f" || { echo "FAIL: $f Raffi custom module"; fail=1; }
+          grep -q 'check_cmd = "feralos-update --count"' "$f" || { echo "FAIL: $f updates check_cmd"; fail=1; }
+          grep -q 'shutdown_cmd = "loginctl poweroff"' "$f" || { echo "FAIL: $f shutdown_cmd"; fail=1; }
+          grep -q 'reboot_cmd = "feralos-reboot"' "$f" || { echo "FAIL: $f reboot_cmd"; fail=1; }
+      done
+      [ $fail -eq 0 ] && echo 'ashell flagship layout OK (12 modules, bottom bar, Raffi button, updates + power wiring)'
+      exit $fail
+
+  # feralos_update_count: the ashell Updates check_cmd actually works —
+  # numeric output, exit 0, run AS the session user (0 = valid, the
+  # assertion = the SHAPE).
+  - name: feralos_update_count
+    when: {desktopEnvironment: niriAshell}
+    cmd: |
+      out=$(su -l {{user}} -s /bin/sh -c 'feralos-update --count' 2>/dev/null) || { echo "FAIL: feralos-update --count exit nonzero"; exit 1; }; case "$out" in ''|*[!0-9]*) echo "FAIL: non-numeric count: $out"; exit 1;; esac; echo "feralos-update --count = $out upgradable"
+
+  # dbus_probe_system / dbus_probe_session (the merged dbusprobe,
+  # type: dbus-probe) live at the TOP of this file (migrated first).
+
+  # ashell_running: the Ashell bar process alive for the session user
+  # (poll 90s — the bar starts after greetd + turnstile + the user
+  # dinit + niri).
+  - name: ashell_running
+    when: {desktopEnvironment: niriAshell}
+    cmd: |
+      i=0; while [ $i -lt 90 ]; do pgrep -u {{user}} -f '/usr/bin/ashell' >/dev/null && { echo 'ashell bar running'; exit 0; }; sleep 1; i=$((i+1)); done; echo 'ashell not running'; exit 1
+
+  # awww_running: the awww wallpaper daemon (awww.user, started by
+  # ashell-session). Process check + the daemon socket present.
+  - name: awww_running
+    when: {desktopEnvironment: niriAshell}
+    cmd: |
+      i=0; while [ $i -lt 60 ]; do pgrep -u {{user}} -f 'awww-daemon' >/dev/null && ls /run/user/$(id -u {{user}})/wayland-[0-9]-awww-daemon.sock >/dev/null 2>&1 && { echo 'awww daemon running (wallpaper socket present)'; exit 0; }; sleep 1; i=$((i+1)); done; aerr=$(su -l {{user}} -s /bin/sh -c 'awww img /usr/share/wallpapers/feralos-default.png 2>&1 | tail -1' 2>/dev/null); echo "awww daemon not running; awww img says: $aerr"; exit 1
+
+  # ashell_ipc: the Ashell IPC socket (ashell msg consumers) — verified
+  # on the target (run 2026-12-05T15-47-32Z: /run/user/1000/ashell.sock
+  # with ashell 0.12.1, the IPC exists despite the docs lagging).
+  - name: ashell_ipc
+    when: {desktopEnvironment: niriAshell}
+    cmd: |
+      i=0; while [ $i -lt 60 ]; do test -S /run/user/$(id -u {{user}})/ashell.sock && { echo 'ashell IPC socket OK'; exit 0; }; sleep 1; i=$((i+1)); done; echo 'no ashell IPC socket'; exit 1
+
+  # satty_installed: the Print screenshot annotator (the niri
+  # interactive screenshot UI piped to satty — the shared base.kdl
+  # Print bind).
+  - name: satty_installed
+    when: {desktopEnvironment: niriAshell}
+    cmd: |
+      apk info -e satty && test -x /usr/bin/satty && echo 'satty installed'
+
+  # ============================================================
+  # buildSessionChecks (session domain) — the per-DE user-session
+  # service lists (de_data.go stacks) and the kde/cosmic session
+  # runtime payloads. Per-DE payloads = one entry per DE variant.
+  # ============================================================
+  # user_dinit_no_crash: NO crashed unit ({X}) in the live user dinit
+  # session — every DE runs the per-user dinit. A failed dinitctl call
+  # is itself a failure. Server installs (DE = none) run no user
+  # session — no check.
+  - name: user_dinit_no_crash
+    when: {desktopEnvironment: [niri, niriWayle, niriAshell, kde, cosmic]}
+    cmd: |
+      su - {{user}} -s /bin/sh -c 'export XDG_RUNTIME_DIR=/run/user/$(id -u); out=$(dinitctl --user list 2>&1); rc=$?; if [ $rc -ne 0 ]; then printf "%s\n" "$out"; echo "dinitctl --user list failed (rc=$rc)"; exit 1; fi; if printf "%s\n" "$out" | grep -Fq "{X}"; then printf "%s\n" "$out" | grep -F "{X}"; echo "crashed user unit(s) above"; exit 1; fi; echo "no crashed user units"'
+
+  # user dinit services: supervised session stack shipped by
+  # *-user-dinit packages (per-DE list, de_data.go).
+  - name: dinit_user_services
+    when: {desktopEnvironment: niri}
+    cmd: |
+      for s in dbus.user pipewire.user pipewire-pulse.user wireplumber.user wait-wayland.user org.freedesktop.portal.Desktop.user org.freedesktop.portal.Documents.user org.freedesktop.impl.portal.PermissionStore.user polkit-agent.user dms.user log-notify.user ca.desrt.dconf.user org.a11y.Bus.user org.freedesktop.Flatpak.user org.freedesktop.portal.Flatpak.user org.flatpak.Authenticator.Oci.user org.freedesktop.impl.portal.desktop.gtk.user org.freedesktop.impl.portal.desktop.wlr.user org.kde.kwalletd6.user org.kde.kded6.user com.google.code.AccountsSSO.SingleSignOn.user org.kde.kiod6.user org.kde.kioexecd6.user org.kde.kpasswdserver6.user org.kde.kssld6.user org.gtk.GLib.PACRunner.user com.canonical.indicators.webcredentials.user com.nokia.singlesignonui.user org.kde.secretservicecompat.user org.freedesktop.impl.portal.desktop.kwallet.user; do test -f /etc/dinit.d/user/$s || { echo "missing $s"; exit 1; }; done; echo 'user services OK'
+
+  - name: dinit_user_services
+    when: {desktopEnvironment: niriWayle}
+    cmd: |
+      for s in dbus.user pipewire.user pipewire-pulse.user wireplumber.user wait-wayland.user org.freedesktop.portal.Desktop.user org.freedesktop.portal.Documents.user org.freedesktop.impl.portal.PermissionStore.user org.freedesktop.secrets.user org.freedesktop.impl.portal.desktop.oo7.user polkit-agent.user wayle.user veila.user stasis.user log-notify.user ca.desrt.dconf.user org.a11y.Bus.user org.freedesktop.Flatpak.user org.freedesktop.portal.Flatpak.user org.flatpak.Authenticator.Oci.user org.freedesktop.impl.portal.desktop.gtk.user org.freedesktop.impl.portal.desktop.wlr.user org.gnome.Maps.user org.gnome.Firmware.user org.gnome.evince.Daemon.user file-roller.user; do test -f /etc/dinit.d/user/$s || { echo "missing $s"; exit 1; }; done; echo 'user services OK'
+
+  - name: dinit_user_services
+    when: {desktopEnvironment: niriAshell}
+    cmd: |
+      for s in dbus.user pipewire.user pipewire-pulse.user wireplumber.user wait-wayland.user org.freedesktop.portal.Desktop.user org.freedesktop.portal.Documents.user org.freedesktop.impl.portal.PermissionStore.user org.freedesktop.secrets.user org.freedesktop.impl.portal.desktop.oo7.user awww.user polkit-agent.user ashell.user awww.user veila.user stasis.user log-notify.user ca.desrt.dconf.user org.a11y.Bus.user org.freedesktop.Flatpak.user org.freedesktop.portal.Flatpak.user org.flatpak.Authenticator.Oci.user org.freedesktop.impl.portal.desktop.gtk.user org.freedesktop.impl.portal.desktop.wlr.user org.gnome.Firmware.user; do test -f /etc/dinit.d/user/$s || { echo "missing $s"; exit 1; }; done; echo 'user services OK'
+
+  # user_services_enabled: infrastructure services only in the
+  # system-wide boot.d. Session apps are bound to the session — they
+  # must NOT be in boot.d, or every login would start them.
+  - name: user_services_enabled
+    when: {desktopEnvironment: niri}
+    cmd: |
+      for s in dbus.user pipewire.user pipewire-pulse.user wireplumber.user wait-wayland.user org.freedesktop.portal.Desktop.user org.freedesktop.portal.Documents.user org.freedesktop.impl.portal.PermissionStore.user; do test -e /usr/lib/dinit.d/user/boot.d/$s || { echo "missing $s"; exit 1; }; done; for s in polkit-agent.user dms.user log-notify.user wayvnc.user; do test -e /usr/lib/dinit.d/user/boot.d/$s && { echo "session app $s must not be in boot.d"; exit 1; }; done; echo ok
+
+  - name: user_services_enabled
+    when: {desktopEnvironment: niriWayle}
+    cmd: |
+      for s in dbus.user pipewire.user pipewire-pulse.user wireplumber.user wait-wayland.user org.freedesktop.portal.Desktop.user org.freedesktop.portal.Documents.user org.freedesktop.impl.portal.PermissionStore.user org.freedesktop.secrets.user org.freedesktop.impl.portal.desktop.oo7.user; do test -e /usr/lib/dinit.d/user/boot.d/$s || { echo "missing $s"; exit 1; }; done; for s in wayle.user veila.user stasis.user log-notify.user polkit-agent.user; do test -e /usr/lib/dinit.d/user/boot.d/$s && { echo "session app $s must not be in boot.d"; exit 1; }; done; echo ok
+
+  - name: user_services_enabled
+    when: {desktopEnvironment: niriAshell}
+    cmd: |
+      for s in dbus.user pipewire.user pipewire-pulse.user wireplumber.user wait-wayland.user org.freedesktop.portal.Desktop.user org.freedesktop.portal.Documents.user org.freedesktop.impl.portal.PermissionStore.user org.freedesktop.secrets.user org.freedesktop.impl.portal.desktop.oo7.user; do test -e /usr/lib/dinit.d/user/boot.d/$s || { echo "missing $s"; exit 1; }; done; for s in ashell.user awww.user veila.user stasis.user log-notify.user polkit-agent.user; do test -e /usr/lib/dinit.d/user/boot.d/$s && { echo "session app $s must not be in boot.d"; exit 1; }; done; echo ok
+
+  # User dinit session stack — BOTH inits (turnstile spawns the per-user
+  # dinit under OpenRC too). Every boot.d user service must show the
+  # started marker. Accept both bracket styles ([[+]] explicit,
+  # [{+}] dependency-started); both mean running. Service list PER-DE;
+  # wayvnc.user stays REQUIRED on every host.
+  - name: niri_user_dinit_runtime
+    when: {desktopEnvironment: niri}
+    cmd: |
+      uid=$(id -u {{user}}); export XDG_RUNTIME_DIR=/run/user/$uid; i=0; while [ $i -lt 90 ]; do out=$(dinitctl --user list 2>/dev/null) || { sleep 1; i=$((i+1)); continue; }; missing=''; svcs='niri dbus.user pipewire.user pipewire-pulse.user wireplumber.user org.freedesktop.portal.Desktop.user org.freedesktop.portal.Documents.user org.freedesktop.impl.portal.PermissionStore.user polkit-agent.user dms.user log-notify.user wayvnc.user'; for s in $svcs; do echo "$out" | grep -Eq '(\{\+|\[\+).*\] '"$s"'( |$)' || missing="$missing $s"; done; if [ -z "$missing" ]; then echo 'user dinit stack running'; exit 0; fi; sleep 1; i=$((i+1)); done; echo "user services not running:$missing"; exit 1
+
+  - name: niri_user_dinit_runtime
+    when: {desktopEnvironment: niriWayle}
+    cmd: |
+      uid=$(id -u {{user}}); export XDG_RUNTIME_DIR=/run/user/$uid; i=0; while [ $i -lt 90 ]; do out=$(dinitctl --user list 2>/dev/null) || { sleep 1; i=$((i+1)); continue; }; missing=''; svcs='niri dbus.user pipewire.user pipewire-pulse.user wireplumber.user org.freedesktop.portal.Desktop.user org.freedesktop.portal.Documents.user org.freedesktop.impl.portal.PermissionStore.user org.freedesktop.secrets.user org.freedesktop.impl.portal.desktop.oo7.user polkit-agent.user wayle.user veila.user stasis.user log-notify.user wayvnc.user'; for s in $svcs; do echo "$out" | grep -Eq '(\{\+|\[\+).*\] '"$s"'( |$)' || missing="$missing $s"; done; if [ -z "$missing" ]; then echo 'user dinit stack running'; exit 0; fi; sleep 1; i=$((i+1)); done; echo "user services not running:$missing"; exit 1
+
+  - name: niri_user_dinit_runtime
+    when: {desktopEnvironment: niriAshell}
+    cmd: |
+      uid=$(id -u {{user}}); export XDG_RUNTIME_DIR=/run/user/$uid; i=0; while [ $i -lt 90 ]; do out=$(dinitctl --user list 2>/dev/null) || { sleep 1; i=$((i+1)); continue; }; missing=''; svcs='niri dbus.user pipewire.user pipewire-pulse.user wireplumber.user org.freedesktop.portal.Desktop.user org.freedesktop.portal.Documents.user org.freedesktop.impl.portal.PermissionStore.user org.freedesktop.secrets.user org.freedesktop.impl.portal.desktop.oo7.user awww.user polkit-agent.user ashell.user awww.user veila.user stasis.user log-notify.user wayvnc.user'; for s in $svcs; do echo "$out" | grep -Eq '(\{\+|\[\+).*\] '"$s"'( |$)' || missing="$missing $s"; done; if [ -z "$missing" ]; then echo 'user dinit stack running'; exit 0; fi; sleep 1; i=$((i+1)); done; echo "user services not running:$missing"; exit 1
+
+  # DE session runtime checks (test-only autologin): the session must
+  # actually come up on the verification boot. pgrep -f anchored on the
+  # binary paths: busybox `pgrep -x` has a false-negative class on these
+  # processes; the ^ anchor avoids self-matching the check's own cmdline.
+  - name: kde_session
+    when: {desktopEnvironment: kde}
+    cmd: |
+      i=0; ok=0
+      while [ $i -lt 90 ]; do
+          if pgrep -f '^/usr/bin/kwin_wayland' >/dev/null 2>&1 && pgrep -f '^/usr/bin/plasmashell' >/dev/null 2>&1; then ok=1; break; fi
+          sleep 1; i=$((i+1))
+      done
+      [ "$ok" = 1 ] || { echo 'KDE session not running (kwin_wayland/plasmashell)'; pgrep -a -f 'kwin|plasma|sddm' 2>/dev/null | head -10; exit 1; }
+      uid=$(id -u {{user}})
+      w=''
+      for s in /run/user/$uid/wayland-*; do [ -S "$s" ] && w="$s"; done
+      [ -n "$w" ] || { echo 'no wayland socket in XDG_RUNTIME_DIR'; exit 1; }
+      echo "KDE session OK (kwin_wayland + plasmashell, wayland socket $w)"
+
+  - name: cosmic_session
+    when: {desktopEnvironment: cosmic}
+    cmd: |
+      i=0; ok=0
+      while [ $i -lt 90 ]; do
+          if pgrep -f '^cosmic-comp' >/dev/null 2>&1 && pgrep -f '^/usr/bin/cosmic-session' >/dev/null 2>&1; then ok=1; break; fi
+          sleep 1; i=$((i+1))
+      done
+      [ "$ok" = 1 ] || { echo 'COSMIC session not running (cosmic-comp/cosmic-session)'; pgrep -a -f 'cosmic' 2>/dev/null | head -10; exit 1; }
+      uid=$(id -u {{user}})
+      w=''
+      for s in /run/user/$uid/wayland-*; do [ -S "$s" ] && w="$s"; done
+      [ -n "$w" ] || { echo 'no wayland socket in XDG_RUNTIME_DIR'; exit 1; }
+      echo "COSMIC session OK (cosmic-comp + cosmic-session, wayland socket $w)"
+
+  # ============================================================
+  # buildDBusActivationChecks (ADR-010) — system activation coverage,
+  # the uniform+env+migration trio (every desktop: kde/cosmic sessions
+  # materialize the session overrides at login too) and the niri-family
+  # live-activation proof (dbus_activation_units_live lives in the
+  # desktop section above — the Go registers it in both builders).
+  # ============================================================
+  # dbus_system_activation: system-bus ADR-010 coverage for EVERY
+  # desktop. Runs on dinit only — system-bus activation is
+  # helper-driven and needs the system dinit (OpenRC keeps the raw
+  # fallback).
+  - name: dbus_system_activation
+    when: {enableDinit: true}
+    cmd: |
+      fail=0
+      for f in /usr/share/dbus-1/system-services/*.service; do
+          [ -e "$f" ] || continue
+          name=$(sed -n 's/^Name=//p' "$f" | head -1)
+          [ -n "$name" ] || { echo "no Name= in $f"; fail=1; continue; }
+          src=/usr/share/dinit/dbus-system-services/$name.service
+          [ -f "$src" ] || { echo "missing system override source: $name"; fail=1; continue; }
+          grep -q '^Exec=/usr/libexec/dinit/dbus-activate ' "$src" || { echo "system override not shim: $name"; fail=1; continue; }
+          unit=$(sed -n 's/^Exec=.*dbus-activate \([^ ]*\) .*/\1/p' "$src" | head -1)
+          [ -f "/lib/dinit.d/$unit" ] || { echo "system unit missing: $unit ($name)"; fail=1; continue; }
+          eff=/usr/local/share/dbus-1/system-services/$name.service
+          [ -f "$eff" ] || { echo "system override not materialized into /usr/local/share: $name"; fail=1; continue; }
+          grep -q '^Exec=/usr/libexec/dinit/dbus-activate ' "$eff" || { echo "materialized system override not shim: $name"; fail=1; continue; }
+      done
+      for f in /etc/dbus-1/system-services/*.service; do
+          [ -e "$f" ] || continue
+          echo "override in helper-ineligible dir (enumerated but not activatable): $f"; fail=1
+      done
+      [ "$fail" = 0 ] && echo 'system-bus activation coverage OK (every activation file routes through the dinit shim)' || exit 1
+
+  # ursine_cli: the ursine package ships THREE binaries since 0.24.0 —
+  # ursined (root daemon), ursine (GUI client) and ursinectl (root CLI).
+  # ursinectl --version works non-root — the root gate fires only for Run.
+  - name: ursine_cli
+    when: {desktopEnvironment: [niri, niriWayle, niriAshell, kde, cosmic]}
+    cmd: |
+      apk info -e ursine >/dev/null || { echo 'ursine package missing'; exit 1; }; test -x /usr/sbin/ursined || { echo 'ursined missing'; exit 1; }; test -x /usr/bin/ursine || { echo 'ursine GUI client missing'; exit 1; }; test -x /usr/bin/ursinectl || { echo 'ursinectl CLI missing'; exit 1; }; out=$(ursinectl --version 2>&1) || { echo "ursinectl --version failed: $out"; exit 1; }; echo "$out" | grep -q '^ursinectl ' || { echo "unexpected ursinectl version output: $out"; exit 1; }; echo 'ursine CLI OK (ursined + ursine + ursinectl all executable, --version answers)'
+
+  # dbus_activation_uniform: ADR-010 enforcement — every INSTALLED
+  # override must route through the uniform shim, its target unit must
+  # exist, and it must be materialized. On dinit installs EVERY upstream
+  # activation file must have an override (the coverage half); OpenRC
+  # installs use the plain packages — no coverage half there.
+  - name: dbus_activation_uniform
+    when: {enableDinit: true, desktopEnvironment: [niri, niriWayle, niriAshell, kde, cosmic]}
+    cmd: |
+      uid=$(id -u {{user}})
+      fail=0
+      for f in /usr/share/dbus-1/services/*.service; do
+          [ -e "$f" ] || continue
+          name=$(sed -n 's/^Name=//p' "$f" | head -1)
+          [ -n "$name" ] || { echo "no Name= in $f"; fail=1; continue; }
+          case "$name" in
+              org.kde.kcookiejar5) echo "skip (broken upstream: kded5 binary absent on Alpine 3.24 — no unit possible)"; continue ;;
+          esac
+          src=/usr/share/dinit/dbus-services/$name.service
+          [ -f "$src" ] || { echo "missing session override source: $name"; fail=1; continue; }
+          grep -q '^Exec=/usr/libexec/dinit/dbus-activate ' "$src" || { echo "session override not shim: $name"; fail=1; continue; }
+          unit=$(sed -n 's/^Exec=.*dbus-activate \([^ ]*\) .*/\1/p' "$src" | head -1)
+          [ -f "/etc/dinit.d/user/$unit" ] || { echo "user unit missing: $unit ($name)"; fail=1; continue; }
+          rt="/run/user/$uid/dbus-1/services/$name.service"
+          [ -f "$rt" ] || { echo "session override not materialized into the runtime dir: $name"; fail=1; continue; }
+      done
+      for f in /usr/share/dinit/dbus-system-services/*.service; do
+          [ -e "$f" ] || continue
+          name=$(sed -n 's/^Name=//p' "$f" | head -1)
+          [ -n "$name" ] || { echo "no Name= in $f"; fail=1; continue; }
+          grep -q '^Exec=/usr/libexec/dinit/dbus-activate ' "$f" || { echo "system override not shim: $name"; fail=1; continue; }
+          unit=$(sed -n 's/^Exec=.*dbus-activate \([^ ]*\) .*/\1/p' "$f" | head -1)
+          [ -f "/lib/dinit.d/$unit" ] || { echo "system unit missing: $unit ($name)"; fail=1; continue; }
+          eff=/usr/local/share/dbus-1/system-services/$name.service
+          [ -f "$eff" ] || { echo "system override not materialized into /usr/local/share: $name"; fail=1; continue; }
+          grep -q '^Exec=/usr/libexec/dinit/dbus-activate ' "$eff" || { echo "materialized system override not shim: $name"; fail=1; continue; }
+      done
+      for f in /usr/share/dbus-1/system-services/*.service; do
+          [ -e "$f" ] || continue
+          name=$(sed -n 's/^Name=//p' "$f" | head -1)
+          [ -n "$name" ] || { echo "no Name= in $f"; fail=1; continue; }
+          [ -f "/usr/share/dinit/dbus-system-services/$name.service" ] || { echo "missing system override source: $name"; fail=1; }
+      done
+      for f in /etc/dbus-1/system-services/*.service; do
+          [ -e "$f" ] || continue
+          echo "override in helper-ineligible dir (enumerated but not activatable): $f"; fail=1
+      done
+      [ "$fail" = 0 ] && echo 'dbus activation uniform OK (every activation file routes through the dinit shim)' || exit 1
+
+  - name: dbus_activation_uniform
+    when: {enableDinit: false, desktopEnvironment: [niri, niriWayle, niriAshell, kde, cosmic]}
+    cmd: |
+      uid=$(id -u {{user}})
+      fail=0
+      for f in /usr/share/dbus-1/services/*.service; do
+          [ -e "$f" ] || continue
+          name=$(sed -n 's/^Name=//p' "$f" | head -1)
+          [ -n "$name" ] || { echo "no Name= in $f"; fail=1; continue; }
+          case "$name" in
+              org.kde.kcookiejar5) echo "skip (broken upstream: kded5 binary absent on Alpine 3.24 — no unit possible)"; continue ;;
+          esac
+          src=/usr/share/dinit/dbus-services/$name.service
+          [ -f "$src" ] || { echo "missing session override source: $name"; fail=1; continue; }
+          grep -q '^Exec=/usr/libexec/dinit/dbus-activate ' "$src" || { echo "session override not shim: $name"; fail=1; continue; }
+          unit=$(sed -n 's/^Exec=.*dbus-activate \([^ ]*\) .*/\1/p' "$src" | head -1)
+          [ -f "/etc/dinit.d/user/$unit" ] || { echo "user unit missing: $unit ($name)"; fail=1; continue; }
+          rt="/run/user/$uid/dbus-1/services/$name.service"
+          [ -f "$rt" ] || { echo "session override not materialized into the runtime dir: $name"; fail=1; continue; }
+      done
+      for f in /usr/share/dinit/dbus-system-services/*.service; do
+          [ -e "$f" ] || continue
+          name=$(sed -n 's/^Name=//p' "$f" | head -1)
+          [ -n "$name" ] || { echo "no Name= in $f"; fail=1; continue; }
+          grep -q '^Exec=/usr/libexec/dinit/dbus-activate ' "$f" || { echo "system override not shim: $name"; fail=1; continue; }
+          unit=$(sed -n 's/^Exec=.*dbus-activate \([^ ]*\) .*/\1/p' "$f" | head -1)
+          [ -f "/lib/dinit.d/$unit" ] || { echo "system unit missing: $unit ($name)"; fail=1; continue; }
+          eff=/usr/local/share/dbus-1/system-services/$name.service
+          [ -f "$eff" ] || { echo "system override not materialized into /usr/local/share: $name"; fail=1; continue; }
+          grep -q '^Exec=/usr/libexec/dinit/dbus-activate ' "$eff" || { echo "materialized system override not shim: $name"; fail=1; continue; }
+      done
+      for f in /etc/dbus-1/system-services/*.service; do
+          [ -e "$f" ] || continue
+          echo "override in helper-ineligible dir (enumerated but not activatable): $f"; fail=1
+      done
+      [ "$fail" = 0 ] && echo 'dbus activation uniform OK (every activation file routes through the dinit shim)' || exit 1
+
+  # dbus_activation_env: REAL activation-environment forwarding proof.
+  # Session: stop the dconf unit, push a marker var, trigger activation,
+  # assert the unit started AND the daemon environ carries the marker.
+  # System (dinit only, when upower is installed): real activation with
+  # NO DBUS_STARTER_*, then a direct shim run with a marker proves the
+  # setenv forwarding.
+  - name: dbus_activation_env
+    when: {desktopEnvironment: [niri, niriWayle, niriAshell, kde, cosmic]}
+    cmd: |
+      su - {{user}} -s /bin/sh -c '
+      export XDG_RUNTIME_DIR=/run/user/$(id -u)
+      export DBUS_SESSION_BUS_ADDRESS="unix:path=$XDG_RUNTIME_DIR/bus"
+      # This check verifies the NIRI session stack (dbus.user owns the session bus
+      # and the materialized overrides). On DEs that own their session bus (kde/
+      # cosmic: dbus-run-session, address NOT /run/user/<uid>/bus) the check is
+      # skipped honestly — their session targets are covered by the same
+      # uniform/migration checks; the dbus-session-materializer serves their bus.
+      [ -S "$XDG_RUNTIME_DIR/bus" ] || { echo "session env check SKIPPED (DE-owned session bus)"; exit 0; }
+      diag() {
+          echo "--- diagnostics ---"
+          echo "stop: $stop_out"
+          echo "envpush: $env_out"
+          echo "dbus-send: $send_out"
+          dinitctl --user status ca.desrt.dconf.user 2>&1 || true
+          dinitctl --user list 2>/dev/null | grep -i dconf || echo "no dconf unit in list"
+          pgrep -f "^/usr/libexec/dconf-service$" || echo "no dconf-service process"
+          ls -l "$XDG_RUNTIME_DIR/dbus-1/services/" 2>&1 | head -5
+          echo "--- direct shim attempt (bypasses dbus) ---"
+          FERALOS_DBUS_ACT_TEST=session DBUS_STARTER_BUS_TYPE=session /usr/libexec/dinit/dbus-activate ca.desrt.dconf.user -- /usr/libexec/dconf-service
+          echo "shim rc=$?"
+          sleep 2
+          dinitctl --user status ca.desrt.dconf.user 2>&1 || true
+          pgrep -f "^/usr/libexec/dconf-service$" || true
+          tail -20 "/var/log/dinit/$USER/ca.desrt.dconf.log" 2>&1 || true
+      }
+      stop_out=$(dinitctl --user stop ca.desrt.dconf.user 2>&1 || true)
+      env_out=$(dbus-update-activation-environment --all 2>&1 || true)
+      env_out="$env_out$(dbus-update-activation-environment FERALOS_DBUS_ACT_TEST=session 2>&1 || true)"
+      send_out=$(dbus-send --session --print-reply --dest=ca.desrt.dconf /org/freedesktop/DBus org.freedesktop.DBus.Peer.Ping 2>&1 || true)
+      i=0; ok=0
+      while [ $i -lt 15 ]; do
+          if dinitctl --user list 2>/dev/null | grep -Eq "(\{\+|\[\+).*\] ca\.desrt\.dconf\.user( |$)" && pgrep -f "^/usr/libexec/dconf-service$" >/dev/null 2>&1; then ok=1; break; fi
+          sleep 1; i=$((i+1))
+      done
+      if [ "$ok" != 1 ]; then diag; echo "session: dconf unit did not start via dbus activation"; exit 1; fi
+      pid=$(pgrep -f "^/usr/libexec/dconf-service$" | head -1)
+      if ! tr "\0" "\n" < /proc/$pid/environ | grep -q "^FERALOS_DBUS_ACT_TEST=session$"; then diag; echo "session: activation env not forwarded to the dinit service"; exit 1; fi
+      dinitctl --user stop ca.desrt.dconf.user >/dev/null 2>&1 || true
+      echo "session activation env OK (dconf started via dinit with forwarded env)"
+      ' || exit 1
+      sysdiag() {
+          echo "--- system diagnostics ---"
+          dinitctl --system status org.freedesktop.UPower 2>&1 || true
+          dinitctl --system list 2>/dev/null | grep -i upower || echo "no upower unit in list"
+          up=$(pgrep -f "^/usr/libexec/upowerd$" | head -1)
+          if [ -n "$up" ]; then
+              echo "upowerd pid=$up"
+              tr "\0" "\n" < /proc/$up/environ 2>/dev/null | grep -E "^(DBUS_STARTER_|FERALOS_DBUS_ACT_TEST)" || echo "no DBUS_STARTER_/feralos vars in upowerd env"
+          else
+              echo "no upowerd process"
+          fi
+          ls -l /usr/local/share/dbus-1/system-services/org.freedesktop.UPower.service 2>&1
+          ls -l /usr/share/dinit/dbus-system-services/org.freedesktop.UPower.service 2>&1
+          dinitctl --system catlog org.freedesktop.UPower 2>&1 | tail -10 || true
+      }
+      if [ "$(cat /proc/1/comm)" = "dinit" ] && apk info -e upower >/dev/null 2>&1; then
+          dinitctl --system stop org.freedesktop.UPower >/dev/null 2>&1 || true
+          sleep 1
+          pkill -f "^/usr/libexec/upowerd$" 2>/dev/null || true
+          sleep 1
+          ssend_out=$(dbus-send --system --print-reply --dest=org.freedesktop.UPower /org/freedesktop/DBus org.freedesktop.DBus.Peer.Ping 2>&1 || true)
+          i=0; ok=0
+          while [ $i -lt 30 ]; do
+              if dinitctl --system list 2>/dev/null | grep -Eq "(\{\+|\[\+).*\] org\.freedesktop\.UPower( |$)" && pgrep -f "^/usr/libexec/upowerd$" >/dev/null 2>&1; then ok=1; break; fi
+              sleep 1; i=$((i+1))
+          done
+          if [ "$ok" != 1 ]; then sysdiag; echo "system: UPower unit did not start via dbus activation (send: $ssend_out)"; exit 1; fi
+          pid=$(pgrep -f "^/usr/libexec/upowerd$" | head -1)
+          if tr "\0" "\n" < /proc/$pid/environ | grep -q "^DBUS_STARTER_"; then
+              sysdiag; echo "system: upowerd spawned raw (DBUS_STARTER_* present) - activation did not route through dinit"; exit 1
+          fi
+          echo "system: real activation OK (upowerd started via the shim + dinit, no DBUS_STARTER_*)"
+          # Direct-shim env-forwarding proof. Deterministic against two races:
+          #   - smooth-recovery: pkill only AFTER the graceful stop completed
+          #   - session re-activation: a desktop client can re-activate upowerd
+          #     in the window before our shim runs. Retry with a FRESH per-try
+          #     marker; only OUR shim start carries it.
+          try=1
+          while [ $try -le 3 ]; do
+              dinitctl --system stop org.freedesktop.UPower >/dev/null 2>&1 || true
+              i=0
+              while dinitctl --system --quiet is-started org.freedesktop.UPower >/dev/null 2>&1 && [ $i -lt 10 ]; do sleep 1; i=$((i+1)); done
+              pkill -f "^/usr/libexec/upowerd$" 2>/dev/null || true
+              sleep 1
+              FERALOS_DBUS_ACT_TEST=system-$try DBUS_STARTER_BUS_TYPE=system DBUS_STARTER_ADDRESS=unix:path=/run/dbus/system_bus_socket /usr/libexec/dinit/dbus-activate org.freedesktop.UPower -- /usr/libexec/upowerd
+              sleep 2
+              pid=$(pgrep -f "^/usr/libexec/upowerd$" | head -1)
+              if [ -n "$pid" ] && tr "\0" "\n" < /proc/$pid/environ 2>/dev/null | grep -q "^FERALOS_DBUS_ACT_TEST=system-$try$"; then
+                  break
+              fi
+              try=$((try+1))
+          done
+          if [ $try -gt 3 ]; then sysdiag; echo "system: activation env not forwarded to the system dinit service"; exit 1; fi
+          echo "system activation env OK (upower started via dinit with forwarded env)"
+      else
+          echo "system activation env SKIPPED (no system dinit or upower absent)"
+      fi
+
+  # dbus_activation_migration: forward-looking migration gate (user
+  # request 2026-10-19). The FeralOS mechanism can only be retired when
+  # BOTH hold (AND, not OR): dbus-broker installed AND every D-Bus-
+  # activated service unit-covered (enumerated live from the standard
+  # servicedirs). While not both, the check passes; when both hold it
+  # FAILS with a "retire" message so the cleanup cannot be forgotten.
+  - name: dbus_activation_migration
+    when: {desktopEnvironment: [niri, niriWayle, niriAshell, kde, cosmic]}
+    cmd: |
+      broker=0
+      apk info -e dbus-broker >/dev/null 2>&1 && broker=1
+      check_covered() {
+          n=$1
+          for p in "/lib/dinit.d/$n" "/usr/lib/dinit.d/$n" "/etc/dinit.d/$n" "/etc/dinit.d/user/$n.user" "/usr/lib/dinit.d/user/$n.user"; do
+              [ -e "$p" ] || continue
+              o=$(apk info -W "$p" 2>/dev/null | sed -n 's/.* is owned by \(.*\)$/\1/p')
+              [ -n "$o" ] && return 0
+          done
+          for s in "/usr/share/dinit/dbus-system-services/$n.service" "/usr/share/dinit/dbus-services/$n.service"; do
+              [ -f "$s" ] || continue
+              u=$(sed -n 's/^Exec=.*dbus-activate \([^ ]*\) .*/\1/p' "$s" | head -1)
+              [ -n "$u" ] || continue
+              for p in "/lib/dinit.d/$u" "/usr/lib/dinit.d/$u" "/etc/dinit.d/$u" "/etc/dinit.d/user/$u" "/etc/dinit.d/user/$u.user" "/usr/lib/dinit.d/user/$u" "/usr/lib/dinit.d/user/$u.user"; do
+                  [ -e "$p" ] || continue
+                  o=$(apk info -W "$p" 2>/dev/null | sed -n 's/.* is owned by \(.*\)$/\1/p')
+                  [ -n "$o" ] && return 0
+              done
+          done
+          return 1
+      }
+      total=0
+      missing=0
+      for f in /usr/share/dbus-1/system-services/*.service /usr/share/dbus-1/services/*.service; do
+          [ -e "$f" ] || continue
+          name=$(sed -n 's/^Name=//p' "$f" | head -1)
+          [ -n "$name" ] || continue
+          case "$name" in
+              org.kde.kcookiejar5) echo "skip (broken upstream: kded5 binary absent on Alpine 3.24 — no unit possible)"; continue ;;
+          esac
+          total=$((total+1))
+          check_covered "$name" || { missing=$((missing+1)); echo "no package-shipped dinit unit yet: $name"; }
+      done
+      if [ "$broker" = 1 ] && [ "$missing" = 0 ]; then
+          echo "MIGRATION READY: dbus-broker installed AND all $total activation targets have package-shipped dinit units — retire the FeralOS overrides/shim (ADR-010)"; exit 1
+      fi
+      echo "keep the FeralOS activation mechanism (dbus-broker=$broker, $missing/$total activation targets lack package-shipped units)"

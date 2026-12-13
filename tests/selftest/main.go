@@ -72,8 +72,10 @@ type installContext struct {
 type when map[string]any
 
 // applies evaluates the when map: every key must exist in the context and
-// match (compared as strings — the yaml bools and the json bools both
-// stringify to true/false).
+// match. The values = a scalar (the exact match) OR a LIST (any-of — the
+// DE families: desktopEnvironment: [niri, niriAshell, niriWayle]). Compared
+// as strings (the yaml bools and the json bools both stringify to
+// true/false).
 func applies(w when, cfg *installContext) bool {
 	if len(w) == 0 {
 		return true
@@ -88,8 +90,25 @@ func applies(w when, cfg *installContext) bool {
 	}
 	for k, want := range w {
 		got, ok := ctxMap[k]
-		if !ok || fmt.Sprint(got) != fmt.Sprint(want) {
+		if !ok {
 			return false
+		}
+		switch expected := want.(type) {
+		case []any:
+			found := false
+			for _, v := range expected {
+				if fmt.Sprint(got) == fmt.Sprint(v) {
+					found = true
+					break
+				}
+			}
+			if !found {
+				return false
+			}
+		default:
+			if fmt.Sprint(got) != fmt.Sprint(expected) {
+				return false
+			}
 		}
 	}
 	return true

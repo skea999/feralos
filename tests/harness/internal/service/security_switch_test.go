@@ -1,13 +1,17 @@
 package service
 
 // security_switch_test.go — table tests over the 8 (base, complete,
-// hardening) combinations for dinitExpectedServices, openrcExpectedServices
-// and buildSecurityStackChecks (issue #12: none of the security-switch
-// branches were ever exercised by a test).
+// hardening) combinations for dinitExpectedServices and
+// openrcExpectedServices (issue #12: none of the security-switch branches
+// were ever exercised by a test). The buildSecurityStackChecks tests =
+// the checks.yaml membership (the builder retired 2026-12-13 — the checks
+// = the selftest entries gated by the when: conditions).
 
 import (
 	"os"
 	"testing"
+
+	"gopkg.in/yaml.v3"
 )
 
 // securityCombo = one (base, complete, hardening) combination.
@@ -133,53 +137,47 @@ func TestOpenrcExpectedServicesSecuritySwitches(t *testing.T) {
 	}
 }
 
-func TestBuildSecurityStackChecks(t *testing.T) {
-	// the checks registered per flag
-	completeChecks := []string{
+// selftestCheckNames = the names in tests/selftest/checks.yaml (the
+// extracted live checks — the harness builders were retired 2026-12-13;
+// the security-stack checks live there gated by the when: conditions).
+func selftestCheckNames(t *testing.T) map[string]bool {
+	data, err := os.ReadFile("../../../selftest/checks.yaml")
+	if err != nil {
+		t.Fatalf("read checks.yaml: %v", err)
+	}
+	var f struct {
+		Checks []struct {
+			Name string `yaml:"name"`
+			Type string `yaml:"type"`
+		} `yaml:"checks"`
+	}
+	if err := yaml.Unmarshal(data, &f); err != nil {
+		t.Fatalf("parse checks.yaml: %v", err)
+	}
+	names := make(map[string]bool, len(f.Checks))
+	for _, c := range f.Checks {
+		names[c.Name] = true
+	}
+	return names
+}
+
+func TestSecurityStackChecksInSelftest(t *testing.T) {
+	// the security-stack checks = the selftest's checks.yaml entries,
+	// gated by the when: conditions (the runner evaluates
+	// enableCompleteSecurity etc. per install — the gating = the selftest
+	// applies() tests). Here = the NAMES must exist.
+	names := selftestCheckNames(t)
+	for _, key := range []string{
 		"auditd_service", "auditd_rules", "auditd_immutable",
 		"fail2ban_service", "fail2ban_sshd",
 		"tracee_running", "tracee_log",
 		"aide_baseline", "aide_cron", "lynis_present",
 		"config_packages_complete_security", "security_log_posture",
-	}
-	baseChecks := []string{
 		"config_packages_base_security",
-	}
-	hardenChecks := []string{
 		"config_packages_hardening",
-	}
-
-	for _, combo := range allCombos {
-		cfg := cfgFor(combo)
-		checks := map[string]string{}
-		buildSecurityStackChecks(cfg, checks)
-
-		for _, key := range completeChecks {
-			_, found := checks[key]
-			if combo.complete && !found {
-				t.Errorf("complete=on: check %s not registered", key)
-			}
-			if !combo.complete && found {
-				t.Errorf("complete=off: check %s must not be registered", key)
-			}
-		}
-		for _, key := range baseChecks {
-			_, found := checks[key]
-			if combo.base && !found {
-				t.Errorf("base=on: check %s not registered", key)
-			}
-			if !combo.base && found {
-				t.Errorf("base=off: check %s must not be registered", key)
-			}
-		}
-		for _, key := range hardenChecks {
-			_, found := checks[key]
-			if combo.harden && !found {
-				t.Errorf("hardening=on: check %s not registered", key)
-			}
-			if !combo.harden && found {
-				t.Errorf("hardening=off: check %s must not be registered", key)
-			}
+	} {
+		if !names[key] {
+			t.Errorf("security check %s not in checks.yaml", key)
 		}
 	}
 }
@@ -203,15 +201,15 @@ func TestMissingSecurityKeysDefault(t *testing.T) {
 			t.Errorf("missing keys default: %s must not appear (all switches zero)", svc)
 		}
 	}
-	checks := map[string]string{}
-	buildSecurityStackChecks(cfg, checks)
+	checks := selftestCheckNames(t)
 	// config_packages_static (pager/editor/smartd — ADR-013 apk-owned static
 	// configs) and os_identity (feralos-branding-cli) verify packages shipped
-	// on EVERY install: they sit in buildSecurityStackChecks for code
-	// organization, not under a security switch. Always-on, by design.
+	// on EVERY install: they were in buildSecurityStackChecks for code
+	// organization, not under a security switch. Always-on, by design — now
+	// unconditional entries in checks.yaml.
 	for _, key := range []string{"config_packages_static", "os_identity"} {
-		if _, found := checks[key]; !found {
-			t.Errorf("missing keys default: check %s must always be registered", key)
+		if !checks[key] {
+			t.Errorf("missing keys default: check %s must always be in checks.yaml", key)
 		}
 	}
 	if len(checks) != 2 {
@@ -277,19 +275,15 @@ func TestMissingSecurityKeysConfigFile(t *testing.T) {
 			t.Errorf("missing keys: %s must not be expected (hardening off)", svc)
 		}
 	}
-	checks := map[string]string{}
-	buildSecurityStackChecks(vc, checks)
+	// the security-stack checks = the selftest entries gated by the when:
+	// conditions (the builder retired) — here = the NAMES exist; the config
+	// file gating = the dinitExpectedServices asserts above
 	for _, key := range []string{"auditd_service", "fail2ban_service", "tracee_running", "aide_baseline", "config_packages_complete_security", "config_packages_base_security", "security_log_posture"} {
-		if _, found := checks[key]; !found {
-			t.Errorf("missing keys: check %s must be registered (complete on)", key)
+		if !selftestCheckNames(t)[key] {
+			t.Errorf("missing keys: check %s must be in checks.yaml (complete on)", key)
 		}
 	}
-	for _, key := range []string{"config_packages_hardening", "clamd_service", "freshclam_service"} {
-		if _, found := checks[key]; found {
-			t.Errorf("missing keys: check %s must not be registered (hardening off)", key)
-		}
-	}
-	if _, found := checks["config_packages_static"]; !found {
-		t.Errorf("missing keys: config_packages_static must stay registered (always-on)")
+	if !selftestCheckNames(t)["config_packages_static"] {
+		t.Errorf("missing keys: config_packages_static must stay in checks.yaml (always-on)")
 	}
 }

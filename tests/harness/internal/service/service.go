@@ -1601,22 +1601,13 @@ func (service *Service) Verify(ctx context.Context, cfg *VerifyConfig) (VerifyRe
 
 	guestOpts := guest.Options{User: cfg.SSHUser, Port: cfg.SSHPort, PrivateKey: cfg.PrivateKey, Shell: "sh"}
 
-	// Check building is data-driven, grouped by domain (P2-4): each builder
-	// below fills the map with the same payloads the pre-refactor inline
-	// code produced (byte-identity proven by golden_test.go). Per-DE
-	// session data lives in de_data.go.
-	checks := make(map[string]string, 96)
-	buildStorageChecks(checks)
-	buildBootChecks(cfg, checks)
-	buildLogChecks(cfg, checks)
-	buildRestUsageChecks(checks)
-	buildGreeterChecks(cfg, checks)
-	buildSecurityStackChecks(cfg, checks)
-	buildFeatureChecks(cfg, checks)
-	buildDinitChecks(cfg, checks)
-	buildDesktopChecks(cfg, checks)
-	buildSessionChecks(cfg, checks)
-	buildDBusActivationChecks(cfg, checks)
+	// Check building: the TARGET-executed checks = the selftest's embedded
+	// checks.yaml (ONE process, owner 2026-12-13); the SPECIAL checks =
+	// harness-side (the PAM login chains embedding the fixture password).
+	// The selftest JSON rows merge below (the migration ledger = dynamic:
+	// the selftest names leave/enter this map automatically).
+	checks := make(map[string]string, 4)
+	buildSpecialChecks(cfg, checks)
 
 	result := VerifyResult{RunDir: cfg.RunDir, Success: true, Checks: map[string]CheckResult{}}
 	// security_switches: HARNESS-SIDE metadata, never a target command
