@@ -29,6 +29,7 @@ docker run --rm -p 127.0.0.1:6080:6080 --entrypoint sh feralos-run \
 | `SKEA_VNC_DISPLAY` | VNC display number (default `0` → port 5900) |
 | `SKEA_QEMU_KEYMAP` | QEMU `-k` keysym layout (e.g. `it`) |
 | `SKEA_QEMU_DISPLAY` | replaces the target `-display` (default `egl-headless,gl=on` harness, `egl-headless` debug_run) |
+| `SKEA_QEMU_VGA_DEVICE` | replaces `-device virtio-vga-gl` (container: `virtio-gpu-pci` — Alpine segfault)
 | `SKEA_QEMU_EXTRA_ARGS` | extra target QEMU args, space-split (`-device qemu-xhci -device usb-tablet` = absolute pointer for VNC clicks) |
 | `SKEA_NO_TPM=1` | no swtpm spawn, no tpmdev args (required in-container, see below) |
 | `SKEA_NOVNC` | path to the `feralos-novnc` binary; with `SKEA_VNC=1` the harness spawns the browser bridge on 127.0.0.1:6080 (baked into the image) |
