@@ -123,12 +123,9 @@ func reexecInContainer(args []string) (bool, error) {
 	}
 	containerfile := filepath.Join(repoRoot, "tests", "Containerfile."+distro)
 
-	// the workdir = the repo root (the config paths are relative to it);
-	// the run dir comes from the config's artifactsDir
-	if !hasFlag(args, "-run-dir") && cfg.ArtifactsDir != "" {
-		args = append(args, "-run-dir", filepath.Join(repoRoot, cfg.ArtifactsDir, "runs"))
-	}
-
+	// NOTE: no --run-dir injection — debug_run auto-detects the LATEST run
+	// dir (latestRunDir over the artifacts root); pinning the runs ROOT here
+	// would break it (the latest subdir lives UNDER it).
 	if err := exec.Command("docker", "image", "inspect", containerImage).Run(); err != nil {
 		fmt.Println("[INFO] building the " + containerImage + " image (tests/Containerfile." + distro + ")...")
 		b := exec.Command("docker", "build", "-f", containerfile, "-t", containerImage, filepath.Join(repoRoot, "tests"))
