@@ -276,14 +276,6 @@ func trunc(s string, n int) string {
 	return s[:n] + "…"
 }
 
-func firstLine(s string) string {
-	s = strings.TrimSpace(s)
-	if i := strings.IndexByte(s, '\n'); i >= 0 {
-		s = s[:i]
-	}
-	return trunc(s, 100)
-}
-
 func joinWarn(a, b string) string {
 	if a == "" {
 		return b

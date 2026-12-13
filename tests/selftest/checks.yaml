@@ -76,29 +76,22 @@ checks:
 
   # the merged dbusprobe (type: dbus-probe): the inventory = the local
   # feralos-dbus-audit --list, the 4 probes (activation/supervision/owned/
-  # log), the exemptions = the dbusprobe: key below (readable, embedded).
+  # log). run_as = WHO runs the check — the SESSION scope MUST be "user"
+  # as root: the user session bus drops root's replies (su -l wrap).
+  # The exemptions = the bus-name list; the REASON = the comment above
+  # the list (never a field — the block reads like the log it produces).
   - name: dbus_probe_system
     type: dbus-probe
     scope: system
+    run_as: root
     when: {desktopEnvironment: niriAshell}
+    # org.bluez.mesh: bluetooth-meshd exits 1 with NO Bluetooth adapter —
+    # the QEMU target has none; on real BT hardware it would be exercised
+    exemptions:
+      - org.bluez.mesh
+
   - name: dbus_probe_session
     type: dbus-probe
     scope: session
+    run_as: user
     when: {desktopEnvironment: niriAshell}
-
-# the dbus-probe section: the documented skips (the kcookiejar5 precedent —
-# a reason printed, never silent) + the audit binary + the poll window.
-# Add an exemption ONLY for environmental gaps or upstream-broken states,
-# never to hide a config bug.
-dbusprobe:
-  timeout: 15
-  exemptions:
-    - name: org.bluez.mesh
-      date: 2026-12-12
-      reason: >-
-        bluetooth-meshd exits 1 on a machine with NO Bluetooth adapter — the
-        QEMU target has none (live-caught: every probe run fails this single
-        activation while the other 11 system services go green). The unit,
-        the override and the supervision ship correctly; on real BT hardware
-        the probe would exercise it. Revisit when the harness gains a
-        BT-adapter passthrough.

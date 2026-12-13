@@ -99,8 +99,13 @@ type checkDef struct {
 	Name  string `yaml:"name"`
 	Type  string `yaml:"type"`  // "" = shell (default); "dbus-probe" = the merged probes
 	Scope string `yaml:"scope"` // the dbus-probe scope: system | session
-	When  when   `yaml:"when"`
-	Cmd   string `yaml:"cmd"`
+	// RunAs = WHO runs the check: "root" (direct) or "user" (su -l wrap —
+	// the session probes need it: the user session bus drops root's
+	// replies). Empty = auto (root→direct, session-as-root→su).
+	RunAs      string   `yaml:"run_as"`
+	Exemptions []string `yaml:"exemptions"` // the dbus-probe skip list (the reason = the comment above)
+	When       when     `yaml:"when"`
+	Cmd        string   `yaml:"cmd"`
 }
 
 type exemption struct {
@@ -138,12 +143,11 @@ const (
 
 // probeOptions = what the merged dbus-probe logic needs per run.
 type probeOptions struct {
-	auditPath   string
-	user        string
-	uid         string
-	timeout     time.Duration
-	asRoot      bool // the session probes from root = su -l (the bus drops root's replies)
-	exemptNames map[string]string
+	auditPath string
+	user      string
+	uid       string
+	timeout   time.Duration
+	asRoot    bool // the session probes from root = su -l (the bus drops root's replies)
 }
 
 func main() {
@@ -273,29 +277,6 @@ func substitute(cmd string, cfg *installContext) string {
 }
 
 func execute(f checksFile, cfg *installContext) []result {
-	// the dbus-probe config = shared across its check entries
-	probeOpts := &probeOptions{
-		auditPath:   f.DbusProbe.AuditPath,
-		user:        cfg.UserName,
-		timeout:     time.Duration(f.DbusProbe.Timeout) * time.Second,
-		exemptNames: exemptNames(f.DbusProbe.Exemptions),
-	}
-	if probeOpts.auditPath == "" {
-		probeOpts.auditPath = "/usr/libexec/dinit/feralos-dbus-audit"
-	}
-	if probeOpts.timeout == 0 {
-		probeOpts.timeout = 15 * time.Second
-	}
-	// the uid = resolved once for the session probes
-	// #nosec G204 — the uid probe of OUR OWN context user (no shell,
-	// argv-form); the probe contract = running things as/for this user.
-	if out, err := exec.Command("id", "-u", cfg.UserName).Output(); err == nil {
-		probeOpts.uid = strings.TrimSpace(string(out))
-	}
-	// #nosec G204 — the uid probe of OUR OWN context user (no shell,
-	// argv-form); the probe contract = running things as/for this user.
-	probeOpts.asRoot = os.Geteuid() == 0
-
 	results := make([]result, 0, len(f.Checks))
 	for _, c := range f.Checks {
 		if !applies(c.When, cfg) {
@@ -304,7 +285,7 @@ func execute(f checksFile, cfg *installContext) []result {
 		}
 		switch c.Type {
 		case "dbus-probe":
-			results = append(results, runDBusProbe(c, probeOpts))
+			results = append(results, runDBusProbe(&c, cfg))
 		default:
 			cmd := substitute(c.Cmd, cfg)
 			out, err := exec.Command("/bin/sh", "-c", cmd).CombinedOutput()
@@ -327,34 +308,51 @@ func execute(f checksFile, cfg *installContext) []result {
 	return results
 }
 
-// exemptNames flattens the yaml exemptions into the name → reason map.
-func exemptNames(list []exemption) map[string]string {
-	out := make(map[string]string, len(list))
-	for _, e := range list {
-		out[e.Name] = e.Reason
-	}
-	return out
-}
-
 // runDBusProbe = the merged dbusprobe as ONE aggregate check row (owner
-// choice a): the exempted targets = SKIP lines in the Detail (the reason
-// printed — never silent), the probes run for the rest, the row = PASS
-// only when every probed service goes green.
-func runDBusProbe(c checkDef, opts *probeOptions) result {
+// choice a): the exempted targets (c.Exemptions â the REASON lives in the
+// comment above the entry, owner 2026-12-13) = SKIP lines in the Detail
+// (never silent), the probes run for the rest, the row = PASS only when
+// every probed service goes green. RunAs (owner 2026-12-13): "user" = the
+// session execs via su -l (REQUIRED as root â the user session bus drops
+// root's replies); "root" = direct; empty = auto (root -> user for the
+// session scope).
+func runDBusProbe(c *checkDef, cfg *installContext) result {
 	r := result{Name: c.Name, Status: statusOK, Detail: ""}
+	opts := &probeOptions{
+		auditPath: "/usr/libexec/dinit/feralos-dbus-audit",
+		user:      cfg.UserName,
+		timeout:   15 * time.Second,
+	}
+	// #nosec G204 â the uid probe of OUR OWN context user (no shell,
+	// argv-form); the probe contract = running things as/for this user.
+	if out, err := exec.Command("id", "-u", cfg.UserName).Output(); err == nil {
+		opts.uid = strings.TrimSpace(string(out))
+	}
+	opts.asRoot = os.Geteuid() == 0
+	switch c.RunAs {
+	case "user":
+		opts.asRoot = true // the session execs = the su wrap
+	case "root":
+		opts.asRoot = false // direct, no su
+	}
+
 	targets, err := inventory(opts.auditPath)
 	if err != nil {
 		return result{Name: c.Name, Status: statusFAIL, Detail: err.Error()}
 	}
+	exempt := make(map[string]bool, len(c.Exemptions))
+	for _, e := range c.Exemptions {
+		exempt[e] = true
+	}
 	probed := make([]probeTarget, 0, len(targets))
-	exempted := 0
+	skipped := 0
 	for _, t := range targets {
 		if t.Scope != c.Scope {
 			continue
 		}
-		if reason, exempt := opts.exemptNames[t.Name]; exempt {
-			r.Detail = joinWarn(r.Detail, "SKIP "+t.Name+" (exempt) "+firstLine(reason))
-			exempted++
+		if exempt[t.Name] {
+			r.Detail = joinWarn(r.Detail, "SKIP "+t.Name+" (exempt)")
+			skipped++
 			continue
 		}
 		probed = append(probed, t)
@@ -377,7 +375,7 @@ func runDBusProbe(c checkDef, opts *probeOptions) result {
 		}
 		details = append(details, pr.Name+": "+detail)
 	}
-	r.Detail = fmt.Sprintf("%d/%d green (%d exempt skipped)", green, len(results), exempted)
+	r.Detail = fmt.Sprintf("%d/%d green (%d exempt skipped)", green, len(results), skipped)
 	if failed > 0 {
 		r.Status = statusFAIL
 		r.Detail = joinWarn(r.Detail, strings.Join(details, "; "))
