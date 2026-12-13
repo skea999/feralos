@@ -44,9 +44,16 @@ COPY --from=qemu-src /out/lib/ /deb/lib/
 COPY --from=qemu-src /out/bin/ /deb/bin/
 COPY --from=qemu-src /out/qemu/ /usr/lib/x86_64-linux-gnu/qemu/
 COPY --from=qemu-src /out/share-qemu/ /usr/share/qemu/
-RUN printf '#!/bin/sh\nexec /deb/lib/ld-linux-x86-64.so.2 --library-path /deb/lib /deb/bin/qemu-system-x86_64 -L /usr/share/qemu "$@"\n' > /usr/bin/qemu-system-x86_64 \
- && printf '#!/bin/sh\nexec /deb/lib/ld-linux-x86-64.so.2 --library-path /deb/lib /deb/bin/swtpm "$@"\n' > /usr/bin/swtpm \
- && chmod 755 /usr/bin/qemu-system-x86_64 /usr/bin/swtpm \
+# rootless podman refuses execve of layer-created SCRIPTS in /usr/bin (the
+# same bytes exec fine from a tmpfs) — the wrappers live in /usr/local/bin,
+# EARLIER on the harness LookPath? No: LookPath("swtpm") finds /usr/bin first
+# on the default PATH; force it by placing the loader-backed binaries at
+# /usr/local/bin and pointing PATH there first.
+ENV PATH=/usr/local/bin:$PATH
+RUN printf '#!/bin/sh\nexec /deb/lib/ld-linux-x86-64.so.2 --library-path /deb/lib /deb/bin/qemu-system-x86_64 -L /usr/share/qemu "$@"\n' > /usr/local/bin/qemu-system-x86_64 \
+ && printf '#!/bin/sh\nexec /deb/lib/ld-linux-x86-64.so.2 --library-path /deb/lib /deb/bin/swtpm "$@"\n' > /usr/local/bin/swtpm \
+ && chmod 755 /deb/lib/ld-linux-x86-64.so.2 /usr/local/bin/qemu-system-x86_64 /usr/local/bin/swtpm \
+ && rm -f /usr/bin/swtpm /usr/bin/qemu-system-x86_64 \
  && ln -sf /usr/bin/qemu-system-x86_64 /usr/bin/qemu-system-x86
 
 # noVNC web client, pinned (same tarball the Alpine variant bakes)
