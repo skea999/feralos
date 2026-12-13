@@ -552,7 +552,9 @@ func buildTargetArgs(cfg targetArgsInput) []string {
 		// egl-headless instead of -nographic: the GL device below requires a
 		// GL display backend ("-display none" → "opengl is not available").
 		// Host needs virglrenderer + EGL + qemu-system-modules-opengl.
-		"-display", "egl-headless",
+		// SKEA_QEMU_DISPLAY overrides it on hosts with no render node, as in
+		// the harness container flow (tests/Containerfile).
+		"-display", envOr("SKEA_QEMU_DISPLAY", "egl-headless"),
 		"-chardev", "socket,id=targetserial,path=" + cfg.SerialSocket + ",server=on,wait=off,logfile=" + cfg.SerialLog + ",logappend=on",
 		"-serial", "chardev:targetserial",
 		"-qmp", "unix:" + cfg.QMPPath + ",server=on,wait=off",
@@ -601,16 +603,31 @@ func buildTargetArgs(cfg targetArgsInput) []string {
 		}
 	}
 
-	// Always pass swtpm — binaries need /dev/tpmrm0
-	args = append(args,
-		"-chardev", "socket,id=chrtpm,path="+cfg.TPMControlPath,
-		"-tpmdev", "emulator,id=tpm0,chardev=chrtpm",
-		"-device", "tpm-tis,tpmdev=tpm0",
-	)
+	// Always pass swtpm — binaries need /dev/tpmrm0 (SKEA_NO_TPM=1: the
+	// container flow — Alpine's swtpm never completes the CMD_SET_DATAFD
+	// ctrl handshake and the whole QEMU init stalls)
+	if os.Getenv("SKEA_NO_TPM") != "1" {
+		args = append(args,
+			"-chardev", "socket,id=chrtpm,path="+cfg.TPMControlPath,
+			"-tpmdev", "emulator,id=tpm0,chardev=chrtpm",
+			"-device", "tpm-tis,tpmdev=tpm0",
+		)
+	}
 
 	if cfg.EnableKVM {
 		args = append(args, "-enable-kvm")
 	}
+
+	// SKEA_VNC=1: native VNC display server (container desktop flow,
+	// docs/harness/vm-desktop.md); -k = the keysym→keycode layout.
+	if os.Getenv("SKEA_VNC") == "1" {
+		args = append(args, "-vnc", "127.0.0.1:"+envOr("SKEA_VNC_DISPLAY", "0"))
+		if layout := envOr("SKEA_QEMU_KEYMAP", ""); layout != "" {
+			args = append(args, "-k", layout)
+		}
+	}
+	// SKEA_QEMU_EXTRA_ARGS: extra target devices for the container flow.
+	args = append(args, strings.Fields(os.Getenv("SKEA_QEMU_EXTRA_ARGS"))...)
 
 	return args
 }
@@ -869,4 +886,13 @@ func run(args []string) error {
 	_ = instance.wait()
 
 	return nil
+}
+
+// envOr reads an env var with a default (the container flow knobs — mirrors
+// the harness helper).
+func envOr(key, def string) string {
+	if v := os.Getenv(key); v != "" {
+		return v
+	}
+	return def
 }

@@ -106,6 +106,7 @@ variables:
 | `enablePodman` | `bool` | Podman rootless containers, subuid/subgid, `podman`+`cgroups` services, `btrfs` storage driver (`sed` on `storage.conf`), `iptables`+`podman-compose`+`podman-docker`+`fuse-overlayfs`. |
 | `flatpakPackages` | `[]string` | Flatpak apps (Flathub app IDs, or `remote:appID`). Set via `variables.yaml` and/or per-rule in `internal_rules.yaml` (niri: RClone Manager + Flatseal; niriWayle: Key Rack + RClone Manager + Flatseal). Triggers `flatpak` APK + `SetupFlatpak` (flathub remote + `flatpak install -y`). `xdg-user-dirs` + `/lib/modules` before apk required. |
 | `enableDinit` | `bool` | `true`: dinit init system (boot.d enablement, `/var/log/dinit/` logging, dinit-shutdown poweroff/reboot wiring). `false`: OpenRC. |
+| `nameservers` | `[]string` | Per-install DNS override: non-empty = these nameservers REPLACE the `internal_rules.yaml` `resolvNameservers` for `/etc/resolv.conf` (installer DNS + the shipped config). Empty/unset = the rules default (OpenDNS) applies unchanged. Use when the default resolvers are unreachable on the install network (e.g. provider-blocked OpenDNS/Quad9). |
 | `enableEdgeRepos` | `bool` | Enables the `@edge` tagged repositories (main/community/testing) for `extraPackagesEdge` installs. Optional to set explicitly: a non-empty `extraPackagesEdge` **auto-enables it** (see `extraPackagesEdge`). Repos are NOT left enabled: they are added, used, and commented out per-install (see `extraPackagesEdge`). |
 
 ### Extra Packages

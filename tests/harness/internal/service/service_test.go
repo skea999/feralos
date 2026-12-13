@@ -109,3 +109,12 @@ func TestHasClevisTPM2Bindings(t *testing.T) {
 		})
 	}
 }
+
+func TestEnvKnobs(t *testing.T) {
+	if noTPMEnv() {
+		t.Error("SKEA_NO_TPM unset = noTPMEnv false")
+	}
+	if envOr("SKEA_MISSING_XYZ", "def") != "def" {
+		t.Error("envOr default")
+	}
+}

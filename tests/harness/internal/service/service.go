@@ -781,22 +781,24 @@ func (service *Service) RunInstall(ctx context.Context, cfg *RunConfig) (RunResu
 	}
 
 	stopTPM := false
-	if tpmErr := qemu.StartSoftwareTPM(&qemu.SoftwareTPMConfig{
-		SocketPath:   tpmSocketPath,
-		ControlPath:  tpmControlPath,
-		StateDir:     tpmStateDir,
-		PIDFile:      tpmPIDPath,
-		LogPath:      tpmLogPath,
-		StartTimeout: 10 * time.Second,
-	}); tpmErr != nil {
-		return RunResult{}, tpmErr
-	}
-	stopTPM = true
-	defer func() {
-		if stopTPM {
-			_ = qemu.StopSoftwareTPM(tpmPIDPath)
+	if !noTPMEnv() {
+		if tpmErr := qemu.StartSoftwareTPM(&qemu.SoftwareTPMConfig{
+			SocketPath:   tpmSocketPath,
+			ControlPath:  tpmControlPath,
+			StateDir:     tpmStateDir,
+			PIDFile:      tpmPIDPath,
+			LogPath:      tpmLogPath,
+			StartTimeout: 10 * time.Second,
+		}); tpmErr != nil {
+			return RunResult{}, tpmErr
 		}
-	}()
+		stopTPM = true
+		defer func() {
+			if stopTPM {
+				_ = qemu.StopSoftwareTPM(tpmPIDPath)
+			}
+		}()
+	}
 
 	stateStore := runstate.New(cfg.ArtifactsRoot)
 	active := runstate.ActiveRun{
@@ -1045,7 +1047,7 @@ fi
 	// CMD_SHUTDOWN to swtpm, causing swtpm to exit and remove the ctrl
 	// socket. Restart swtpm (preserving tpm-state/) before booting the
 	// target so it can reconnect to the ctrl socket.
-	if cfg.shouldBootInstalledTarget() {
+	if cfg.shouldBootInstalledTarget() && !noTPMEnv() {
 		if err := qemu.StartSoftwareTPM(&qemu.SoftwareTPMConfig{
 			SocketPath:   tpmSocketPath,
 			ControlPath:  tpmControlPath,
@@ -1184,7 +1186,7 @@ func (service *Service) bootAndVerifyTarget(ctx context.Context, cfg *RunConfig,
 			// work via mesa virgl (edge) — the host only needs libvirglrenderer.
 			// If the host lacks the packages, QEMU fails AT STARTUP
 			// (fail loud by design — install them instead of removing this).
-			"-display", "egl-headless,gl=on",
+			"-display", envOr("SKEA_QEMU_DISPLAY", "egl-headless,gl=on"),
 			"-device", "virtio-vga-gl",
 			"-chardev", "socket,id=targetserial,path=" + targetSerialSocketPath + ",server=on,wait=off,logfile=" + targetSerialLog + ",logappend=on",
 			"-serial", "chardev:targetserial",
@@ -1210,7 +1212,7 @@ func (service *Service) bootAndVerifyTarget(ctx context.Context, cfg *RunConfig,
 				"-device", "virtio-blk-pci,drive=targetdisk2,bootindex=2",
 			)
 		}
-		if includeTPM {
+		if includeTPM && !noTPMEnv() {
 			// QEMU 10 tpmdev emulator connects to the swtpm --ctrl socket (not
 			// the --server socket). QEMU provides its data fd via CMD_SET_DATAFD.
 			args = append(args, tpmQEMUArgs(filepath.Join(runDir, "tpm.sock.ctrl"))...)
@@ -1218,6 +1220,18 @@ func (service *Service) bootAndVerifyTarget(ctx context.Context, cfg *RunConfig,
 		if cfg.EnableKVM {
 			args = append(args, "-enable-kvm")
 		}
+		// SKEA_VNC=1: native VNC display server for the target (container
+		// desktop flow, docs/harness/vm-desktop.md). QEMU pairs it with the
+		// egl-headless GL surface; -k = the keysym→keycode layout.
+		if os.Getenv("SKEA_VNC") == "1" {
+			args = append(args, "-vnc", "127.0.0.1:"+envOr("SKEA_VNC_DISPLAY", "0"))
+			if layout := envOr("SKEA_QEMU_KEYMAP", ""); layout != "" {
+				args = append(args, "-k", layout)
+			}
+		}
+		// SKEA_QEMU_EXTRA_ARGS: extra target devices for the container flow
+		// (usb-tablet for absolute VNC pointer), split on spaces.
+		args = append(args, strings.Fields(os.Getenv("SKEA_QEMU_EXTRA_ARGS"))...)
 		return args
 	}
 
@@ -1396,18 +1410,20 @@ func (service *Service) bootAndVerifyTarget(ctx context.Context, cfg *RunConfig,
 	tpmStateDir := filepath.Join(runDir, "tpm-state")
 	tpmPIDPath := filepath.Join(runDir, "tpm.pid")
 	_ = qemu.StopSoftwareTPM(tpmPIDPath)
-	if tpmRestartErr := qemu.StartSoftwareTPM(&qemu.SoftwareTPMConfig{
-		SocketPath:   tpmSocketPath,
-		ControlPath:  tpmControlPath,
-		StateDir:     tpmStateDir,
-		PIDFile:      tpmPIDPath,
-		LogPath:      tpmLogPath,
-		StartTimeout: 10 * time.Second,
-	}); tpmRestartErr != nil {
-		active.Status = statusFailed
-		active.Error = fmt.Sprintf("restart swtpm for verification: %s", tpmRestartErr.Error())
-		_ = stateStore.Save(active)
-		return RunResult{}, fmt.Errorf("restart swtpm for verification: %w", tpmRestartErr)
+	if !noTPMEnv() {
+		if tpmRestartErr := qemu.StartSoftwareTPM(&qemu.SoftwareTPMConfig{
+			SocketPath:   tpmSocketPath,
+			ControlPath:  tpmControlPath,
+			StateDir:     tpmStateDir,
+			PIDFile:      tpmPIDPath,
+			LogPath:      tpmLogPath,
+			StartTimeout: 10 * time.Second,
+		}); tpmRestartErr != nil {
+			active.Status = statusFailed
+			active.Error = fmt.Sprintf("restart swtpm for verification: %s", tpmRestartErr.Error())
+			_ = stateStore.Save(active)
+			return RunResult{}, fmt.Errorf("restart swtpm for verification: %w", tpmRestartErr)
+		}
 	}
 
 	// Verification boot — boot with TPM, check LUKS auto-unlock
@@ -2659,6 +2675,23 @@ func extractLsattrSection(detail, dir string) string {
 // nix-less install).
 func selftestSkipped(detail string) bool {
 	return detail == "when: not applicable on this install"
+}
+
+// noTPMEnv — SKEA_NO_TPM=1: skip the swtpm spawn and the target TPM device
+// (the container flow — Alpine's swtpm build never completes the QEMU
+// CMD_SET_DATAFD ctrl handshake, the whole QEMU init stalls). Fixtures with
+// enableTPM: false never use the guest TPM; the tpm_devices check stays
+// off (no tpmdev args → no "TPM expected" content in booster/clevis).
+func noTPMEnv() bool {
+	return os.Getenv("SKEA_NO_TPM") == "1"
+}
+
+// envOr reads an env var with a default (the container flow knobs).
+func envOr(key, def string) string {
+	if v := os.Getenv(key); v != "" {
+		return v
+	}
+	return def
 }
 
 func parseRCStatus(detail string) map[string]string {

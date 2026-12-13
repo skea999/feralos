@@ -39,6 +39,15 @@ func ApplyRules(conf *config.Config) {
 		ApplyRule(u, &gpu)
 	}
 
+	// nameservers override (owner 2026-12-13): the variables-level list
+	// REPLACES the rules tunable wholesale — DNS is an all-or-nothing
+	// policy, a merge would mix trust domains. Empty = the rules default
+	// (OpenDNS) applies unchanged.
+	if len(u.Nameservers) > 0 {
+		fmt.Printf("[INFO] nameservers override from variables.yaml: %v\n", u.Nameservers)
+		i.ResolvNameservers = u.Nameservers
+	}
+
 	u.AllPackages = AppendUnique(u.AllPackages, i.StandardPackages...)
 	u.AllPackages = AppendUnique(u.AllPackages, u.ExtraPackages...)
 	// the flatpak/nix user extras join the working lists the same way —

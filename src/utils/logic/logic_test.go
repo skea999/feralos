@@ -472,3 +472,22 @@ func TestApplyRulesUnknownLayoutKeepsEmptyRunlevels(t *testing.T) {
 		t.Errorf("RunlevelsDinit[default] created without any rule firing: %v", u.RunlevelsDinit)
 	}
 }
+
+func TestNameserversOverride(t *testing.T) {
+	t.Run("empty variables = the rules default applies unchanged", func(t *testing.T) {
+		conf := newRulesConf()
+		want := append([]string(nil), conf.Internal.ResolvNameservers...)
+		ApplyRules(conf)
+		if !reflect.DeepEqual(conf.Internal.ResolvNameservers, want) {
+			t.Errorf("default nameservers changed: got %v, want %v", conf.Internal.ResolvNameservers, want)
+		}
+	})
+	t.Run("non-empty variables REPLACES the rules list", func(t *testing.T) {
+		conf := newRulesConf()
+		conf.User.Nameservers = []string{"1.1.1.1", "8.8.8.8"}
+		ApplyRules(conf)
+		if !reflect.DeepEqual(conf.Internal.ResolvNameservers, []string{"1.1.1.1", "8.8.8.8"}) {
+			t.Errorf("override not applied: %v", conf.Internal.ResolvNameservers)
+		}
+	})
+}

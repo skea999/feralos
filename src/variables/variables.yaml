@@ -33,6 +33,10 @@ variables:
   # Network
   defaultNetworkInterface: "eth0"
 
+  # DNS (optional) — per-install override of internal_rules.yaml
+  # resolvNameservers (empty/unset = the rules default, OpenDNS).
+  # nameservers: ["1.1.1.1", "8.8.8.8"]
+
   # Feature Toggles
   # Security variables (ADR-014 — three INDEPENDENT toggles):
   #   enableBaseSecurity      AppArmor baseline (MAC + LSM cmdline fragment)

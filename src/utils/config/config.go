@@ -3,6 +3,7 @@ package config
 import (
 	"fmt"
 	"os"
+	"strings"
 
 	"gopkg.in/yaml.v3"
 )
@@ -80,6 +81,13 @@ type UserVariables struct {
 
 	// Network
 	DefaultNetworkInterface string `yaml:"defaultNetworkInterface"`
+
+	// nameservers (variables override of the rules tunable, owner
+	// 2026-12-13): non-empty = these nameservers REPLACE the internal_rules
+	// resolvNameservers for /etc/resolv.conf (installer DNS + the shipped
+	// config). Empty = the rules default (OpenDNS) applies unchanged —
+	// no product value changes by default.
+	Nameservers []string `yaml:"nameservers"`
 
 	// Runtime fields
 	UserGroups      []string
@@ -535,6 +543,15 @@ func validateConfig(conf *Config) error {
 	}
 	if err := ValidateNixPackageEntries(u.ExtraPackagesNix); err != nil {
 		return err
+	}
+
+	// nameservers override: every entry must be a non-empty host (IPv4 or
+	// IPv6 address or resolvable host — resolv.conf nameserver accepts
+	// both); an empty string would produce a broken resolv.conf line.
+	for _, ns := range u.Nameservers {
+		if strings.TrimSpace(ns) == "" {
+			return fmt.Errorf("invalid nameservers entry: empty nameserver")
+		}
 	}
 
 	// Runtime rule fields (populated by logic.ApplyRules, not wizard-editable)
