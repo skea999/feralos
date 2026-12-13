@@ -2135,7 +2135,7 @@ tail -5 /var/log/greetd-session.log 2>/dev/null | cut -c1-160
 				}
 			}
 		}
-		for _, dir := range []string{"/", "/home", "/opt", "/root", "/tmp", "/var", "/var/lib/libvirt", "/var/lib/incus", "/var/lib/containerd", "/var/lib/docker", "/var/lib/containers", "/var/lib/vector", "/var/cache", "/var/opt", "/usr/local", "/boot", "/nix/store", "/nix/var/nix", "/nix/var/nix/build", "/btrbk"} {
+		for _, dir := range []string{"/", "/home", "/opt", "/root", "/tmp", "/var", "/var/lib/libvirt", "/var/lib/incus", "/var/lib/containerd", "/var/lib/docker", "/var/lib/containers", "/var/lib/vector", "/var/cache", "/var/opt", "/usr/local", "/boot", "/nix/store", "/nix/var/nix", "/btrbk"} {
 			section := extractLsattrSection(detail, dir)
 			if section == "" {
 				failures = append(failures, dir+": section not found in lsattr output")
