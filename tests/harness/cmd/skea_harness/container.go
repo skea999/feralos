@@ -23,6 +23,13 @@ import (
 const containerImage = "feralos-run"
 
 // hostKVMgid looks up a host group id (kvm/render) — empty when absent.
+func envOrDefault(key, def string) string {
+	if v := os.Getenv(key); v != "" {
+		return v
+	}
+	return def
+}
+
 func hostKVMgid(group string) string {
 	out, err := exec.Command("getent", "group", group).Output()
 	if err != nil {
@@ -88,10 +95,15 @@ func reexecInContainer(args []string) (bool, error) {
 		}
 	}
 	if os.Getenv("SKEA_VNC") == "1" {
+		// SKEA_VNC_HOST_PORT / SKEA_NOVNC_HOST_PORT: the host-side ports
+		// (defaults 5900/6080; override when another service holds them)
+		hostVNC := envOrDefault("SKEA_VNC_HOST_PORT", "5900")
+		hostNovnc := envOrDefault("SKEA_NOVNC_HOST_PORT", "6080")
 		dockerArgs = append(dockerArgs,
-			"-p", "127.0.0.1:5900:5900",
-			"-p", "127.0.0.1:6080:6080",
+			"-p", "127.0.0.1:"+hostVNC+":5900",
+			"-p", "127.0.0.1:"+hostNovnc+":6080",
 			"-e", "SKEA_VNC_BIND=0.0.0.0")
+		fmt.Printf("[INFO] VNC on 127.0.0.1:%s — browser: 127.0.0.1:%s/vnc.html\n", hostVNC, hostNovnc)
 	}
 	dockerArgs = append(dockerArgs, containerImage, "/usr/local/bin/skea_harness")
 	dockerArgs = append(dockerArgs, args...)
