@@ -1,0 +1,33 @@
+# FeralOS container runtime (DEBIAN variant) — selected by tests/harness/
+# config.yaml `distro: debian`. glibc userland: the TPM emulator handshake
+# (CMD_SET_DATAFD) works with Debian swtpm + Debian QEMU (the host-proven
+# pair); TPM is unconditional (ADR-019).
+FROM debian:trixie-slim
+
+RUN apt-get update \
+ && DEBIAN_FRONTEND=noninteractive apt-get install -y --no-install-recommends \
+      qemu-system-x86 qemu-system-gui qemu-utils       ovmf swtpm xorriso openssh-client golang-go ca-certificates       xz-utils  && rm -rf /var/lib/apt/lists/*
+
+# noVNC web client, pinned (same tarball the Alpine variant bakes)
+ADD https://github.com/novnc/noVNC/archive/refs/tags/v1.7.0.tar.gz /tmp/novnc.tgz
+RUN echo "b1003a11b6e6e8d8f7f5e5586daae7f8ca651d8aee0aa155ff9ac841c48f52c6  /tmp/novnc.tgz" | sha256sum -c - \
+ && mkdir -p /usr/share/novnc \
+ && tar -xzf /tmp/novnc.tgz -C /usr/share/novnc --strip-components=1 \
+ && rm /tmp/novnc.tgz
+
+# the four binaries prebuilt — the container is self-contained
+COPY harness/ /src/tests/harness/
+COPY selftest/ /src/tests/selftest/
+COPY novnc/ /src/tests/novnc/
+COPY debug_run/ /src/tests/debug_run/
+RUN GOFLAGS=-buildvcs=false go build -C /src/tests/harness -o /usr/local/bin/skea_harness ./cmd/skea_harness \
+ && GOFLAGS=-buildvcs=false go build -C /src/tests/selftest -o /usr/local/bin/feralos-selftest . \
+ && GOFLAGS=-buildvcs=false go build -C /src/tests/novnc -o /usr/local/bin/feralos-novnc . \
+ && GOFLAGS=-buildvcs=false go build -C /src/tests/debug_run -o /usr/local/bin/feralos-debug-run . \
+ && rm -rf /src
+ENV LIBGL_ALWAYS_SOFTWARE=1
+ENV SKEA_NOVNC=/usr/local/bin/feralos-novnc
+
+# uid 1000 = the host user (see tests/Containerfile.alpine)
+RUN useradd -u 1000 -m feralos
+USER feralos

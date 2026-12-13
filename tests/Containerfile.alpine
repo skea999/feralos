@@ -1,5 +1,5 @@
-# FeralOS container runtime for the harness + debug_run desktop flow.
-# Alpine 3.24; the desktop is visible over native QEMU VNC (no X stack):
+# FeralOS container runtime (ALPINE variant) — selected by tests/harness/config.yaml `distro:`.
+# Alpine 3.23 (QEMU 10.1.5); the desktop is visible over native QEMU VNC (no X stack):
 #   -device virtio-gpu-pci -display egl-headless,gl=on -vnc 127.0.0.1:0
 # (virtio-vga-gl SEGFAULTS on Alpine 3.24 QEMU 11.0.5 — device init crash).
 # TPM: Alpine's swtpm never completes the QEMU CMD_SET_DATAFD ctrl

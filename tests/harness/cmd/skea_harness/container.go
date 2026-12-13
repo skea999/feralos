@@ -23,7 +23,7 @@ import (
 	"gopkg.in/yaml.v3"
 )
 
-var containerImage = "feralos-run"
+var containerImage = "feralos-run-debian"
 
 // hostKVMgid looks up a host group id (kvm/render) — empty when absent.
 func envOrDefault(key, def string) string {
@@ -36,6 +36,7 @@ func envOrDefault(key, def string) string {
 // harnessConfig = tests/harness/config.yaml (the launch knobs; see the
 // file header). Empty strings = the re-exec defaults apply.
 type harnessConfig struct {
+	Distro        string `yaml:"distro"`
 	Image         string `yaml:"image"`
 	ArtifactsDir  string `yaml:"artifactsDir"`
 	Variables     string `yaml:"variables"`
@@ -109,6 +110,18 @@ func reexecInContainer(args []string) (bool, error) {
 		repoRoot = parent
 	}
 	cfg := loadHarnessConfig(repoRoot)
+	// distro → image tag + containerfile (config.yaml; explicit `image`
+	// still overrides the tag)
+	distro := cfg.Distro
+	if distro == "" {
+		distro = "alpine"
+	}
+	if cfg.Image != "" {
+		containerImage = cfg.Image
+	} else {
+		containerImage = "feralos-run-" + distro
+	}
+	containerfile := filepath.Join(repoRoot, "tests", "Containerfile."+distro)
 
 	// the workdir = the repo root (the fixture/artifact paths in the config
 	// are relative to it); -f/-artifacts-root from the config when the
@@ -123,8 +136,8 @@ func reexecInContainer(args []string) (bool, error) {
 	_ = cwd
 	// image present? else build once from tests/Containerfile (context = tests/)
 	if err := exec.Command("docker", "image", "inspect", containerImage).Run(); err != nil {
-		fmt.Println("[INFO] building the " + containerImage + " image (tests/Containerfile)...")
-		b := exec.Command("docker", "build", "-f", "tests/Containerfile", "-t", containerImage, "tests/")
+		fmt.Println("[INFO] building the " + containerImage + " image (tests/Containerfile." + distro + ")...")
+		b := exec.Command("docker", "build", "-f", containerfile, "-t", containerImage, filepath.Join(repoRoot, "tests"))
 		b.Stdout, b.Stderr = os.Stdout, os.Stderr
 		if err := b.Run(); err != nil {
 			return true, fmt.Errorf("build %s: %w", containerImage, err)
@@ -177,9 +190,6 @@ func reexecInContainer(args []string) (bool, error) {
 	}
 	if cfg.QemuExtraArgs != "" {
 		dockerArgs = append(dockerArgs, "-e", "SKEA_QEMU_EXTRA_ARGS="+cfg.QemuExtraArgs)
-	}
-	if cfg.Image != "" && containerImage == "feralos-run" && cfg.Image != containerImage {
-		containerImage = cfg.Image
 	}
 	dockerArgs = append(dockerArgs, containerImage, "/usr/local/bin/skea_harness")
 	dockerArgs = append(dockerArgs, args...)

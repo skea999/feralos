@@ -1,7 +1,11 @@
 # The harness launch configuration — everything the container flow needs.
 # `skea_harness run` (host) re-executes inside this image with these values;
 # explicit CLI flags (-f, -artifacts-root ...) still win over the file.
-image: feralos-run
+# the container distro: alpine (tests/Containerfile.alpine) or debian
+# (tests/Containerfile.debian) — the Debian pair (QEMU+swtpm) is the
+# host-proven TPM path
+distro: debian
+image: feralos-run-debian
 artifactsDir: tests/artifacts/harness
 variables: tests/fixtures/variables/btrfs_standard_niriashell_dinit.yaml
 
