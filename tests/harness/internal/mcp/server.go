@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"io"
 	"path/filepath"
+	"strings"
 	"sync"
 	"time"
 
@@ -115,6 +116,33 @@ func (server *Server) handleToolCall(ctx context.Context, req *request) *respons
 	}
 
 	switch params.Name {
+	case "desktop_screenshot":
+		runDir, err := server.desktopRunDir(stringArg(params.Arguments, "runDir", ""))
+		if err != nil {
+			return toolResponse(map[string]any{"error": err.Error()}, true)
+		}
+		result, err := server.desktopScreenshot(runDir)
+		if err != nil {
+			return toolResponse(map[string]any{"error": err.Error()}, true)
+		}
+		// the IMAGE content passes verbatim (the client renders the PNG)
+		return &response{JSONRPC: "2.0", ID: req.ID, Result: map[string]any{"content": result["content"], "structuredContent": result, "isError": false}}
+	case "desktop_click", "desktop_type", "desktop_key", "desktop_combo":
+		runDir, err := server.desktopRunDir(stringArg(params.Arguments, "runDir", ""))
+		if err != nil {
+			return toolResponse(map[string]any{"error": err.Error()}, true)
+		}
+		action := strings.TrimPrefix(params.Name, "desktop_")
+		x := intArg(params.Arguments, "x", -1)
+		y := intArg(params.Arguments, "y", -1)
+		result, err := server.desktopInput(runDir, action, x, y,
+			stringArg(params.Arguments, "text", ""),
+			stringArg(params.Arguments, "key", ""),
+			stringArg(params.Arguments, "combo", ""))
+		if err != nil {
+			return toolResponse(map[string]any{"error": err.Error()}, true)
+		}
+		return toolResponse(result, false)
 	case "prepare_runner":
 		cfg := service.PrepareRunnerConfig{
 			RepoRoot:        server.repoRoot,
@@ -267,6 +295,11 @@ func (server *Server) toolDefinitions() []map[string]any {
 		{"name": "stop_active_run", "title": "Stop Active Run", "description": "Stop the currently active VM via QMP.", "inputSchema": map[string]any{"type": "object", "properties": map[string]any{"force": map[string]any{"type": "boolean"}}}},
 		{"name": "cleanup_stale", "title": "Cleanup Stale Harness State", "description": "Kill stale harness-owned QEMU instances and clear stale active-run state when no live run remains.", "inputSchema": map[string]any{"type": "object", "properties": map[string]any{"force": map[string]any{"type": "boolean"}}}},
 		{"name": "tail_log", "title": "Tail Log", "description": "Tail a named harness log file.", "inputSchema": map[string]any{"type": "object", "properties": map[string]any{"runDir": map[string]any{"type": "string"}, "log": map[string]any{"type": "string"}, "lines": map[string]any{"type": "integer"}}, "required": []string{"log"}}},
+		{"name": "desktop_screenshot", "title": "Desktop Screenshot", "description": "Screenshot the RUNNING target desktop (QMP screendump → PNG, returned as the image content the client renders). Needs a live target: the active run or the runDir argument.", "inputSchema": map[string]any{"type": "object", "properties": map[string]any{"runDir": map[string]any{"type": "string"}}}},
+		{"name": "desktop_click", "title": "Desktop Click", "description": "Absolute click on the target desktop at x,y (needs the usb-tablet device: SKEA_QEMU_EXTRA_ARGS=-device qemu-xhci -device usb-tablet).", "inputSchema": map[string]any{"type": "object", "properties": map[string]any{"runDir": map[string]any{"type": "string"}, "x": map[string]any{"type": "integer"}, "y": map[string]any{"type": "integer"}}, "required": []string{"x", "y"}}},
+		{"name": "desktop_type", "title": "Desktop Type", "description": "Type a string on the target desktop key-by-key (US-layout qcode map; unsupported chars error).", "inputSchema": map[string]any{"type": "object", "properties": map[string]any{"runDir": map[string]any{"type": "string"}, "text": map[string]any{"type": "string"}}, "required": []string{"text"}}},
+		{"name": "desktop_key", "title": "Desktop Key", "description": "Press+release a named key: enter/tab/esc/space/backspace/arrows/home/end/pgup/pgdn/delete/insert/shift/ctrl/alt/super/win/f1-f12 or a plain letter/digit.", "inputSchema": map[string]any{"type": "object", "properties": map[string]any{"runDir": map[string]any{"type": "string"}, "key": map[string]any{"type": "string"}}, "required": []string{"key"}}},
+		{"name": "desktop_combo", "title": "Desktop Combo", "description": "Modifier chord pressed+released, e.g. \"meta_l,d\" (the launcher), \"ctrl,alt,t\".", "inputSchema": map[string]any{"type": "object", "properties": map[string]any{"runDir": map[string]any{"type": "string"}, "combo": map[string]any{"type": "string"}}, "required": []string{"combo"}}},
 		{"name": "write_serial", "title": "Write Target Serial", "description": "Write raw data to the target serial socket for the active run or a specified run.", "inputSchema": map[string]any{"type": "object", "properties": map[string]any{"runDir": map[string]any{"type": "string"}, "data": map[string]any{"type": "string", "description": "Raw bytes to write to the target serial socket. Include any newline you need."}}, "required": []string{"data"}}},
 		{"name": "verify_target", "title": "Verify Target", "description": "Run verification checks against a reachable installed target.", "inputSchema": map[string]any{"type": "object", "properties": map[string]any{"sshPort": map[string]any{"type": "integer"}, "sshUser": map[string]any{"type": "string"}, "privateKey": map[string]any{"type": "string"}, "installedUser": map[string]any{"type": "string"}}}},
 	}
