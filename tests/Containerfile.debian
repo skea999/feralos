@@ -1,12 +1,53 @@
 # FeralOS container runtime (DEBIAN variant) — selected by tests/harness/
-# config.yaml `distro: debian`. glibc userland: the TPM emulator handshake
-# (CMD_SET_DATAFD) works with Debian swtpm + Debian QEMU (the host-proven
-# pair); TPM is unconditional (ADR-019).
-FROM debian:trixie-slim
+# config.yaml `distro: debian`. The QEMU+swtpm pair = the HOST-PROVEN one:
+# QEMU 8.2 + swtpm vendored from ubuntu:24.04 (the same versions the host
+# runs use — QEMU 8.2 uses the pre-DATAFD TPM protocol that works with
+# swtpm 0.7-0.10 everywhere; ADR-019). Alpine 3.24 stays the userland —
+# only the QEMU+swtpm binaries + their glibc closure are vendored, run via
+# their own loader.
+FROM ubuntu:24.04 AS qemu-src
+RUN apt-get update && DEBIAN_FRONTEND=noninteractive apt-get install -y --no-install-recommends \
+      qemu-system-x86 swtpm && rm -rf /var/lib/apt/lists/*
+# bundle the full ldd closure of both binaries + the qemu data files
+RUN mkdir -p /out/lib /out/qemu /out/bin \
+ && for bin in /usr/bin/qemu-system-x86_64 /usr/bin/swtpm; do \
+      ldd "$bin" | awk '{print $3}' | grep '^/' | sort -u | while read l; do cp -L "$l" /out/lib/; done; \
+      cp -L "$bin" /out/bin/; \
+    done \
+ && cp -L /lib64/ld-linux-x86-64.so.2 /out/lib/ \
+ && cp -a /usr/lib/x86_64-linux-gnu/qemu /out/qemu \
+ && cp -a /usr/share/qemu /out/share-qemu
 
-RUN apt-get update \
- && DEBIAN_FRONTEND=noninteractive apt-get install -y --no-install-recommends \
-      qemu-system-x86 qemu-system-gui qemu-utils       ovmf swtpm xorriso openssh-client golang-go ca-certificates       xz-utils  && rm -rf /var/lib/apt/lists/*
+FROM alpine:3.24
+
+RUN apk update \
+ && apk add --no-cache \
+      qemu-img \
+      qemu-hw-display-virtio-vga \
+      qemu-hw-display-virtio-gpu-gl \
+      qemu-hw-display-virtio-gpu-pci-gl \
+      virglrenderer \
+      mesa \
+      mesa-gl \
+      mesa-egl \
+      mesa-gbm \
+      mesa-dri-gallium \
+      ovmf \
+      xorriso \
+      go \
+      openssh-client \
+      socat \
+ && rm -rf /var/cache/apk/* /tmp/* /usr/share/man/*
+
+# the vendored QEMU 8.2 + swtpm (own loader; modules + data files beside them)
+COPY --from=qemu-src /out/lib/ /deb/lib/
+COPY --from=qemu-src /out/bin/ /deb/bin/
+COPY --from=qemu-src /out/qemu/ /usr/lib/x86_64-linux-gnu/qemu/
+COPY --from=qemu-src /out/share-qemu/ /usr/share/qemu/
+RUN printf '#!/bin/sh\nexec /deb/lib/ld-linux-x86-64.so.2 --library-path /deb/lib /deb/bin/qemu-system-x86_64 -L /usr/share/qemu "$@"\n' > /usr/bin/qemu-system-x86_64 \
+ && printf '#!/bin/sh\nexec /deb/lib/ld-linux-x86-64.so.2 --library-path /deb/lib /deb/bin/swtpm "$@"\n' > /usr/bin/swtpm \
+ && chmod 755 /usr/bin/qemu-system-x86_64 /usr/bin/swtpm \
+ && ln -sf /usr/bin/qemu-system-x86_64 /usr/bin/qemu-system-x86
 
 # noVNC web client, pinned (same tarball the Alpine variant bakes)
 ADD https://github.com/novnc/noVNC/archive/refs/tags/v1.7.0.tar.gz /tmp/novnc.tgz
@@ -29,5 +70,6 @@ ENV LIBGL_ALWAYS_SOFTWARE=1
 ENV SKEA_NOVNC=/usr/local/bin/feralos-novnc
 
 # uid 1000 = the host user (see tests/Containerfile.alpine)
-RUN useradd -u 1000 -m feralos
+RUN addgroup -g 1000 feralos && adduser -D -u 1000 -G feralos feralos \
+ && mkdir -p /home/skem/Progetti/feralos && chown feralos:feralos /home/skem/Progetti/feralos
 USER feralos
