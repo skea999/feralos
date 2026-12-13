@@ -44,10 +44,12 @@ RUN echo "b1003a11b6e6e8d8f7f5e5586daae7f8ca651d8aee0aa155ff9ac841c48f52c6  /tmp
  && tar -xzf /tmp/novnc.tgz -C /usr/share/novnc --strip-components=1 \
  && rm /tmp/novnc.tgz
 
-# The vendored QEMU renders via the HOST mesa stack which CANNOT be vendored
-# piecemeal (the dri driver .so closure): in-container = SOFTWARE GL by design
-# (llvmpipe); hardware GL for the guest virgl = the host runs. ADR-019.
-ENV LIBGL_ALWAYS_SOFTWARE=1
+# The GPU pattern (same as the DEBIAN variant): everything NATIVE to the
+# image — the Alpine QEMU + the Alpine Mesa (mesa-gl/egl/gbm/dri-gallium,
+# the container's own GL userspace) + the passed /dev/dri/renderD128 =
+# hardware GL for the guest virgl. The harness-exact swtpm invocation
+# (--flags not-need-init,startup-clear) makes the CMD_SET_DATAFD handshake
+# work (ADR-019).
 
 # The three binaries PREBUILT at image build — the container self-contained:
 # the host never needs Go or QEMU. Build context = tests/ (the modules are
