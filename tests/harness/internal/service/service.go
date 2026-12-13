@@ -1191,7 +1191,11 @@ func (service *Service) bootAndVerifyTarget(ctx context.Context, cfg *RunConfig,
 			// If the host lacks the packages, QEMU fails AT STARTUP
 			// (fail loud by design — install them instead of removing this).
 			"-display", envOr("SKEA_QEMU_DISPLAY", "egl-headless,gl=on"),
-			"-device", "virtio-vga-gl",
+			// SKEA_QEMU_VGA_DEVICE overrides the GL VGA device (container:
+			// virtio-vga-gl SEGFAULTS on Alpine QEMU 11.0.5 device-init —
+			// gdb-proven; virtio-gpu-pci + the egl-headless gl surface
+			// provides the same virgl context).
+			"-device", envOr("SKEA_QEMU_VGA_DEVICE", "virtio-vga-gl"),
 			"-chardev", "socket,id=targetserial,path=" + targetSerialSocketPath + ",server=on,wait=off,logfile=" + targetSerialLog + ",logappend=on",
 			"-serial", "chardev:targetserial",
 			"-qmp", "unix:" + targetQMPPath + ",server=on,wait=off",
