@@ -22,3 +22,4 @@
 | [018](ADR-018-security-logs-warn-plus.md) | Security Stack Logs Warn-and-Above | 2026-12-05 | Accepted | tracee (issue #5: ~450 MB/h on the full catalog) scoped to the 30 built-in signature detections + sched_process_exec with `--log warn`; fail2ban loglevel WARNING; auditd unchanged (rules already lean, self-rotates). Detection capability kept: the signature engine derives from base events internally. `enableDebug` does NOT change the posture. Guarded by the `security_log_posture` harness check + the table tests. Size rotation (maxsize 20M + hourly) unchanged since 2026-11-28. |
 
 References: `AGENTS.md`, `CONTEXT.md`, `docs/intent/goals.md` + `docs/intent/spec-distro.md`, `docs/INSTALLER.md`, `docs/architecture/*`.
+- ADR-019 vendor-swtpm-debian-in-image — the container TPM: Debian swtpm vendored via multi-stage (Alpine swtpm fails CMD_SET_DATAFD); TPM unconditional
