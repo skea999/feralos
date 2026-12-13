@@ -47,3 +47,11 @@ RUN cd /src/novnc && GOFLAGS=-buildvcs=false go build -o /usr/local/bin/feralos-
  && rm -rf /src/novnc
 
 ENV SKEA_NOVNC=/usr/local/bin/feralos-novnc
+
+# uid 1000 = the host user: run artifacts land readable on the host bind
+# mount (the root-written runs/ files are unreadable from the host otherwise).
+# KVM access = the host kvm gid passed at run time:
+#   --user 1000:1000 --group-add $(getent group kvm | cut -d: -f3)
+RUN addgroup -g 1000 feralos && adduser -D -u 1000 -G feralos feralos \
+ && mkdir -p /home/skem/Progetti/feralos && chown feralos:feralos /home/skem/Progetti/feralos
+USER feralos
