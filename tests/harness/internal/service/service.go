@@ -1749,7 +1749,7 @@ tail -5 /var/log/greetd-session.log 2>/dev/null | cut -c1-160
 	// REPLACE the harness-map entries with the same names (the migration
 	// ledger = dynamic: whatever the selftest executed, the harness stops
 	// re-running); the rest of the map still runs (the hybrid is complete).
-	if _, ok := checks["kernel_cmdline"]; ok {
+	{
 		selftestBin := os.Getenv("SKEA_SELFTEST")
 		selftestRules := os.Getenv("SKEA_SELFTEST_RULES")
 		binOK := selftestBin != "" && func() bool { _, err := os.Stat(selftestBin); return err == nil }()
