@@ -142,6 +142,7 @@ type probeOptions struct {
 	user        string
 	uid         string
 	timeout     time.Duration
+	asRoot      bool // the session probes from root = su -l (the bus drops root's replies)
 	exemptNames map[string]string
 }
 
@@ -291,6 +292,9 @@ func execute(f checksFile, cfg *installContext) []result {
 	if out, err := exec.Command("id", "-u", cfg.UserName).Output(); err == nil {
 		probeOpts.uid = strings.TrimSpace(string(out))
 	}
+	// #nosec G204 — the uid probe of OUR OWN context user (no shell,
+	// argv-form); the probe contract = running things as/for this user.
+	probeOpts.asRoot = os.Geteuid() == 0
 
 	results := make([]result, 0, len(f.Checks))
 	for _, c := range f.Checks {

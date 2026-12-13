@@ -92,7 +92,7 @@ func probeOne(t probeTarget, opts *probeOptions) probeResult {
 	//    existing dbus_activation_units_live check carries --system)
 	args := []string{"dbus-send", busFlag, "--print-reply", "--dest=" + t.Name, "/org/freedesktop/DBus", "org.freedesktop.DBus.Peer.Ping"}
 	env := probeEnv(t, opts)
-	if err := sh(env, args[0], args[1:]...); err != nil {
+	if err := sh(opts, env, args[0], args[1:]...); err != nil {
 		r.Detail = "activation ping: " + err.Error()
 		return r
 	}
@@ -104,7 +104,7 @@ func probeOne(t probeTarget, opts *probeOptions) probeResult {
 
 	// 3. the name is owned after activation
 	namesArgs := []string{"dbus-send", busFlag, "--print-reply", "--dest=org.freedesktop.DBus", "/org/freedesktop/DBus", "org.freedesktop.DBus.ListNames"}
-	if names, err := shOut(env, namesArgs[0], namesArgs[1:]...); err == nil {
+	if names, err := shOut(opts, env, namesArgs[0], namesArgs[1:]...); err == nil {
 		r.Owned = strings.Contains(names, "string \""+t.Name+"\"")
 	} else {
 		r.Warnings = joinWarn(r.Warnings, "ListNames: "+err.Error())
@@ -156,7 +156,7 @@ func supervisedWindow(t probeTarget, opts *probeOptions, r *probeResult) bool {
 	unitName := unitBaseName(t)
 	args := dinitctlArgs(t.Scope)
 	for {
-		out, err := shOut(probeEnv(t, opts), args[0], args[1:]...)
+		out, err := shOut(opts, probeEnv(t, opts), args[0], args[1:]...)
 		if err == nil && unitStarted(out, unitName) {
 			return true
 		}
@@ -291,19 +291,42 @@ func joinWarn(a, b string) string {
 	return a + "; " + b
 }
 
-func sh(env []string, name string, args ...string) error {
-	cmd := exec.Command(name, args...)
-	if env != nil {
-		cmd.Env = env
-	}
-	return cmd.Run()
+func sh(opts *probeOptions, env []string, name string, args ...string) error {
+	return probeExec(opts, env, name, args).Run()
 }
 
-func shOut(env []string, name string, args ...string) (string, error) {
+func shOut(opts *probeOptions, env []string, name string, args ...string) (string, error) {
+	cmd := probeExec(opts, env, name, args)
+	b, err := cmd.Output()
+	return string(b), err
+}
+
+// probeExec = the session-scope execs MUST run as the session user when the
+// selftest runs as root: the user session bus DROPS root's replies
+// ("Did not receive a reply" on every ping — live-caught run 00-29-54Z:
+// 0/18 as root, 18/18 as the user via su). The wrap = su -l with the env
+// assignments inlined in the command string; the args = the fixed,
+// validated probe vocabulary (bus names, flags, well-known paths). The
+// system scope (env nil) = direct.
+func probeExec(opts *probeOptions, env []string, name string, args []string) *exec.Cmd {
+	if env != nil && opts.asRoot {
+		prefix := ""
+		for _, kv := range env {
+			prefix += kv + " "
+		}
+		quoted := make([]string, len(args))
+		for i, a := range args {
+			quoted[i] = "'" + strings.ReplaceAll(a, "'", "'\\''") + "'"
+		}
+		// #nosec G204 — the su wrap = the DESIGNED session-user context
+		// (the user session bus drops root's replies; the args = the fixed
+		// probe vocabulary, single-quote-escaped). No safer form short of
+		// not probing.
+		return exec.Command("su", "-l", opts.user, "-s", "/bin/sh", "-c", prefix+strings.Join(quoted, " "))
+	}
 	cmd := exec.Command(name, args...)
 	if env != nil {
 		cmd.Env = env
 	}
-	b, err := cmd.Output()
-	return string(b), err
+	return cmd
 }
