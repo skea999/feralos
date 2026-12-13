@@ -143,9 +143,16 @@ func probeEnv(t probeTarget, opts *probeOptions) []string {
 		return nil
 	}
 	rt := "/run/user/" + uid
-	return append(os.Environ(),
-		"DBUS_SESSION_BUS_ADDRESS=unix:path="+rt+"/bus",
-		"XDG_RUNTIME_DIR="+rt)
+	// ONLY the two session variables — NEVER the caller's whole
+	// environment: the su prefix inline assignments break on values with
+	// spaces (SSH_CONNECTION=… from the ssh env — the "50000" token = the
+	// phantom command = the 127s, run 00-59-12Z). The su login sets the
+	// user's own environment; the direct (user-context) path inherits the
+	// caller's env + these two.
+	return []string{
+		"DBUS_SESSION_BUS_ADDRESS=unix:path=" + rt + "/bus",
+		"XDG_RUNTIME_DIR=" + rt,
+	}
 }
 
 // supervisedWindow polls dinitctl for the unit's started marker; on a stop
