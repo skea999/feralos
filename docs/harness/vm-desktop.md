@@ -26,6 +26,7 @@ docker run --rm -p 127.0.0.1:6080:6080 --entrypoint sh feralos-run \
 | Var | Meaning |
 |-----|---------|
 | `SKEA_VNC=1` | target QEMU gets a native `-vnc 127.0.0.1:<SKEA_VNC_DISPLAY>` display (pairs with the egl-headless GL surface — virgl renders into it) |
+| `SKEA_VNC_BIND` | VNC bind address (default `127.0.0.1`; docker publish reaches the container via its veth IP → container runs need `0.0.0.0`)|
 | `SKEA_VNC_DISPLAY` | VNC display number (default `0` → port 5900) |
 | `SKEA_QEMU_KEYMAP` | QEMU `-k` keysym layout (e.g. `it`) |
 | `SKEA_QEMU_DISPLAY` | replaces the target `-display` (default `egl-headless,gl=on` harness, `egl-headless` debug_run) |

@@ -1232,7 +1232,9 @@ func (service *Service) bootAndVerifyTarget(ctx context.Context, cfg *RunConfig,
 		// desktop flow, docs/harness/vm-desktop.md). QEMU pairs it with the
 		// egl-headless GL surface; -k = the keysym→keycode layout.
 		if os.Getenv("SKEA_VNC") == "1" {
-			args = append(args, "-vnc", "127.0.0.1:"+envOr("SKEA_VNC_DISPLAY", "0"))
+			// SKEA_VNC_BIND: the docker publish reaches the container via its
+			// veth IP, NOT loopback — container runs need 0.0.0.0.
+			args = append(args, "-vnc", envOr("SKEA_VNC_BIND", "127.0.0.1")+":"+envOr("SKEA_VNC_DISPLAY", "0"))
 			if layout := envOr("SKEA_QEMU_KEYMAP", ""); layout != "" {
 				args = append(args, "-k", layout)
 			}
@@ -1444,8 +1446,10 @@ func (service *Service) bootAndVerifyTarget(ctx context.Context, cfg *RunConfig,
 	if os.Getenv("SKEA_VNC") == "1" {
 		if novncBin := os.Getenv("SKEA_NOVNC"); novncBin != "" {
 			if _, statErr := os.Stat(novncBin); statErr == nil {
-				vncAddr := "127.0.0.1:" + strconv.Itoa(5900+func() int { n, _ := strconv.Atoi(envOr("SKEA_VNC_DISPLAY", "0")); return n }())
-				novncCmd := exec.Command(novncBin, "serve", "-vnc", vncAddr)
+				vncPort := strconv.Itoa(5900 + func() int { n, _ := strconv.Atoi(envOr("SKEA_VNC_DISPLAY", "0")); return n }())
+				bind := envOr("SKEA_VNC_BIND", "127.0.0.1")
+				vncAddr := bind + ":" + vncPort
+				novncCmd := exec.Command(novncBin, "serve", "-listen", bind+":6080", "-vnc", vncAddr)
 				novncCmd.Stdout = nil
 				novncCmd.Stderr = nil
 				if spawnErr := novncCmd.Start(); spawnErr == nil {
