@@ -17,6 +17,7 @@ import (
 	"fmt"
 	"os"
 	"os/exec"
+	"path/filepath"
 	"strings"
 )
 
@@ -60,6 +61,20 @@ func reexecInContainer(args []string) (bool, error) {
 	if wdErr != nil {
 		return true, wdErr
 	}
+	// the REPO ROOT on the host (walk up for the harness module marker):
+	// the bind mount = the repo at the IDENTICAL host path (qcow2 backing
+	// files carry absolute paths), while the workdir stays the caller's cwd.
+	repoRoot := cwd
+	for {
+		if _, statErr := os.Stat(filepath.Join(repoRoot, "tests", "harness", "go.mod")); statErr == nil {
+			break
+		}
+		parent := filepath.Dir(repoRoot)
+		if parent == repoRoot {
+			return true, fmt.Errorf("container re-exec: no repository root above %s", cwd)
+		}
+		repoRoot = parent
+	}
 	// image present? else build once from tests/Containerfile (context = tests/)
 	if err := exec.Command("docker", "image", "inspect", containerImage).Run(); err != nil {
 		fmt.Println("[INFO] building the " + containerImage + " image (tests/Containerfile)...")
@@ -74,14 +89,14 @@ func reexecInContainer(args []string) (bool, error) {
 	dockerArgs := []string{"run", "--rm",
 		"--device", "/dev/kvm", "--device", "/dev/dri/renderD128",
 		"--user", "1000:1000",
-		"-v", cwd + ":" + cwd,
-		"-w", os.Getenv("PWD"),
+		"-v", repoRoot + ":" + repoRoot,
+		"-w", cwd,
 		"-e", "SKEA_IN_CONTAINER=1",
 		"-e", "SKEA_NO_TPM=1",
 		"-e", "SKEA_QEMU_VGA_DEVICE=virtio-gpu-gl-pci",
 		"-e", "SKEA_QEMU_EXTRA_ARGS=-device qemu-xhci -device usb-tablet",
 		"-e", "SKEA_SELFTEST=/usr/local/bin/feralos-selftest",
-		"-e", "SKEA_SELFTEST_RULES=" + cwd + "/src/variables/internal_rules.yaml",
+		"-e", "SKEA_SELFTEST_RULES=" + repoRoot + "/src/variables/internal_rules.yaml",
 		"-e", "SKEA_NOVNC=/usr/local/bin/feralos-novnc",
 	}
 	for _, kv := range os.Environ() {
