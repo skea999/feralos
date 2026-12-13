@@ -444,6 +444,10 @@ type VerifyResult struct {
 type CheckResult struct {
 	Pass   bool   `json:"pass"`
 	Detail string `json:"detail"`
+	// Source = WHERE the check ran: "selftest" (the merged feralos-selftest
+	// row — one process on the target) or "" (harness-side: the Go specials,
+	// the host-side synthetics). The verify.md table renders it as a column.
+	Source string `json:"source,omitempty"`
 }
 
 type StatusResult struct {
@@ -1687,21 +1691,12 @@ tail -5 /var/log/greetd-session.log 2>/dev/null | cut -c1-160
 	if _, sessErr := guest.Output(verifyCtx, guestOpts, sessLogCmd); sessErr != nil {
 		logHarness("WARNING: the session-logs script write failed: %v\n", sessErr)
 	}
-	// Order (user directive 2026-12-07): RAM first, then disk. The disk
-	// command is kept: the final_disk_usage duplicate re-runs it LAST
-	// (after every other check touched the system).
-	diskUsageCommand := checks["rest_disk_usage"]
-	for _, name := range []string{"rest_ram_usage", "rest_disk_usage"} {
-		if command, ok := checks[name]; ok {
-			delete(checks, name)
-			output, err := guest.Output(verifyCtx, guestOpts, command)
-			check := CheckResult{Pass: err == nil, Detail: strings.TrimSpace(string(output))}
-			if err != nil {
-				check.Detail = err.Error()
-			}
-			result.Checks[name] = check
-		}
-	}
+	// NOTE: the rest_ram/rest_disk at-rest pre-pass and the Go-side
+	// final_disk_usage post-pass died with the migration (their command
+	// source left the checks map): rest_ram_usage/rest_disk_usage now come
+	// from the selftest rows, final_disk_usage = the LAST checks.yaml row.
+	// The table ordering below (rest first, final last) still applies to
+	// the merged rows.
 
 	// login_readiness: SECOND pre-pass, BEFORE the main loop (run27: with
 	// no niri-family autologin the boot waits at the GREETER — session-
@@ -1848,7 +1843,7 @@ tail -5 /var/log/greetd-session.log 2>/dev/null | cut -c1-160
 							if !pass {
 								result.Success = false
 							}
-							result.Checks[row.Name] = CheckResult{Pass: pass, Detail: row.Detail}
+							result.Checks[row.Name] = CheckResult{Pass: pass, Detail: row.Detail, Source: "selftest"}
 						}
 						// the human artifact: fetch verify_run.md
 						_ = guest.CopyFromGuest(verifyCtx, guestOpts, "/var/log/feralos/verify_run.md", filepath.Join(cfg.RunDir, "verify_run.md"), false)
@@ -2057,7 +2052,7 @@ tail -5 /var/log/greetd-session.log 2>/dev/null | cut -c1-160
 	// Only explicit nixPackages fixtures are gated (enableNix alone means
 	// nix infra present, no profile packages expected).
 	if cfg.EnableNix || len(cfg.NixPackages) > 0 {
-		if nixCheck, ok := result.Checks["nix_packages_missing"]; ok {
+		if nixCheck, ok := result.Checks["nix_packages_missing"]; ok && !selftestSkipped(nixCheck.Detail) {
 			// SSH warning + \r\n prefix the count — strip \r, then take the
 			// last line (the wc -l output) before parsing.
 			cleaned := strings.TrimSpace(strings.ReplaceAll(nixCheck.Detail, "\r", ""))
@@ -2082,7 +2077,7 @@ tail -5 /var/log/greetd-session.log 2>/dev/null | cut -c1-160
 	}
 
 	// Nix tmp exec — verify /tmp is NOT mounted noexec (nix builds there now)
-	if execCheck, ok := result.Checks["nix_tmp_exec"]; ok {
+	if execCheck, ok := result.Checks["nix_tmp_exec"]; ok && !selftestSkipped(execCheck.Detail) {
 		if !strings.Contains(execCheck.Detail, "exec ok") {
 			execCheck.Pass = false
 			execCheck.Detail += "\nExpected /tmp to be mounted exec (nix upstream build dir)"
@@ -2630,21 +2625,9 @@ tail -5 /var/log/greetd-session.log 2>/dev/null | cut -c1-160
 		}
 	}
 
-	// final_disk_usage: the DUPLICATE of the disk-usage check, run LAST —
-	// after every other check has touched the system (nix builds, podman,
-	// the aide baseline, screenshots...): the rest_ vs final delta shows
-	// what the verify itself left behind. Deterministic position: NOT in
-	// the checks map (map iteration is random) — Go-side, like the
-	// pre-passes (user directive 2026-12-07).
-	if diskUsageCommand != "" {
-		output, diskErr := guest.Output(verifyCtx, guestOpts, diskUsageCommand)
-		check := CheckResult{Pass: diskErr == nil, Detail: strings.TrimSpace(string(output))}
-		if diskErr != nil {
-			check.Detail = diskErr.Error()
-			result.Success = false
-		}
-		result.Checks["final_disk_usage"] = check
-	}
+	// final_disk_usage: now the LAST checks.yaml row (see the NOTE at the
+	// pre-passes) — the selftest measures the after-state, the merge
+	// delivers the row, the table ordering pins it last.
 
 	return result, nil
 }
@@ -2668,6 +2651,16 @@ func extractLsattrSection(detail, dir string) string {
 // parseRCStatus parses `rc-status --all` output into a map of service name
 // to state. Lines look like: "  sshd  [ started  ]" or, for supervise-daemon
 // services: "  vector  [ started 00:00:36 (0) ]" (uptime + exit code).
+// selftestSkipped reports whether a merged selftest row was SKIPped by its
+// `when` condition (the runner writes this exact detail string). The
+// harness-side semantic post-processing must never re-judge a check the
+// selftest declared not applicable — a SKIPped detail can never contain the
+// expected marker (run 2026-12-13T02-50-01Z: nix_tmp_exec forced FAIL on a
+// nix-less install).
+func selftestSkipped(detail string) bool {
+	return detail == "when: not applicable on this install"
+}
+
 func parseRCStatus(detail string) map[string]string {
 	states := make(map[string]string)
 	stateRe := regexp.MustCompile(`^\s*(\S+)\s+\[\s*(\w+)`)
@@ -4346,11 +4339,14 @@ func writeTestResults(runDir string, result VerifyResult) {
 	_ = os.WriteFile(filepath.Join(testDir, "summary.md"), []byte(sb.String()), 0o600)
 }
 
-// formatCheckTable renders verify checks as a markdown table.
+// formatCheckTable renders verify checks as a markdown table. The Source
+// column = WHERE each check ran: selftest (the merged one-process rows) vs
+// harness (the Go specials + the host-side synthetics); a selftest SKIPped
+// row (the `when` condition) renders ⚪ SKIP, never a green PASS.
 func formatCheckTable(checks map[string]CheckResult) string {
 	var sb strings.Builder
-	sb.WriteString("| Check | Status | Detail |\n")
-	sb.WriteString("|-------|--------|--------|\n")
+	sb.WriteString("| Check | Status | Source | Detail |\n")
+	sb.WriteString("|-------|--------|--------|--------|\n")
 	// Table order = the verify's own order: the at-rest pre-pass FIRST
 	// (ram, then disk — user directive 2026-12-07), the rest sorted, the
 	// end-of-verify disk duplicate LAST.
@@ -4372,8 +4368,14 @@ func formatCheckTable(checks map[string]CheckResult) string {
 	}
 	for _, name := range ordered {
 		check := checks[name]
+		source := "harness"
+		if check.Source != "" {
+			source = check.Source
+		}
 		status := "🟢 PASS"
-		if !check.Pass {
+		if selftestSkipped(check.Detail) {
+			status = "⚪ SKIP"
+		} else if !check.Pass {
 			status = "🔴 FAIL"
 		}
 		detail := strings.ReplaceAll(check.Detail, "Warning: Permanently added '[127.0.0.1]:2223' (ED25519) to the list of known hosts.", "")
@@ -4385,7 +4387,7 @@ func formatCheckTable(checks map[string]CheckResult) string {
 			if detail == "" {
 				detail = "—"
 			}
-			sb.WriteString(fmt.Sprintf("| %s | %s | %s |\n", name, status, detail))
+			sb.WriteString(fmt.Sprintf("| %s | %s | %s | %s |\n", name, status, source, detail))
 			continue
 		}
 		detail = strings.ReplaceAll(detail, "\n", " ")
@@ -4398,7 +4400,7 @@ func formatCheckTable(checks map[string]CheckResult) string {
 			detail = detail[:497] + "..."
 		}
 		detail = strings.ReplaceAll(detail, "|", "\\|")
-		sb.WriteString(fmt.Sprintf("| %s | %s | %s |\n", name, status, detail))
+		sb.WriteString(fmt.Sprintf("| %s | %s | %s | %s |\n", name, status, source, detail))
 	}
 	return sb.String()
 }

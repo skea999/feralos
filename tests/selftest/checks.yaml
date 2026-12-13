@@ -26,9 +26,12 @@
 # per-DE payloads (greeter / niri / session stacks) and per-init variants
 # (dinit vs OpenRC) = one entry per variant, the `when` map disambiguates.
 # The harness-side checks NEVER migrate: oo7_pam_unlock, security_switches,
-# ssh_preflight, login_readiness, session_logs, final_disk_usage,
-# selftest_delivery, dbusprobe_delivery — plus veila_unlock_pam (it embeds
-# the per-install password; no placeholder exists).
+# ssh_preflight, login_readiness, session_logs, selftest_delivery,
+# dbusprobe_delivery — plus veila_unlock_pam (it embeds the per-install
+# password; no placeholder exists). final_disk_usage = the LAST entry below
+# (file order = execution order): the rest-vs-final delta needs it after
+# every other check touched the system — the one-process runner preserves
+# that ordering by placement, not by a Go pre-pass.
 checks:
   - name: kernel_cmdline
     cmd: cat /etc/kernel/cmdline
@@ -137,7 +140,7 @@ checks:
 
   - name: lsattr_nocow
     cmd: |
-      echo '=== NoCoW subvolume attributes ==='; for dir in /swap /srv /var/lib/ex /var/log /var/spool /var/tmp /nix/var/log; do echo "=== $dir ==="; lsattr -d "$dir" 2>&1; f=$(find "$dir" -type f 2>/dev/null | head -1); if [ -n "$f" ]; then lsattr "$f" 2>&1; else echo 'no files in dir'; fi; done; echo '=== Compressed subvolume attributes ==='; for dir in / /home /opt /root /tmp /var /var/lib/libvirt /var/lib/incus /var/lib/containerd /var/lib/docker /var/lib/containers /var/lib/vector /var/cache /var/opt /usr/local /boot /nix/store /nix/var/nix /nix/var/nix/build /btrbk; do echo "=== $dir ==="; lsattr -d "$dir" 2>&1; done
+      echo '=== NoCoW subvolume attributes ==='; for dir in /swap /srv /var/lib/ex /var/log /var/spool /var/tmp /nix/var/log; do echo "=== $dir ==="; lsattr -d "$dir" 2>&1; f=$(find "$dir" -type f 2>/dev/null | head -1); if [ -n "$f" ]; then lsattr "$f" 2>&1; else echo 'no files in dir'; fi; done; echo '=== Compressed subvolume attributes ==='; for dir in / /home /opt /root /tmp /var /var/lib/libvirt /var/lib/incus /var/lib/containerd /var/lib/docker /var/lib/containers /var/lib/vector /var/cache /var/opt /usr/local /boot /nix/store /nix/var/nix /btrbk; do echo "=== $dir ==="; lsattr -d "$dir" 2>&1; done
 
   # ADR-013 R2 / btrbk 0.32 syntax: the config must PARSE (the old one had
   # pre-0.32 options — run_as/compact/logdir/compare/keep_* — and btrbk
@@ -276,7 +279,7 @@ checks:
   # the final state).
   - name: services_status
     cmd: |
-      if [ -S /run/dinitctl ]; then i=0; while [ $i -lt 90 ]; do dinitctl list 2>/dev/null | grep -qE '^\[\[\+\] *boot' && break; sleep 2; i=$((i+1)); done; dinitctl list; else rc-status --all 2>/dev/null || rc-status 2>/dev/null; fi
+      if [ -S /run/dinitctl ]; then i=0; while [ $i -lt 90 ]; do dinitctl list 2>/dev/null | grep -qE '^\[\[\+.*\] *boot' && break; sleep 2; i=$((i+1)); done; dinitctl list; else rc-status --all 2>/dev/null || rc-status 2>/dev/null; fi
 
   # ============================================================
   # buildLogChecks (logging domain) — vector/klogd chain.
@@ -582,10 +585,12 @@ checks:
   # does not work under QEMU) — never registered here either.
   # ============================================================
   - name: trusted_users_clean
+    when: {enableNix: true}
     cmd: |
       ! grep -q "{{user}}" /etc/nix/nix.conf
 
   - name: nix_packages_missing
+    when: {enableNix: true}
     cmd: |
       su - {{user}} -c 'nix profile list 2>/dev/null' | grep -oE "quickshell|dms-shell|rclone-ui|rclone|mission-center|cups-browsed" | sort -u | wc -l
 
@@ -1627,3 +1632,16 @@ checks:
           echo "MIGRATION READY: dbus-broker installed AND all $total activation targets have package-shipped dinit units — retire the FeralOS overrides/shim (ADR-010)"; exit 1
       fi
       echo "keep the FeralOS activation mechanism (dbus-broker=$broker, $missing/$total activation targets lack package-shipped units)"
+
+  # ============================================================
+  # final_disk_usage — the DUPLICATE of rest_disk_usage, placed LAST
+  # (file order = execution order): after every other check touched the
+  # system (nix builds, podman, the aide baseline, screenshots), the
+  # rest- vs-final delta shows what the verify itself left behind.
+  # Formerly a Go-side post-pass; the one-process runner keeps the
+  # ordering by placement (the harness pre-pass lost its command source
+  # in the migration — the round 2026-12-13 audit).
+  # ============================================================
+  - name: final_disk_usage
+    cmd: |
+      for m in / /home; do set -- $(df -k "$m" | awk 'NR==2{print $3, $4}'); awk -v u="$1" -v a="$2" -v m="$m" 'BEGIN{printf "%s: %.2f GiB used, %.2f GiB free\n", m, u/1048576, a/1048576}'; done

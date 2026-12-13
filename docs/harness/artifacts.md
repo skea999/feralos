@@ -23,7 +23,7 @@ tests/artifacts/harness/
 │   ├── runner-serial.log, runner-qemu.log, runner-qmp.sock
 │   ├── installer.log, post-install.log, harness.log (phase log + run summary), sbctl.log, tpm-post-install.log
 │   ├── target-serial.log, target-qemu.log, target-firmware.log, tser.sock, target-qmp.sock
-│   ├── verify.md (markdown summary table — converted from verify.log; SSH warnings stripped, detail truncated), OVMF_VARS.fd
+│   ├── verify.md (markdown summary table — converted from verify.log; SSH warnings stripped, detail truncated; `| Check | Status | Source | Detail |` — Source = selftest vs harness, SKIP rows ⚪), OVMF_VARS.fd
 │   ├── tpm.sock, tpm.sock.ctrl, tpm-state/, tpm.pid, tpm.log
 │   ├── repo.tgz, variables.yaml, git/bash/fdisk shims
 │   ├── target-serial-clevis-reboot.offset
@@ -88,9 +88,9 @@ All 4 layouts PASS 35/35 with markers enabled. Markers appended at END of each c
 
 | Check | What it verifies | Pass condition |
 |-------|------------------|----------------|
-| `trusted_users_clean` | No per-user `trusted-users` injection in nix.conf | `! grep -q "<user>" /etc/nix/nix.conf` (trust is group-based: `trusted-users = root @wheel`, NixOS default) |
+| `trusted_users_clean` | No per-user `trusted-users` injection in nix.conf | `! grep -q "<user>" /etc/nix/nix.conf` (trust is group-based: `trusted-users = root @wheel`, NixOS default). `when: enableNix` — SKIPped on nix-less installs (run 2026-12-13T02-50-01Z: it passed by accident on a missing file) |
 | `nix_trusted_wheel` | `trusted-users = root @wheel` present | `grep -q 'trusted-users = root @wheel' /etc/nix/nix.conf` (gated `enableNix`) |
-| `nix_packages_missing` | Expected nix profile packages installed | Unique package-name count (`grep -oE \| sort -u \| wc -l`) >= `len(cfg.NixPackages)` (0 when fixture sets only `enableNix` — no profile packages expected). Post-processing strips `\r` + SSH warning, takes last line before Atoi; FAIL messages embed raw output |
+| `nix_packages_missing` | Expected nix profile packages installed | Unique package-name count (`grep -oE \| sort -u \| wc -l`) >= `len(cfg.NixPackages)` (0 when fixture sets only `enableNix` — no profile packages expected). `when: enableNix`; the harness-side post-processing skips rows the selftest SKIPped (`selftestSkipped`). Post-processing strips `\r` + SSH warning, takes last line before Atoi; FAIL messages embed raw output |
 | `nix_tmp_exec` | `/tmp` mounted exec | `mount \| grep ' /tmp '` has NO `noexec` (nix builds use upstream default build dir `/tmp`; old `/nix/var/nix/build/tmp` workaround removed) |
 | `chmod_77_check` | No insecure chmod in installer.log | Count `chmod 777`/`chmod 1777` excluding `/nix/var/nix/build/tmp` (which SHOULD be 1777) must be 0; previous check flagged `775` false positive |
 | `works_in_real_life` | No ignored errors | `installer.log` must NOT contain `[WARNING] Non-interactive mode: ignoring error and continuing.` |

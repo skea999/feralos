@@ -309,8 +309,11 @@ func execute(f checksFile, cfg *installContext) []result {
 			cmd := substitute(c.Cmd, cfg)
 			out, err := exec.Command("/bin/sh", "-c", cmd).CombinedOutput()
 			detail := strings.TrimSpace(string(out))
-			if len(detail) > 2000 {
-				detail = detail[:2000] + "…"
+			// 8000 (was 2000): `dinitctl list` alone exceeds 2000 chars and
+			// the harness services_status eval needs the FULL list — a cut
+			// tail read as "not-started" services (run 2026-12-13T02-50-01Z).
+			if len(detail) > 8000 {
+				detail = detail[:8000] + "…"
 			}
 			st := statusOK
 			if err != nil {
