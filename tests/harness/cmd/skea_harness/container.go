@@ -173,6 +173,8 @@ func reexecInContainer(args []string) (bool, error) {
 		}
 		fmt.Printf("[INFO] VNC on 127.0.0.1:%s — browser: 127.0.0.1:%s/vnc.html\n", hostVNC, hostNovnc)
 	}
+	// TPM = ALWAYS present in every run; SKEA_NO_TPM is an explicit
+	// opt-in env only (the config never sets it)
 	if cfg.NoTPM {
 		dockerArgs = append(dockerArgs, "-e", "SKEA_NO_TPM=1")
 	}

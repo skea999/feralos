@@ -12,8 +12,9 @@ vncHostPort: 15901      # host-side port → container 5900
 novncHostPort: 16081    # host-side port → container 6080 (browser: /vnc.html)
 qemuKeymap: it
 
-# Alpine facts (spike 2026-12-13): swtpm CMD_SET_DATAFD never completes
-# (→ noTPM), virtio-vga-gl segfaults (→ virtio-gpu-gl-pci).
-noTPM: true
+# Alpine fact (spike 2026-12-13): virtio-vga-gl segfaults (→ virtio-gpu-gl-pci).
+# TPM: ALWAYS present in every run (swtpm passed even when unused — the
+# documented harness behavior). noTPM exists in the harness as an opt-in
+# env only; the config never sets it.
 vgaDevice: virtio-gpu-gl-pci
 qemuExtraArgs: "-device qemu-xhci -device usb-tablet"
