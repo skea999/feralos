@@ -106,6 +106,10 @@ XDG_DATA_DIRS=/home/%s/.local/share/flatpak/exports/share:/var/lib/flatpak/expor
 // The STATIC base (prefer-no-csd, env, xwayland, the full binds set)
 // ships in %s and merges PER-PROPERTY via this include:
 //     include "%s/base.kdl"
+
+	// the FeralOS assistant: Mod+A (the floating window + the button start)
+	// — the keybind ships in the feralos-assistant package content
+	include "/usr/share/feralos-assistant/niri.kdl"
 // Only the PER-INSTALL parts live here (layout + user-path XDG_DATA_DIRS).
 // To override a single bind, add your own binds block below — only the
 // keys you set change.
