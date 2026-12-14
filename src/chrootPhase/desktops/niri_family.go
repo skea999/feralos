@@ -102,17 +102,12 @@ XDG_DATA_DIRS=/home/%s/.local/share/flatpak/exports/share:/var/lib/flatpak/expor
 	// over the base; never package-re-asserted on updates. Session
 	// services are supervised by the USER dinit instance turnstile starts
 	// at login — not spawned here.
-	userNiri := fmt.Sprintf(`// FeralOS %s — your niri config (installer-written, user-editable).
-// The STATIC base (prefer-no-csd, env, xwayland, the full binds set)
-// ships in %s and merges PER-PROPERTY via this include:
-//     include "%s/base.kdl"
-
-// Only the PER-INSTALL parts live here (layout + user-path XDG_DATA_DIRS).
-// To override a single bind, add your own binds block below — only the
-// keys you set change.
-
-include "%s/base.kdl"
-
+	// ONE config lineage: the SKEL config (niri-base-config, shipped BEFORE
+	// the adduser copy) = the entry file (the base include); the installer
+	// APPENDS the per-install parts (the keymap from variables + the
+	// user-path XDG_DATA_DIRS) — the skel config is never overwritten
+	// (owner 2026-12-14: "voglio solo la config nella skel").
+	perInstall := fmt.Sprintf(`
 input {
     keyboard {
         xkb {
@@ -126,12 +121,12 @@ input {
 environment {
     XDG_DATA_DIRS "/home/%s/.local/share/flatpak/exports/share:/var/lib/flatpak/exports/share:/usr/local/share:/usr/share:/home/%s/.nix-profile/share"
 }
-`, v.label, v.configPkg, v.baseInclude, v.baseInclude, u.Keymap, u.UserName, u.UserName)
+`, u.Keymap, u.UserName, u.UserName)
 	if _, err := shell.ExecuteCmd(chroot, fmt.Sprintf("mkdir -p /home/%s/.config/niri", u.UserName)); err != nil {
 		return fmt.Errorf("mkdir user niri config dir: %w", err)
 	}
-	if err := writeFile(chroot, fmt.Sprintf("/home/%s/.config/niri/config.kdl", u.UserName), userNiri); err != nil {
-		return fmt.Errorf("write user niri config: %w", err)
+	if err := shell.WriteFileAppend(chroot, fmt.Sprintf("/home/%s/.config/niri/config.kdl", u.UserName), []byte(perInstall), 0o644); err != nil {
+		return fmt.Errorf("append per-install niri config: %w", err)
 	}
 	// user dinit log files live under ~/.local/share/dinit (dinit logfile):
 	// dinit does NOT mkdir the parent, so the empty dir ships in the

@@ -7,6 +7,8 @@ All notable changes to FeralOS will be documented in this file.
 `log_errors` shows QEMU-only noise (`smartd`/`fsck` whitelisted; netns `mount/umount /run/netns ... Invalid argument` QEMU early-chain noise allowlisted; udevd `/bin/false` module install errors — parport/psmouse/intel_gtt/input_leds/intel_pmc_bxt — from OpenRC udev path, harmless in QEMU, nix pivot fix landed). Resolved 2026-09-30: dinit shutdown ordering — `turnstiled` pam_elogind bus error at shutdown (dinit releases dependencies at dependent stop-start, not exit) fixed via feralos-aports `stop-command` guards on `dbus`/`elogind` (ADR-007, commit `75c566a`; harness 63/63 run 2026-09-30T00-08-04Z).
 
 ## [Unreleased]
+### Round 2026-12-14 — ONE niri config lineage: the skel + the appended per-install parts
+- The installer no longer OVERWRITES the user niri config: the skel config (niri-base-config, shipped before the adduser copy) = the entry file, the installer APPENDS the per-install parts (the keymap from variables + the user-path XDG_DATA_DIRS). One config lineage, the skel never discarded (owner 2026-12-14). The niri_config_valid checks extended: the SKEL validate (the future-user config) — caught the latent include-optional=true breakage live on the running VM.
 ### Round 2026-12-14 — feralos-assistant (gsalucci) wired into all the DEs
 - The aports imported from gsalucci/feralos-assistant packaging (v0.1.0 TAG-pinned, the ursine submodule source pinned, llama.cpp dep) + wired into ALL the 5 DE package lists that ship ursine (`e039ace`, aports `4469f9e`). The models (~1.14 GB) = post-install `assistant models fetch`.
 - The niri family user config includes `/usr/share/feralos-assistant/niri.kdl` (Mod+A + the floating button start) — ashell AND wayle.
