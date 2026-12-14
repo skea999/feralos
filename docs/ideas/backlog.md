@@ -121,3 +121,22 @@ window list: count + app-id summary, click = Raffi window switcher with the
 
 Parked until the owner picks the shape; the wayle `custom-windows` module +
 the ashell `custom_module.rs` (in `references/ashell`) = the reference code.
+
+### Container GPU: guest virgl renderer with NATIVE QEMU 10.1.5 on Alpine 3.24 (dedicated branch)
+
+**Goal**: make the in-container guest receive a WORKING virgl renderer from native Alpine QEMU 10.1.5 (alpine 3.24 userland) — no vendored QEMU 8.2, no ubuntu:24.04 stage.
+
+**State (2026-12-14)**: the container flow ships two variants — `distro: debian` = the VENDORED ubuntu QEMU 8.2 pair (the proven 164/164, run `2026-12-13T22-52-57Z`) and `distro: alpine` = native QEMU 11.0.5/10.1.5 (161/164: the 3 render-sensitive checks red, guest niri `Error::NoDevice(DrmNode)` = the renderer creation fails on the virtio-gpu DRM node — the compositor falls back to in-guest software). TPM = unconditional everywhere; the harness-exact swtpm invocation (`--flags not-need-init,startup-clear`) makes CMD_SET_DATAFD work on every tested stack.
+
+**Evidence collected**:
+- The guest drm on the alpine spike (`+virgl +edid` with `virtio-gpu-gl-pci` + `egl-headless,gl=on`, alpine qemu 11) = the device EXPOSES virgl, yet niri still fails the renderer creation → the failure is past the feature advertisement (context/DMABUF/venus-vs-virgl capset?).
+- QEMU 8.2 (vendored ubuntu pair) = the guest renderer WORKS with the same guest image and the same guest mesa (v3.24, virgl restored 26.2.4) → the guest side is fine; the HOST-side QEMU version is the variable.
+- Debian native QEMU 10.1.5 in-container = the same failure → not musl, not alpine packaging: QEMU 10/11 GL-to-guest changed vs 8.2.
+- The done probes: docker seccomp=unconfined, privileged, apparmor=unconfined, cap-add ALL, podman rootless + rootful — all identical; NOT the container runtime security layer.
+
+**Starting hypotheses for the branch**:
+1. QEMU 10/11 virtio-gpu-gl wants VENUS (virtio-native contexts) or a newer capset negotiation — check the QEMU 10 release notes for the virtio-gpu-gl changes vs 8.2 and whether the guest mesa (alpine 3.24, 26.2.4) needs the venus ICD (the docs mention "venus is NOT used (3.24+ guest mesa lacks virgl…)" — re-verify against the CURRENT guest mesa).
+2. The egl-headless GL context creation fails silently on QEMU 10/11 in-container (the host-side GL worked in the earlier runs: no EGL errors logged) — trace with QEMU_DEBUG/egl debug env.
+3. Try `virtio-gpu-gl-pci,venus=on` and the `blob`/`host_visible` resource options (the guest drm showed `-resource_blob -host_visible` — QEMU 8.2 runs the same guest WITH those features absent and still renders; the delta might be the blob-path expectations of the newer virglrenderer).
+
+**Branch plan**: `alpine-qemu10-gpu` off develop — the alpine variant only (`distro: alpine`), one variable at a time (device model, then blob flags, then venus, then virglrenderer version), each step = one boot + the guest drm features line + niri renderer result; the goal = `niri_screenshot` green on the alpine image. The vendored debian variant stays the shipped default until this lands.
