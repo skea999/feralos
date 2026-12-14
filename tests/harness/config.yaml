@@ -7,8 +7,8 @@
 
 # distro: alpine (tests/Containerfile.alpine) or debian
 # (tests/Containerfile.debian). debian = the host-proven TPM+GPU pair.
-distro: alpine
-image: feralos-run-alpine
+distro: debian
+image: feralos-run-debian
 artifactsDir: tests/artifacts/harness
 variables: tests/fixtures/variables/btrfs_standard_niriashell_dinit.yaml
 
