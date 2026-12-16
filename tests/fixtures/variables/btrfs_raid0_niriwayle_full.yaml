@@ -38,13 +38,13 @@ variables:
   extraPackagesFlatpak: []
   extraPackagesNix: []
   extraPackagesEdge:
-  - mesa@edge
-  - mesa-gl@edge
-  - mesa-egl@edge
-  - mesa-gles@edge
-  - mesa-gbm@edge
-  - mesa-dri-gallium@edge
-  - mesa-vulkan-virtio@edge
+  - mesa
+  - mesa-gl
+  - mesa-egl
+  - mesa-gles
+  - mesa-gbm
+  - mesa-dri-gallium
+  - mesa-vulkan-virtio
   modules:
   - ahci
   - sd_mod

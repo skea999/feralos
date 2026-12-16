@@ -1,7 +1,7 @@
 variables:
   unattended: false
   ignoreErrors: false               # true = log errors and continue (harness mode); false = abort on first error
-  enableEdgeRepos: true            # @edge tagged repos (main/community/testing) — for installing packages from Alpine edge via extraPackages (e.g. pkg@edge)
+  enableEdgeRepos: true            # Alpine edge repos (main/community/testing), transaction-local — for installing packages from Alpine edge via extraPackagesEdge
   # Disk Configuration
   disks:
     - "/dev/sda"
@@ -65,16 +65,17 @@ variables:
   # Adding these will trigger dynamic rules (groups, services, etc.)
   # (satty = in the niri-family DE lists — no extraPackages needed)
   extraPackages: []
-  # Packages from the @edge tagged repos (auto-enables enableEdgeRepos),
-  # installed LAST after all other packages (e.g. mesa-dri-gallium@edge)
+  # Packages from the Alpine edge repos (auto-enables enableEdgeRepos),
+  # installed LAST after all other packages, transaction-local (bare names,
+  # e.g. mesa-dri-gallium)
   extraPackagesEdge:
-    - mesa@edge
-    - mesa-gl@edge
-    - mesa-egl@edge
-    - mesa-gles@edge
-    - mesa-gbm@edge
-    - mesa-dri-gallium@edge
-    - mesa-vulkan-virtio@edge
+    - mesa
+    - mesa-gl
+    - mesa-egl
+    - mesa-gles
+    - mesa-gbm
+    - mesa-dri-gallium
+    - mesa-vulkan-virtio
   # YOUR extra flatpak apps, on top of the DE list (bare app-ID or
   # remote:app-ID, default remote = flathub; auto-enables enableFlatpak).
   # The dbus-activatable ones ride the feralos-dbus-audit companions —

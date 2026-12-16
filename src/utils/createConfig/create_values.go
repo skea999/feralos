@@ -178,7 +178,7 @@ func askAll(reader *bufio.Scanner, conf *config.Config, order ruleEnumOrder) err
 		return err
 	}
 	u.Branch = branch
-	edgeRepos, err := askBool(reader, "Enable Edge Repositories (@edge tag, for pkg@edge extras)", u.EnableEdgeRepos)
+	edgeRepos, err := askBool(reader, "Enable Edge Repositories (transaction-local, for extraPackagesEdge)", u.EnableEdgeRepos)
 	if err != nil {
 		return err
 	}
@@ -279,11 +279,11 @@ func askAll(reader *bufio.Scanner, conf *config.Config, order ruleEnumOrder) err
 	}
 	u.ExtraPackages = extraPackages
 	if u.EnableEdgeRepos {
-		// The @edge tag requires enableEdgeRepos (config validation
-		// rejects pkg@edge with the edge repos off) — ask the edge list
+		// The edge list requires enableEdgeRepos (auto-enabled by
+		// applyImpliedFlags) — ask the edge list
 		// only when the repos are enabled (user report: the wizard never
 		// asked for extraPackagesEdge).
-		extraPackagesEdge, err := askExtraPackages(reader, u.ExtraPackagesEdge, "Extra Packages EDGE (space separated, pkg@edge)")
+		extraPackagesEdge, err := askExtraPackages(reader, u.ExtraPackagesEdge, "Extra Packages EDGE (space separated, bare pkg names)")
 		if err != nil {
 			return err
 		}

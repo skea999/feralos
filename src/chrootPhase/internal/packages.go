@@ -311,8 +311,8 @@ func SetupPackages(conf *config.Config) error {
 	// extraPackagesEdge (owned by features/edgerepos.go) is NOT called here:
 	// it lives at the chroot TAIL (chroot_phase.Run step 17) — immediately
 	// after SetupDbusAudit (step 16) — so the audit's apk fallback resolves
-	// while the repos are stable-only (SetupEdgeRepos comments the @edge
-	// repos out when done).
+	// while the repos are stable-only (SetupEdgeRepos uses transaction-local
+	// edge repos and leaves the guest repositories file untouched).
 
 	return nil
 }

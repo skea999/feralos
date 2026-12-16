@@ -179,8 +179,9 @@ func generateSSHHostKeys(chroot string) {
 //     by then. Its boot.d WARN lines are the honest not-yet-linked state.
 //   - step 16, REPORT pass — the chroot tail, after every other step: the
 //     boot.d section then reports the FINAL state (any WARN = regression),
-//     immediately before SetupEdgeRepos comments the @edge repos out (the
-//     apk fallback must resolve while the repos are stable-only).
+//     immediately before SetupEdgeRepos (the audit's apk fallback must
+//     resolve while the repos are stable-only; the transaction-local edge
+//     add is the LAST apk operation of the install).
 //
 // --no-fail: the audit NEVER blocks the install (report + MISS lines only);
 // the post-install/boot signal stays strict (exit 1, the oneshot marks

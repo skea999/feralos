@@ -148,15 +148,15 @@ func Run(conf *config.Config) error {
 	// chroot (package installs, flatpak/nix, desktop setup AND the boot.d
 	// linking fed by the step-8a install pass), so the "core session infra"
 	// section reports real OKs — any WARN here is a genuine regression.
-	// MUST run immediately BEFORE SetupEdgeRepos: that step comments the
-	// @edge repos out, and a world holding mesa@edge with disabled repos
-	// hard-fails every subsequent apk add. Exit 1 (aports gap) is a
-	// WARNING, never an install failure.
+	// MUST run immediately BEFORE SetupEdgeRepos: the audit's apk fallback
+	// must resolve against stable-only repos — the edge add (transaction-local
+	// repos) is the LAST apk operation of the install. Exit 1 (aports gap) is
+	// a WARNING, never an install failure.
 	if err := internal.SetupDbusAudit(conf); err != nil {
 		fmt.Printf("[WARNING] D-Bus audit: %v\n", err)
 	}
 
-	// 17. extraPackagesEdge (@edge repos → install → comment back out) —
+	// 17. extraPackagesEdge (transaction-local edge repos → install) —
 	// LAST chroot step before unmounting: the base install completes from
 	// stable repos first; placed immediately after the audit so the audit's
 	// apk fallback always resolves against stable-only repos. Hard failure

@@ -4,26 +4,31 @@ import (
 	"feralos/src/utils/config"
 	"feralos/src/utils/shell"
 	"fmt"
-	"strings"
 )
 
-// apkRepositoriesFile is the guest apk repository list this feature appends
-// to and comments back out (P3-7: repeated path → const).
-const apkRepositoriesFile = "/etc/apk/repositories"
-
-// SetupEdgeRepos installs the extraPackagesEdge packages from the @edge
-// tagged repositories, in a controlled 3-step sequence as the LAST install
-// of chroot_phase.Run (step 17, immediately after the SetupDbusAudit REPORT
-// pass — step 16 — whose apk fallback must run while the repos are still
-// stable-only):
-//  1. append the tagged @edge repositories to /etc/apk/repositories
-//  2. install the extraPackagesEdge packages
-//  3. comment the @edge repositories back out
+// SetupEdgeRepos installs the extraPackagesEdge packages from the edge
+// repositories in ONE transaction-local apk add (step 17, the LAST install
+// of chroot_phase.Run, immediately after the SetupDbusAudit REPORT pass —
+// step 16):
 //
-// The installed system ends up with all stable packages + only the
-// explicitly requested edge ones, and the edge repos disabled (apk v3
-// masks tagged-repo packages from dependency resolution — installing
-// edge packages mid-install breaks the stable batch solver).
+//	apk add --repository <mirror>/<repo> ... <extraPackagesEdge verbatim>
+//
+// The command-line --repository flags are visible to THIS transaction only;
+// the guest /etc/apk/repositories stays stable-only forever.
+//
+// Why NOT the tagged `@edge` repository lines (the pre-2026-12-16 mechanism):
+// apk add pkg@edge re-solves the WHOLE world, prefers the newer edge
+// candidates for untagged world members (flatpak, sane-backends, clamav...)
+// and then rejects them as "masked in: @edge" — unable to select, exit 99
+// the moment the edge snapshot drifts past the stable branch (live-reproduced
+// in the alpine:3.24 container with world = flatpak alone). The
+// transaction-local --repository form installs the edge package (mesa
+// 26.1.6-r0 from edge live-tested) and leaves every other world member on
+// stable, which is exactly the feature contract.
+//
+// The package names stay bare in the variables (extraPackagesEdge: mesa,
+// not mesa@edge — the suffix belonged to the tagged mechanism; the validator
+// accepts both but bare names are the contract now).
 // Requires enableEdgeRepos: true.
 func SetupEdgeRepos(conf *config.Config) error {
 	if !conf.User.EnableEdgeRepos {
@@ -33,35 +38,22 @@ func SetupEdgeRepos(conf *config.Config) error {
 		return nil
 	}
 	// Feature-gated rules contract: the repo list comes from internal_rules
-	// (edgeRepositories — appended as `@edge <mirror>/<repo>`); an empty
-	// list would install nothing while claiming the repos were added.
+	// (edgeRepositories — passed as --repository <mirror>/<repo>); an empty
+	// list would install nothing while claiming the repos were used.
 	if len(conf.Internal.EdgeRepositories) == 0 {
 		return fmt.Errorf("edgeRepositories missing from internal_rules (enableEdgeRepos requires edgeRepositories)")
 	}
 
 	chroot := conf.Internal.ChrootDir
 
-	// 1. add the tagged @edge repositories
-	fmt.Println("[INFO] Adding @edge repositories...")
-	edgeLines := make([]string, 0, len(conf.Internal.EdgeRepositories))
+	fmt.Println("[INFO] Installing edge packages (extraPackagesEdge, transaction-local edge repos)...")
+	args := []string{"add"}
 	for _, repo := range conf.Internal.EdgeRepositories {
-		edgeLines = append(edgeLines, fmt.Sprintf("@edge %s/%s", conf.User.Mirror, repo))
+		args = append(args, "--repository", fmt.Sprintf("%s/%s", conf.User.Mirror, repo))
 	}
-	edgeRepos := strings.Join(edgeLines, "\n")
-	if _, err := shell.ExecuteCmd(chroot, fmt.Sprintf("printf '%%s\n' '%s' >> %s", edgeRepos, apkRepositoriesFile)); err != nil {
-		return fmt.Errorf("failed to add edge repositories: %w", err)
-	}
-
-	// 2. install the edge packages
-	fmt.Println("[INFO] Installing edge packages (extraPackagesEdge)...")
-	args := append([]string{"add"}, conf.User.ExtraPackagesEdge...)
+	args = append(args, conf.User.ExtraPackagesEdge...)
 	if _, err := shell.ExecuteCmdArgs(chroot, "apk", args...); err != nil {
 		return fmt.Errorf("failed to install edge packages: %w", err)
-	}
-
-	// 3. comment the @edge repositories out
-	if _, err := shell.ExecuteCmd(chroot, fmt.Sprintf("sed -i 's/^@edge /# @edge /' %s", apkRepositoriesFile)); err != nil {
-		return fmt.Errorf("failed to comment edge repositories: %w", err)
 	}
 
 	return nil
