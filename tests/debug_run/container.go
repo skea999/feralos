@@ -39,6 +39,7 @@ type harnessConfig struct {
 	VNCDisplay    string `yaml:"vncDisplay"`
 	VNCHostPort   string `yaml:"vncHostPort"`
 	NoVNCHostPort string `yaml:"novncHostPort"`
+	SSHHostPort   string `yaml:"sshHostPort"`
 	QemuKeymap    string `yaml:"qemuKeymap"`
 	QemuDisplay   string `yaml:"qemuDisplay"`
 	VGADevice     string `yaml:"vgaDevice"`
@@ -173,6 +174,18 @@ func reexecInContainer(args []string) (bool, error) {
 		}
 		fmt.Printf("[INFO] VNC on 127.0.0.1:%s — browser: 127.0.0.1:%s/vnc.html\n", hostVNC, hostNovnc)
 	}
+	// the guest SSH = reachable from the HOST too: the QEMU hostfwd (guest
+	// port 22) publishes onto the container loopback = publish the same
+	// port on the host loopback (default 2224 = the debug default, mirror
+	// in config.yaml `sshHostPort`). Without it the host can only reach
+	// the target via docker exec.
+	hostSSH := cfg.SSHHostPort
+	if hostSSH == "" {
+		hostSSH = "2224"
+	}
+	dockerArgs = append(dockerArgs,
+		"-p", "127.0.0.1:"+hostSSH+":"+hostSSH)
+	fmt.Printf("[INFO] SSH on 127.0.0.1:%s\n", hostSSH)
 	vga := cfg.VGADevice
 	if vga == "" && distro == "alpine" {
 		vga = "virtio-gpu-gl-pci"
