@@ -13,6 +13,14 @@ import (
 //
 //	apk add --repository <mirror>/<repo> ... <extraPackagesEdge verbatim>
 //
+// The extraPackagesEdge entries carry their OWN exact-version pin when the
+// operator wants determinism (e.g. `mesa=26.3.2-r0`): edge is ROLLING (one
+// version per package in the index), so an unpinned entry silently changes
+// what it produces on every edge snapshot move. A pin makes the transaction
+// deterministic and fails LOUD the day edge drops the pinned version; the
+// bump = a deliberate variables.yaml edit. The validator accepts the
+// `name=version` shape (pkgRe).
+//
 // The command-line --repository flags are visible to THIS transaction only;
 // the guest /etc/apk/repositories stays stable-only forever.
 //

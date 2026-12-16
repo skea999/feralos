@@ -17,11 +17,13 @@ import (
 const MinPasswordLen = 6
 
 var (
-	diskRe    = regexp.MustCompile(`^/dev/(sd[a-z]+|vd[a-z]+|nvme\d+n\d+|mmcblk\d+)$`)
-	userRe    = regexp.MustCompile(`^[a-z_][a-z0-9_-]{0,31}$`)
-	hostRe    = regexp.MustCompile(`^[a-zA-Z0-9-]{1,63}$`)
-	tzRe      = regexp.MustCompile(`^[A-Za-z0-9/_+-]+$`)
-	pkgRe     = regexp.MustCompile(`^[a-zA-Z0-9._+-]+(@[a-zA-Z0-9._-]+)?$`)
+	diskRe = regexp.MustCompile(`^/dev/(sd[a-z]+|vd[a-z]+|nvme\d+n\d+|mmcblk\d+)$`)
+	userRe = regexp.MustCompile(`^[a-z_][a-z0-9_-]{0,31}$`)
+	hostRe = regexp.MustCompile(`^[a-zA-Z0-9-]{1,63}$`)
+	tzRe   = regexp.MustCompile(`^[A-Za-z0-9/_+-]+$`)
+	// pkgRe: bare name, or name@tag (legacy edge shape), or name=version
+	// (the exact-version pin — extraPackagesEdge entries like mesa=26.3.2-r0)
+	pkgRe     = regexp.MustCompile(`^[a-zA-Z0-9._+-]+(@[a-zA-Z0-9._-]+)?(=[a-zA-Z0-9._-]+)?$`)
 	flatpakRe = regexp.MustCompile(`^[a-zA-Z0-9._+:/-]+$`)
 	branchRe  = regexp.MustCompile(`^[a-zA-Z0-9._-]+$`)
 	archRe    = regexp.MustCompile(`^[a-zA-Z0-9_-]+$`)

@@ -2,7 +2,7 @@
 variables:
   unattended: true
   ignoreErrors: false
-  enableEdgeRepos: false
+  enableEdgeRepos: true
   disks:
   - /dev/sda
   userName: skea999
@@ -43,7 +43,14 @@ variables:
   - qemu-modules
   extraPackagesFlatpak: []
   extraPackagesNix: []
-  extraPackagesEdge: []
+  extraPackagesEdge:
+  - mesa=26.3.2-r0
+  - mesa-gl=26.3.2-r0
+  - mesa-egl=26.3.2-r0
+  - mesa-gles=26.3.2-r0
+  - mesa-gbm=26.3.2-r0
+  - mesa-dri-gallium=26.3.2-r0
+  - mesa-vulkan-virtio=26.3.2-r0
   modules:
   - ahci
   - sd_mod

@@ -361,7 +361,8 @@ kernel:
 
 # @edge tagged repositories appended by features/edgerepos.go when
 # enableEdgeRepos is set (mirror prefix comes from the user `mirror`
-# variable). Commented back out after the edge install.
+# variable). Transaction-local: the guest /etc/apk/repositories is NEVER
+# touched.
 edgeRepositories: [edge/main, edge/community, edge/testing]
 
 # chroot /etc/resolv.conf written BEFORE the first apk update (DNS needed

@@ -66,16 +66,18 @@ variables:
   # (satty = in the niri-family DE lists — no extraPackages needed)
   extraPackages: []
   # Packages from the Alpine edge repos (auto-enables enableEdgeRepos),
-  # installed LAST after all other packages, transaction-local (bare names,
-  # e.g. mesa-dri-gallium)
+  # installed LAST after all other packages, transaction-local. Pin the
+  # exact versions (name=version): edge is ROLLING and the snapshot moves
+  # under you (the 2026-12-16 lesson — check the edge index, bump the pin
+  # deliberately)
   extraPackagesEdge:
-    - mesa
-    - mesa-gl
-    - mesa-egl
-    - mesa-gles
-    - mesa-gbm
-    - mesa-dri-gallium
-    - mesa-vulkan-virtio
+    - mesa=26.3.2-r0
+    - mesa-gl=26.3.2-r0
+    - mesa-egl=26.3.2-r0
+    - mesa-gles=26.3.2-r0
+    - mesa-gbm=26.3.2-r0
+    - mesa-dri-gallium=26.3.2-r0
+    - mesa-vulkan-virtio=26.3.2-r0
   # YOUR extra flatpak apps, on top of the DE list (bare app-ID or
   # remote:app-ID, default remote = flathub; auto-enables enableFlatpak).
   # The dbus-activatable ones ride the feralos-dbus-audit companions —
