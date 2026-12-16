@@ -584,7 +584,11 @@ func buildTargetArgs(cfg targetArgsInput) []string {
 		"-device", "virtio-blk-pci,drive=targetdisk1,bootindex=1",
 	}
 
-	if cfg.DiskLayout == "btrfsStandardServer" && cfg.Disk2Path != "" {
+	// disk-2 rides along whenever the run produced it (btrfsRaid0 = a 2-disk
+	// layout TOO — the second member is REQUIRED there, the unlock/mount
+	// breaks without it; the layout gate = btrfsStandardServer-only = the
+	// debug-run 2026-12-16 bug).
+	if cfg.Disk2Path != "" {
 		args = append(args,
 			"-drive", "if=none,id=targetdisk2,format=qcow2,file="+cfg.Disk2Path,
 			"-device", "virtio-blk-pci,drive=targetdisk2,bootindex=2",
@@ -848,24 +852,40 @@ func run(args []string) error {
 	fmt.Fprintf(os.Stderr, "ssh user: %s\n", cfg.SSHUser)
 	fmt.Fprintf(os.Stderr, "ssh port: %d\n", cfg.SSHPort)
 
-	instance, err := qemuStart(ctx, cfg.QemuBinary, qemuArgs, targetQemuLog, targetQMPPath, targetSerialLog, true)
-	if err != nil {
-		return fmt.Errorf("start QEMU: %w", err)
-	}
-	defer func() {
-		_ = instance.kill()
-	}()
-
+	// Boot retry (parity with harness service.go maxBootRetries=3): the
+	// booster unlock/mount stage races intermittently ("read /dev/vda3:
+	// file already closed" on the token slot, "mount(/dev/dm-0): no such
+	// file or directory" right after a clean unlock) — the harness reboots
+	// up to 3 times; debug-run does the same.
+	var instance *qemuInstance
 	sshOpts := sshOptions{
 		user:       cfg.SSHUser,
 		port:       cfg.SSHPort,
 		privateKey: cfg.SSHPrivateKey,
 		shell:      "sh",
 	}
-
-	fmt.Fprintf(os.Stderr, "waiting for SSH (timeout: %s)...\n", cfg.BootTimeout)
-	if err := waitForSSH(ctx, sshOpts, cfg.BootTimeout, targetSerialLog, targetSerialSocketPath, cfg.Password); err != nil {
-		return fmt.Errorf("wait for SSH: %w", err)
+	const maxBootRetries = 3
+	var bootErr error
+	for attempt := 1; attempt <= maxBootRetries; attempt++ {
+		if attempt > 1 {
+			fmt.Fprintf(os.Stderr, "debug-run: boot retry %d/%d (unlock/mount race)\n", attempt, maxBootRetries)
+		}
+		instance, err = qemuStart(ctx, cfg.QemuBinary, qemuArgs, targetQemuLog, targetQMPPath, targetSerialLog, true)
+		if err != nil {
+			return fmt.Errorf("start QEMU: %w", err)
+		}
+		fmt.Fprintf(os.Stderr, "waiting for SSH (timeout: %s)...\n", cfg.BootTimeout)
+		bootErr = waitForSSH(ctx, sshOpts, cfg.BootTimeout, targetSerialLog, targetSerialSocketPath, cfg.Password)
+		if bootErr == nil {
+			break
+		}
+		_ = instance.kill()
+	}
+	defer func() {
+		_ = instance.kill()
+	}()
+	if bootErr != nil {
+		return fmt.Errorf("wait for SSH (%d boot attempts): %w", maxBootRetries, bootErr)
 	}
 
 	fmt.Println()
