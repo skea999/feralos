@@ -3151,7 +3151,7 @@ func ensureRunDefaults(cfg *RunConfig) error {
 	if _, err := os.Stat(cfg.RunnerImage); err != nil {
 		return fmt.Errorf("runner image %s: %w", cfg.RunnerImage, err)
 	}
-	// niri DMS is a native apk (dms-shell from feralos-aports) — no nix
+	// niri DMS is a native apk (dux-shell from feralos-aports) — no nix
 	// packages and no flatpak injection for the niri desktop environment
 	// (RustDesk removed; wayvnc is the remote-desktop path).
 	return nil

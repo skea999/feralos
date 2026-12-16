@@ -253,7 +253,7 @@ standardPackages:
   # /etc/alpine-release stays VENDOR on purpose: the honest base version,
   # read by Alpine tooling. UNIVERSAL (every install shows the identity) —
   # not DE-gated. feralos-branding (the asset staging) rides the consumer
-  # depends (niri-base-config + wayle-config + dms-config) — never listed.
+  # depends (niri-base-config + wayle-config + dux-config) — never listed.
   - feralos-branding-cli
   # Security variables (ADR-014 — the 2026-11-22 split; ADR-013 packages):
   # the former ALWAYS-ON base security stack (audit/AIDE/fail2ban/Tracee/
@@ -437,7 +437,7 @@ desktopEnvironments:
     services: {"sddm": "default", "dbus": "default", "turnstiled": "default", "ursined": "default"}
     groups: ["video", "input"]
   niri:
-    packages: ["niri", "niri-portalsconf", "greetd", "greetd-regreet", "elogind", "ursine", "llama.cpp", "feralos-assistant", "alacritty", "xdg-desktop-portal-wlr", "xdg-desktop-portal-gtk", "polkit-elogind", "polkit-gnome", "xwayland-satellite", "xwayland", "mesa-dri-gallium", "wayland-libs-server", "dms-shell", "dms-window-buttons", "turnstile", "niri-user-dinit", "power-profiles-daemon", "dbus-user-dinit", "pipewire-user-dinit", "pipewire-pulse-user-dinit", "wireplumber-user-dinit", "wayland-wait-user-dinit", "oo7", "polkit-agent-user-dinit", "wayvnc", "wayvnc-user-dinit", "networkmanager", "networkmanager-cli", "networkmanager-tui", "networkmanager-wifi", "wireless-regdb", "bluez", "wpa_supplicant", "wireguard-tools", "qt6-qtmultimedia", "i2c-tools", "wtype", "simple-scan", "sane", "sane-backends", "sane-utils", "sane-airscan", "cosmic-edit", "eog", "cups", "cups-filters", "avahi", "cosmic-player", "libreoffice", "galculator", "firefox", "gnome-firmware", "khal", "adw-gtk3", "dconf", "font-inconsolata", "font-dejavu", "font-noto", "font-noto-cjk", "font-awesome", "font-noto-extra", "gnome-maps", "gnome-calendar", "greetd-config", "niri-base-config", "dms-config", "satty", "log-notify-session"]
+    packages: ["niri", "niri-portalsconf", "greetd", "greetd-regreet", "elogind", "ursine", "llama.cpp", "feralos-assistant", "alacritty", "xdg-desktop-portal-wlr", "xdg-desktop-portal-gtk", "polkit-elogind", "polkit-gnome", "xwayland-satellite", "xwayland", "mesa-dri-gallium", "wayland-libs-server", "dux-shell", "dux-window-buttons", "turnstile", "niri-user-dinit", "power-profiles-daemon", "dbus-user-dinit", "pipewire-user-dinit", "pipewire-pulse-user-dinit", "wireplumber-user-dinit", "wayland-wait-user-dinit", "oo7", "polkit-agent-user-dinit", "wayvnc", "wayvnc-user-dinit", "networkmanager", "networkmanager-cli", "networkmanager-tui", "networkmanager-wifi", "wireless-regdb", "bluez", "wpa_supplicant", "wireguard-tools", "qt6-qtmultimedia", "i2c-tools", "wtype", "simple-scan", "sane", "sane-backends", "sane-utils", "sane-airscan", "cosmic-edit", "eog", "cups", "cups-filters", "avahi", "cosmic-player", "libreoffice", "galculator", "firefox", "gnome-firmware", "khal", "adw-gtk3", "dconf", "font-inconsolata", "font-dejavu", "font-noto", "font-noto-cjk", "font-awesome", "font-noto-extra", "gnome-maps", "gnome-calendar", "greetd-config", "niri-base-config", "dux-config", "satty", "log-notify-session"]
     # Admin GUIs (cron/logs/disks/firewall) are NOT installed: ursine is the
     # control center for those (kcron, ksystemlog, gnome-disk-utility,
     # firewalld-gui removed). Flatseal STAYS — Ursine's Flatpak permissions
@@ -509,9 +509,9 @@ desktopEnvironments:
     # setup) — greetd re-owns /var/lib/greetd 0750 at boot (traversal).
     greeterGroups: [video, input, greetd]
     # DMS 1.6.x + quickshell 0.3.x ship as NATIVE apk packages (feralos-aports)
-    # — the nix stack (dms-shell/quickshell/dgop/nixGL/execfilter) is gone.
+    # — the nix stack (dux-shell/quickshell/dgop/nixGL/execfilter) is gone.
     # matugen (dynamic wallpaper theming backend) now ships from OUR repo
-    # (feralos-aports 4.2.0 — absent in Alpine): dms-shell runs it for
+    # (feralos-aports 4.2.0 — absent in Alpine): dux-shell runs it for
     # wallpaper palettes; the generated DankMatugen KColorScheme export is
     # what the dms-theme-sync plugin propagates to GTK/Qt/KDE. rclone-ui
     # remains unpackaged (unrelated to the desktop stack).

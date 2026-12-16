@@ -194,7 +194,7 @@ func SetupPackages(conf *config.Config) error {
 	// (misc.SetTempDirModes — fresh subvolume roots come up 0755).
 
 	// FeralOS repo: bootstrap ALWAYS (not dinit-gated) — desktop packages
-	// (dms-shell, quickshell, cli11) also come from feralos-aports. The
+	// (dux-shell, quickshell, cli11) also come from feralos-aports. The
 	// keyring adds the signing key + repositories.d entry; the following
 	// `apk update` picks the new repo up (apk-tools 3 resolves from cache).
 	// URL from the rules (feralosRepo.keyringUrl; LoadInternalRules requires

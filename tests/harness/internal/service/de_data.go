@@ -116,7 +116,7 @@ var (
 	// unit runs and keeps the absent sources warned + watched).
 	logNotifyUnit       = []string{"log-notify.user"}
 	wayleAppUnits       = []string{"org.gnome.Maps.user", "org.gnome.Firmware.user", "org.gnome.evince.Daemon.user", "file-roller.user"}
-	niriSessionAppUnits = []string{"polkit-agent.user", "dms.user"}
+	niriSessionAppUnits = []string{"polkit-agent.user", "dux.user"}
 	wayvncUnit          = []string{"wayvnc.user"}
 )
 

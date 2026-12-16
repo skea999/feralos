@@ -142,7 +142,7 @@ environment {
 	// adduser — identical content, nothing to write here.
 
 	// NO DMS block in this DE (niri.go seeds settings.json/plugin_settings
-	// here): no dms-shell, no customPowerActionReboot, no session.json, no
+	// here): no dux-shell, no customPowerActionReboot, no session.json, no
 	// xdg-terminals.list/mimeapps.list seeds. Apps and defaults are
 	// per-install concerns for niriWayle v1.
 

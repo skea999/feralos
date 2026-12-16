@@ -593,7 +593,7 @@ checks:
   - name: nix_packages_missing
     when: {enableNix: true}
     cmd: |
-      su - {{user}} -c 'nix profile list 2>/dev/null' | grep -oE "quickshell|dms-shell|rclone-ui|rclone|mission-center|cups-browsed" | sort -u | wc -l
+      su - {{user}} -c 'nix profile list 2>/dev/null' | grep -oE "quickshell|dux-shell|rclone-ui|rclone|mission-center|cups-browsed" | sort -u | wc -l
 
   # Flatpak checks — generic, only when a fixture explicitly requests
   # (flatpakPackages; the context carries the enableFlatpak boolean).
@@ -694,20 +694,23 @@ checks:
   # ============================================================
   # the 2026-12-03 base.kdl dedup: ONE shared static base (niri-base-config
   # ships /usr/share/niri/base.kdl); niri (DMS) keeps /usr/share/dms.
+  # the SKEL validate = the future-user config (the latent-bug catcher: the
+  # skel carried include optional=true that niri 25.11 rejects — the check
+  # caught it live on the running VM before any fresh user existed)
   - name: niri_config_valid
     when: {desktopEnvironment: niri}
     cmd: |
-      niri validate --config /var/lib/greetd/.config/niri/config.kdl && niri validate --config /home/{{user}}/.config/niri/config.kdl && grep -qF 'include "/usr/share/dms/niri/base.kdl"' /home/{{user}}/.config/niri/config.kdl && grep -q '^prefer-no-csd' /usr/share/dms/niri/base.kdl && grep -q 'QT_WAYLAND_DISABLE_WINDOWDECORATION "1"' /usr/share/dms/niri/base.kdl && grep -q 'layout' /home/{{user}}/.config/niri/config.kdl && echo 'niri config valid (installer-written include + package base: prefer-no-csd + Qt no-decoration)'
+      niri validate --config /var/lib/greetd/.config/niri/config.kdl && niri validate --config /home/{{user}}/.config/niri/config.kdl && niri validate --config /etc/skel/.config/niri/config.kdl && grep -qF 'include "/usr/share/dux/niri/base.kdl"' /home/{{user}}/.config/niri/config.kdl && grep -q '^prefer-no-csd' /usr/share/dux/niri/base.kdl && grep -q 'QT_WAYLAND_DISABLE_WINDOWDECORATION "1"' /usr/share/dux/niri/base.kdl && grep -q 'layout' /home/{{user}}/.config/niri/config.kdl && echo 'niri config valid (installer-written include + package base: prefer-no-csd + Qt no-decoration)'
 
   - name: niri_config_valid
     when: {desktopEnvironment: niriWayle}
     cmd: |
-      niri validate --config /var/lib/greetd/.config/niri/config.kdl && niri validate --config /home/{{user}}/.config/niri/config.kdl && grep -qF 'include "/usr/share/niri/base.kdl"' /home/{{user}}/.config/niri/config.kdl && grep -q '^prefer-no-csd' /usr/share/niri/base.kdl && grep -q 'QT_WAYLAND_DISABLE_WINDOWDECORATION "1"' /usr/share/niri/base.kdl && grep -q 'layout' /home/{{user}}/.config/niri/config.kdl && echo 'niri config valid (installer-written include + package base: prefer-no-csd + Qt no-decoration)'
+      niri validate --config /var/lib/greetd/.config/niri/config.kdl && niri validate --config /home/{{user}}/.config/niri/config.kdl && niri validate --config /etc/skel/.config/niri/config.kdl && grep -qF 'include "/usr/share/niri/base.kdl"' /home/{{user}}/.config/niri/config.kdl && grep -q '^prefer-no-csd' /usr/share/niri/base.kdl && grep -q 'QT_WAYLAND_DISABLE_WINDOWDECORATION "1"' /usr/share/niri/base.kdl && grep -q 'layout' /home/{{user}}/.config/niri/config.kdl && echo 'niri config valid (installer-written include + package base: prefer-no-csd + Qt no-decoration)'
 
   - name: niri_config_valid
     when: {desktopEnvironment: niriAshell}
     cmd: |
-      niri validate --config /var/lib/greetd/.config/niri/config.kdl && niri validate --config /home/{{user}}/.config/niri/config.kdl && grep -qF 'include "/usr/share/niri/base.kdl"' /home/{{user}}/.config/niri/config.kdl && grep -q '^prefer-no-csd' /usr/share/niri/base.kdl && grep -q 'QT_WAYLAND_DISABLE_WINDOWDECORATION "1"' /usr/share/niri/base.kdl && grep -q 'layout' /home/{{user}}/.config/niri/config.kdl && echo 'niri config valid (installer-written include + package base: prefer-no-csd + Qt no-decoration)'
+      niri validate --config /var/lib/greetd/.config/niri/config.kdl && niri validate --config /home/{{user}}/.config/niri/config.kdl && niri validate --config /etc/skel/.config/niri/config.kdl && grep -qF 'include "/usr/share/niri/base.kdl"' /home/{{user}}/.config/niri/config.kdl && grep -q '^prefer-no-csd' /usr/share/niri/base.kdl && grep -q 'QT_WAYLAND_DISABLE_WINDOWDECORATION "1"' /usr/share/niri/base.kdl && grep -q 'layout' /home/{{user}}/.config/niri/config.kdl && echo 'niri config valid (installer-written include + package base: prefer-no-csd + Qt no-decoration)'
 
   # niri-base-config (ADR-013 wave C): the SHARED niri-family statics —
   # dconf profile, NM manage conf, lo-only interfaces + the SHARED
@@ -738,19 +741,19 @@ checks:
       [ $fail -eq 0 ] && echo 'niri base config packages OK (dconf profile + NM manage + lo interfaces + wallpaper + logo links + oo7 passwd PAM + greetd PAM lines + portals admin + skel entry)'
       exit $fail
 
-  # dms-config is the niri (DMS) variant's greeter package — NOT
+  # dux-config is the niri (DMS) variant's greeter package — NOT
   # installed on niriWayle (which carries wayle-config): gate it.
-  # dms-config 0.2.0: the DMS static base (include target) + the greeter
+  # dux-config 0.2.0: the DMS static base (include target) + the greeter
   # script + the package-owned regreet.toml (greetd-config, shared, NO
   # timezone key — regreet uses the system tz).
   - name: config_packages_dms
     when: {desktopEnvironment: niri}
     cmd: |
               fail=0
-              apk info -e dms-config >/dev/null 2>&1 || { echo "FAIL: dms-config not installed"; fail=1; }
+              apk info -e dux-config >/dev/null 2>&1 || { echo "FAIL: dux-config not installed"; fail=1; }
               apk info -e greetd-config >/dev/null 2>&1 || { echo "FAIL: greetd-config not installed"; fail=1; }
-              test -f /usr/share/dms/niri/base.kdl || { echo "FAIL: dms niri base.kdl missing"; fail=1; }
-              grep -q '^prefer-no-csd' /usr/share/dms/niri/base.kdl || { echo "FAIL: dms base.kdl prefer-no-csd missing"; fail=1; }
+              test -f /usr/share/dux/niri/base.kdl || { echo "FAIL: dms niri base.kdl missing"; fail=1; }
+              grep -q '^prefer-no-csd' /usr/share/dux/niri/base.kdl || { echo "FAIL: dms base.kdl prefer-no-csd missing"; fail=1; }
               grep -q 'font_name = "DejaVu Sans 16"' /etc/greetd/regreet.toml || { echo "FAIL: regreet.toml not the shared static (DejaVu)"; fail=1; }
               grep -q 'timezone' /etc/greetd/regreet.toml && { echo "FAIL: regreet.toml must NOT pin a timezone (system tz)"; fail=1; }
               test -d /var/lib/greetd/.cache/fontconfig || { echo "FAIL: greeter fontconfig cache dir missing (greetd-config post-install)"; fail=1; }
@@ -872,14 +875,14 @@ checks:
   - name: dms_installed
     when: {desktopEnvironment: niri}
     cmd: |
-      apk info -e dms-shell quickshell && test -x /usr/bin/dms
+      apk info -e dux-shell quickshell && test -x /usr/bin/dms
 
   # dms_window_buttons: the window-controls plugin chain — package
   # installed, plugin enabled, widget wired in the bar's right section.
   - name: dms_window_buttons
     when: {desktopEnvironment: niri}
     cmd: |
-      apk info -e dms-window-buttons && test -f /etc/xdg/quickshell/dms-plugins/dmsWindowButtons/plugin.json && test -f /etc/xdg/quickshell/dms-plugins/dmsWindowButtons/WindowButtons.qml && grep -q dmsWindowButtons /home/{{user}}/.config/DankMaterialShell/plugin_settings.json && grep -q dmsWindowButtons /home/{{user}}/.config/DankMaterialShell/settings.json && echo 'window buttons plugin OK'
+      apk info -e dux-window-buttons && test -f /etc/xdg/quickshell/dms-plugins/dmsWindowButtons/plugin.json && test -f /etc/xdg/quickshell/dms-plugins/dmsWindowButtons/WindowButtons.qml && grep -q dmsWindowButtons /home/{{user}}/.config/DankMaterialShell/plugin_settings.json && grep -q dmsWindowButtons /home/{{user}}/.config/DankMaterialShell/settings.json && echo 'window buttons plugin OK'
 
   # matugen: DMS dynamic-theming backend (feralos-aports 4.2.0, absent
   # in Alpine). niriAshell = OUT (2026-12-05 user directive: matugen is

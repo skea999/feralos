@@ -95,7 +95,7 @@ XDG_DATA_DIRS=/home/%s/.local/share/flatpak/exports/share:/var/lib/flatpak/expor
 	// service, round 37/43).
 	// DMS static base (prefer-no-csd, environment minus the per-install
 	// XDG_DATA_DIRS, xwayland-satellite, the xdg-user-dirs spawn) ships in
-	// dms-config (/usr/share/dms/niri/base.kdl) and merges PER-PROPERTY
+	// dux-config (/usr/share/dux/niri/base.kdl) and merges PER-PROPERTY
 	// (niri >=25.11 include). The fragment below = the per-install parts
 	// ONLY (input keymap + the user-path XDG_DATA_DIRS) + the per-version
 	// DMS fragments (`dms setup` generates them per user — relative
@@ -103,18 +103,18 @@ XDG_DATA_DIRS=/home/%s/.local/share/flatpak/exports/share:/var/lib/flatpak/expor
 	// 8. niri config for the real user — keymap, wayland env, XWayland,
 	// and the per-version DMS fragments (dms/*.kdl — GENERATED per user by
 	// `dms setup` via su, see below). The DMS static base
-	// (/usr/share/dms/niri/base.kdl) ships in dms-config and merges
+	// (/usr/share/dux/niri/base.kdl) ships in dux-config and merges
 	// PER-PROPERTY via the absolute include. Session services live in the
 	// user dinit instance started by turnstile at login.
 	userNiri := fmt.Sprintf(`// FeralOS niri (DMS) — your niri config (installer-written, user-editable).
-	// The STATIC base ships in dms-config and merges PER-PROPERTY (niri >=25.11):
-	//     include "/usr/share/dms/niri/base.kdl"
+	// The STATIC base ships in dux-config and merges PER-PROPERTY (niri >=25.11):
+	//     include "/usr/share/dux/niri/base.kdl"
 	// it carries prefer-no-csd, the session env (Qt/Electron/SDL/Clutter/Java/
 	// Winit overrides), xwayland-satellite and the xdg-user-dirs spawn — user
 	// edits here NEVER re-assert package keys. Only the PER-INSTALL parts live
 	// in THIS file: keymap layout, user-path XDG_DATA_DIRS and the per-user
 	// DMS fragment includes (dms setup generates ~/.config/niri/dms/*.kdl).
-	include "/usr/share/dms/niri/base.kdl"
+	include "/usr/share/dux/niri/base.kdl"
 	input {
 	    keyboard {
 	        xkb {
@@ -169,14 +169,14 @@ XDG_DATA_DIRS=/home/%s/.local/share/flatpak/exports/share:/var/lib/flatpak/expor
 	// running apps; dankBarRightWidgets pins the right section + appends the
 	// dmsWindowButtons plugin (Windows-style maximize/fullscreen/close for
 	// the focused window — system-wide plugin under
-	// /etc/xdg/quickshell/dms-plugins, package dms-window-buttons).
-	// The DMS seed files ship in dms-config 0.3.2 via /etc/skel
+	// /etc/xdg/quickshell/dms-plugins, package dux-window-buttons).
+	// The DMS seed files ship in dux-config 0.3.2 via /etc/skel
 	// (settings.json with the dinit reboot command baked — zz-power ships
 	// unconditionally in feralos-reboot so the command is correct under
 	// both inits —, plugin_settings.json enabling dmsWindowButtons,
 	// session.json dark mode). Copied at adduser for the install-time
 	// user and inherited by future users. Nothing to write here.
-	// default apps: GLOBAL since dms-config 0.3.0 (/etc/xdg/mimeapps.list +
+	// default apps: GLOBAL since dux-config 0.3.0 (/etc/xdg/mimeapps.list +
 	// /etc/xdg/xdg-terminals.list — every user inherits; the DMS Default
 	// Apps tab reads/writes the USER files on first change). Nothing to
 	// seed. Desktop IDs verified against Alpine.
@@ -185,7 +185,7 @@ XDG_DATA_DIRS=/home/%s/.local/share/flatpak/exports/share:/var/lib/flatpak/expor
 	// materialized (profile + compiled db in niri-base-config post-install
 	// — the edge/flatpak install runs BEFORE the desktop setup and the
 	// dconf writes need the compiled db). mimeapps/terminals: /etc/xdg
-	// globals in dms-config. Nothing to seed here.
+	// globals in dux-config. Nothing to seed here.
 	// strip `background-effect { xray false }`: a niri node newer than the
 	// Alpine 3.24 niri — it breaks the whole include (blur unsupported here
 	// anyway).
