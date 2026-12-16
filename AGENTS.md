@@ -101,10 +101,11 @@ sudo ./feralos_installer -config variables.yaml
 # Run generator
 ./feralos_create_config
 
-# Run harness tests
+# Run harness tests — fixture input REQUIRED (unattended: true; the live
+# src/variables/variables.yaml = unattended: false by design = wizard template)
 cd tests/harness
 ./skea_harness prepare-runner
-./skea_harness run -f ~/Progetti/feralos/src/variables/variables.yaml
+./skea_harness run -f ~/Progetti/feralos/tests/fixtures/variables/btrfs_raid0_niriashell_full.yaml
 ./skea_harness status
 ./skea_harness cleanup
 
