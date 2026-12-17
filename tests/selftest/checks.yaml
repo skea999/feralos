@@ -1638,6 +1638,57 @@ checks:
       echo "keep the FeralOS activation mechanism (dbus-broker=$broker, $missing/$total activation targets lack package-shipped units)"
 
   # ============================================================
+  # final_varlog_runtime_errors — the /var/log RUNTIME error sweep,
+  # placed BEFORE the final resource measures (the file order =
+  # execution order). ADVISORY ONLY — this check NEVER fails: it
+  # harvests every /var/log text line matching err|fail|don't|do not|
+  # crash|can not|can't|warn (case-insensitive, binaries skipped,
+  # apk.log excluded — infinitely many package names can contain
+  # "err"), paginates the findings into a consultation report and
+  # prints it (the harness writes the SAME content into the run dir
+  # as varlog-sweep.txt, service.go post-pass). NO allowlist — the
+  # raw classes are analyzed and fixed at the source per
+  # docs/harness/varlog-runtime-sweep.md (owner 2026-12-17).
+  # ============================================================
+  - name: final_varlog_runtime_errors
+    cmd: |
+      rep=/tmp/varlog-sweep-report.txt
+      pat="err|fail|don.t|do not|crash|can ?not|can.t|warn"
+      grep -rinE "$pat" /var/log -I --exclude=apk.log 2>/dev/null | head -300 > /tmp/varlog-sweep.raw
+      total=$(wc -l < /tmp/varlog-sweep.raw)
+      {
+        echo "=============================================================="
+        echo " /var/log RUNTIME ERROR-PATTERN SWEEP — raw, advisory only"
+        echo " pattern (grep -E, -i): $pat"
+        echo " excluded: apk.log; binary logs skipped (-I); cap 300 lines"
+        echo " this check NEVER fails — findings are for consultation"
+        echo " generated: $(date -u '+%Y-%m-%dT%H:%M:%SZ')   total hits: $total"
+        echo "=============================================================="
+        awk -F: '
+          { lines[NR] = $0; cnt[$1]++ }
+          END {
+            if (NR == 0) { print "(no hits — /var/log carries no error-pattern lines)"; exit }
+            p = ""
+            for (i = 1; i <= NR; i++) {
+              split(lines[i], f, ":")
+              if (f[1] != p) {
+                if (p != "") print ""
+                printf "=== %s (%d hits) ===\n", f[1], cnt[f[1]]
+                p = f[1]
+              }
+              if ((i - 1) % 40 == 0 && i > 1) printf "--- page %d ---\n", int((i - 1) / 40) + 1
+              print lines[i]
+            }
+          }
+        ' /tmp/varlog-sweep.raw
+        echo "=============================================================="
+        echo " end of report — classes analyzed in docs/harness/varlog-runtime-sweep.md"
+        echo "=============================================================="
+      } | tee "$rep"
+      chmod 644 "$rep"
+      rm -f /tmp/varlog-sweep.raw
+
+  # ============================================================
   # final_disk_usage — the DUPLICATE of rest_disk_usage, placed LAST
   # (file order = execution order): after every other check touched the
   # system (nix builds, podman, the aide baseline, screenshots), the

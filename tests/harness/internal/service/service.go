@@ -2257,6 +2257,16 @@ tail -5 /var/log/greetd-session.log 2>/dev/null | cut -c1-160
 		}
 	}
 
+	// Save the /var/log sweep report (raw findings, ADVISORY — the check
+	// never fails): the consultation artifact lands in the run dir with
+	// the same content the check printed (paginated by checks.yaml).
+	if sweepCheck, ok := result.Checks["final_varlog_runtime_errors"]; ok {
+		sweepPath := filepath.Join(cfg.RunDir, "varlog-sweep.txt")
+		if err := os.WriteFile(sweepPath, []byte(sweepCheck.Detail+"\n"), 0o600); err != nil {
+			fmt.Printf("[WARNING] Failed to write %s: %v\n", sweepPath, err)
+		}
+	}
+
 	// Validate vector service check
 	if vectorCheck, ok := result.Checks["vector_service"]; ok {
 		if !strings.Contains(vectorCheck.Detail, "vector") {
