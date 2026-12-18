@@ -11,7 +11,7 @@
 | Bar / tray / notifications | Ashell 0.12.1 (Rust, iced_layershell, niri-native) | `ashell` (feralos-aports) |
 | Wallpaper | awww-daemon (the swww successor) — the FeralOS default seeded ONCE per user home (marker `~/.config/wayle/.wallpaper-seeded`) | `awww` (Alpine) + `awww-session` |
 | Lock screen | Veila (ext-session-lock; the veilad daemon supervised by `veila.user`) | `veila` + `veila-session` |
-| Idle manager | stasis (`/etc/stasis/stasis.rune`: lock → niri dpms → loginctl suspend) | `stasis` |
+| Idle manager | stasis (`~/.config/stasis/stasis.rune`, skel-seeded: lock → niri dpms → loginctl suspend) | `stasis` |
 | Secrets | oo7 (gnome-keyring replacement) + PAM login auto-unlock + Key Rack GUI | `oo7`, `oo7-pam`, `oo7-server-user-dinit` |
 | Greeter | greetd + regreet on plain niri | `greetd`, `greetd-regreet`, `greetd-ashell-config`, `ashell-config` |
 | Session | `ashell-session` launcher (thin — the shared mechanics in `/usr/share/feralos/session-common.sh`) | `ashell-session` + `niri-user-dinit` |

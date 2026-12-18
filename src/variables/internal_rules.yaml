@@ -535,7 +535,8 @@ desktopEnvironments:
     # + stasis, and ships the wayle-session script + wayle.user/veila.user
     # (veilad runs through the veilad-session env wrapper) + niriwayle.desktop.
     # stasis (context-aware idle manager; supervised stasis.user session service
-    # started by the session script; FeralOS system config /etc/stasis/stasis.rune
+    # started by the session script; FeralOS plan seeded to
+    # /etc/skel/.config/stasis/stasis.rune
     # = veila lock -> niri dpms -> loginctl suspend) is listed EXPLICITLY and
     # also pulled via the wayle-session dependency; veila remains the lock
     # screen (ext-session-lock; idle timing owned by stasis).
@@ -576,7 +577,8 @@ desktopEnvironments:
     # + stasis, and ships the ashell-session script + ashell.user/veila.user
     # (veilad runs through the veilad-session env wrapper) + niriashell.desktop.
     # stasis (context-aware idle manager; supervised stasis.user session service
-    # started by the session script; FeralOS system config /etc/stasis/stasis.rune
+    # started by the session script; FeralOS plan seeded to
+    # /etc/skel/.config/stasis/stasis.rune
     # = veila lock -> niri dpms -> loginctl suspend) is listed EXPLICITLY and
     # also pulled via the ashell-session dependency; veila remains the lock
     # screen (ext-session-lock; idle timing owned by stasis).
