@@ -287,7 +287,7 @@ enforces the allowlist).
 | udisks2 | system | `org.freedesktop.UDisks2` | DONE (`44c598a`; Alpine path `/usr/libexec/udisks2/udisksd`) |
 | geoclue | system | `org.freedesktop.GeoClue2` | DONE (`44c598a`; `run-as = geoclue`; 60 s idle exit preserved — activation-only) |
 | cups-pk-helper | system | `org.opensuse.CupsPkHelper.Mechanism` | DONE (`44c598a`; depends on `cupsd`) |
-| rtkit | system | `org.freedesktop.RealtimeKit1` (bus-named per R1 — dbus-activated ON DEMAND, never boot-enabled; the daemon self-drops root→`rtkit` user) | DONE (aports `rtkit-dinit`; `rtkit` in the 3 audio desktops; pipewire gets SCHED_RR on request — the audio-crackle fix) |
+| rtkit | system | `org.freedesktop.RealtimeKit1` (bus-named per R1 — dbus-activated ON DEMAND, never boot-enabled; the daemon self-drops root→`rtkit` user) | DONE (aports `rtkit-dinit`; `rtkit` in EVERY desktop; pipewire gets SCHED_RR on request — the audio-crackle fix) |
 | kcron | system | `local.kcron.crontab` | DONE (`44c598a`; short-lived KAuth helper — no smooth-recovery) |
 | gnome-online-accounts | session | `org.gnome.OnlineAccounts`, `org.gnome.Identity` | DONE (`44c598a`; two distinct binaries — no alias dedupe) |
 | evolution-data-server | session | `org.gnome.evolution.dataserver.{Sources5,AddressBook10,Calendar8,UserPrompter0}` | DONE (`44c598a`) |

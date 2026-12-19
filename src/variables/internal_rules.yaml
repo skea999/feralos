@@ -434,7 +434,7 @@ diskLayouts:
 # upstream activation file (kglobalaccel, cosmic-applets).
 desktopEnvironments:
   kde:
-    packages: ["plasma", "sddm", "konsole", "dolphin", "dbus-x11", "desktop-file-utils", "ursine", "llama.cpp", "feralos-assistant", "turnstile", "dbus-session-materializer-user-dinit", "kglobalaccel-user-dinit"]
+    packages: ["plasma", "sddm", "konsole", "dolphin", "dbus-x11", "desktop-file-utils", "ursine", "llama.cpp", "feralos-assistant", "rtkit", "turnstile", "dbus-session-materializer-user-dinit", "kglobalaccel-user-dinit"]
     services: {"sddm": "default", "dbus": "default", "turnstiled": "default", "ursined": "default"}
     groups: ["video", "input"]
   niri:
@@ -603,7 +603,7 @@ desktopEnvironments:
     groups: ["video", "input", "audio", "plugdev", "netdev", "lpadmin"]
     greeterGroups: [video, input, greetd]
   cosmic:
-    packages: ["cosmic-session", "cosmic-term", "cosmic-greeter", "cosmic-edit", "cosmic-player", "cosmic-store", "cosmic-settings", "cosmic-screenshot", "cosmic-icons", "cosmic-initial-setup", "adwaita-icon-theme", "desktop-file-utils", "hicolor-icon-theme", "elogind", "dbus", "polkit", "ursine", "llama.cpp", "feralos-assistant", "pipewire", "xdg-desktop-portal-cosmic", "turnstile", "dbus-session-materializer-user-dinit", "cosmic-applets-user-dinit"]
+    packages: ["cosmic-session", "cosmic-term", "cosmic-greeter", "cosmic-edit", "cosmic-player", "cosmic-store", "cosmic-settings", "cosmic-screenshot", "cosmic-icons", "cosmic-initial-setup", "adwaita-icon-theme", "desktop-file-utils", "hicolor-icon-theme", "elogind", "dbus", "polkit", "ursine", "llama.cpp", "feralos-assistant", "rtkit", "pipewire", "xdg-desktop-portal-cosmic", "turnstile", "dbus-session-materializer-user-dinit", "cosmic-applets-user-dinit"]
     services: {"cosmic-greeter": "default", "elogind": "default", "dbus": "default", "turnstiled": "default", "ursined": "default"}
     # Seat manager = elogind (same as niri/niriWayle/kde): turnstiled depends
     # on the elogind unit (OpenRC initd name per the ADR-010 R1 amendment), so
