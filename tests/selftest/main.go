@@ -312,8 +312,12 @@ func execute(f checksFile, cfg *installContext) []result {
 			// 8000 (was 2000): `dinitctl list` alone exceeds 2000 chars and
 			// the harness services_status eval needs the FULL list — a cut
 			// tail read as "not-started" services (run 2026-12-13T02-50-01Z).
-			if len(detail) > 8000 {
-				detail = detail[:8000] + "…"
+			// 24000 (was 8000): the varlog sweep report (~183 clean lines
+			// after the ANSI strip) must reach the run dir COMPLETE — the
+			// harness writes this detail verbatim into varlog-sweep.txt
+			// (owner 2026-12-19: the consultation file carries ALL hits).
+			if len(detail) > 24000 {
+				detail = detail[:24000] + "…"
 			}
 			st := statusOK
 			if err != nil {
