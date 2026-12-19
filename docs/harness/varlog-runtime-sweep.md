@@ -38,6 +38,7 @@
 | 20 | user-session.log (ashell/wgpu) | `VK_EXT_physical_device_drm` missing, wgpu GL re-init, `enumerate_adapters: Initialization failed`, `i18n: language it-IT is not supported`, `No temperature sensor found for Cpu` | QEMU virtio-gpu + cosmetic | Vulkan probe falls back to GL on virtio-gpu; the temperature sensor does not exist in QEMU; the it-IT locale line = ashell's i18n table lacks it-IT (upstream cosmetic). |
 | 21 | dinit/daemon.log | `Cannot change IRQ 25/32 affinity: Operation not permitted` | QEMU | irqbalance vs the QEMU interrupt layout — no-op in the VM. |
 | 22 | dinit/log-notify-grant.log, ca.desrt.dconf.log, org.freedesktop.Flatpak.log, org.gnome.Epiphany.*, org.gnome.Snapshot.log | assorted launch/teardown warnings of the user-session daemons | session lifecycle | same families as the greeter session (portal fallbacks, GLib-GIO teardown noise); snapshot = the largest single file (16 hits, upstream). |
+| 23 | dinit/skea999/niri.log | `error inhibiting power key: org.freedesktop.DBus.Error.AccessDenied` | polkit subject resolution — FIXED AT SOURCE 2026-12-19 | the session processes carry NO kernel loginuid (turnstiled spawns them outside the PAM chain, measured -1) → polkit cannot bind niri to the active seat session → `allow_any=no` denies the call despite `allow_active=yes`. `niri-base-config` r7 ships `/etc/polkit-1/rules.d/50-feralos-login-inhibit.rules` (inhibit-* = self-scoped revocable locks, no system-changing capability). Expect the line GONE. |
 
 ## Exclusions baked into the check
 
