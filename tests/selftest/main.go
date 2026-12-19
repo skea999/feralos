@@ -319,8 +319,11 @@ func execute(f checksFile, cfg *installContext) []result {
 			// 32000 (was 24000): run 2026-12-19T22-32-25Z cut vector.log —
 			// the full install now reaches ~27 files (rtkit/fwupd/avahi/
 			// incusd system-daemon lines) and must not truncate.
-			if len(detail) > 32000 {
-				detail = detail[:32000] + "…"
+			// 40000 (was 32000): run 2026-12-19T23-16-50Z (30 files,
+			// 154 hits) still clipped /var/log/vector.log — the report
+			// must end on its own "end of report" marker, never on "…".
+			if len(detail) > 40000 {
+				detail = detail[:40000] + "…"
 			}
 			st := statusOK
 			if err != nil {
