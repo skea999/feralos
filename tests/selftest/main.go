@@ -316,8 +316,11 @@ func execute(f checksFile, cfg *installContext) []result {
 			// after the ANSI strip) must reach the run dir COMPLETE — the
 			// harness writes this detail verbatim into varlog-sweep.txt
 			// (owner 2026-12-19: the consultation file carries ALL hits).
-			if len(detail) > 24000 {
-				detail = detail[:24000] + "…"
+			// 32000 (was 24000): run 2026-12-19T22-32-25Z cut vector.log —
+			// the full install now reaches ~27 files (rtkit/fwupd/avahi/
+			// incusd system-daemon lines) and must not truncate.
+			if len(detail) > 32000 {
+				detail = detail[:32000] + "…"
 			}
 			st := statusOK
 			if err != nil {
