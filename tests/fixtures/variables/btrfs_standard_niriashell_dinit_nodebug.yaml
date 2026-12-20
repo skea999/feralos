@@ -1,8 +1,8 @@
-# btrfs_standard_niriashell_dinit.yaml: btrfsStandard niriAshell 1disk dbg edgeRepos DINIT — full variables.yaml template mirror (machine-consumed)
+# btrfs_standard_niriashell_dinit.yaml: btrfsStandard niriAshell 1disk dbg no-edge DINIT — full variables.yaml template mirror (machine-consumed)
 variables:
   unattended: true
   ignoreErrors: false  # the flagship verification = FAIL-LOUD (ADR-grade: an installer error fails the run; user directive 2026-12-03)
-  enableEdgeRepos: true
+  enableEdgeRepos: false
   disks:
   - /dev/sda
   userName: skea999
@@ -14,7 +14,7 @@ variables:
   keymap: it
   mirror: https://dl-cdn.alpinelinux.org/alpine
   arch: x86_64
-  branch: v3.24
+  branch: v3.25
   diskLayout: btrfsStandard
   desktopEnvironment: "niriAshell"
   videoDriver: virtio
@@ -36,14 +36,7 @@ variables:
   extraPackages: []
   extraPackagesFlatpak: []
   extraPackagesNix: []
-  extraPackagesEdge:
-  - mesa=26.3.2-r0
-  - mesa-gl=26.3.2-r0
-  - mesa-egl=26.3.2-r0
-  - mesa-gles=26.3.2-r0
-  - mesa-gbm=26.3.2-r0
-  - mesa-dri-gallium=26.3.2-r0
-  - mesa-vulkan-virtio=26.3.2-r0
+  extraPackagesEdge: []
   modules:
   - ahci
   - sd_mod

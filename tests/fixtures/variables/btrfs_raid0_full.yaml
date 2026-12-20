@@ -1,8 +1,8 @@
-# btrfs_raid0_full.yaml: btrfsRaid0 niri 2disk sb tpm hard zswap nix dbg edgeRepos — full variables.yaml template mirror (machine-consumed)
+# btrfs_raid0_full.yaml: btrfsRaid0 niri 2disk sb tpm hard zswap nix dbg no-edge — full variables.yaml template mirror (machine-consumed)
 variables:
   unattended: true
   ignoreErrors: false
-  enableEdgeRepos: true
+  enableEdgeRepos: false
   disks:
   - /dev/sda
   - /dev/sdb
@@ -15,7 +15,7 @@ variables:
   keymap: it
   mirror: https://dl-cdn.alpinelinux.org/alpine
   arch: x86_64
-  branch: v3.24
+  branch: v3.25
   diskLayout: btrfsRaid0
   desktopEnvironment: niri
   videoDriver: virtio
@@ -38,14 +38,7 @@ variables:
   - okular
   extraPackagesFlatpak: []
   extraPackagesNix: []
-  extraPackagesEdge:
-  - mesa=26.3.2-r0
-  - mesa-gl=26.3.2-r0
-  - mesa-egl=26.3.2-r0
-  - mesa-gles=26.3.2-r0
-  - mesa-gbm=26.3.2-r0
-  - mesa-dri-gallium=26.3.2-r0
-  - mesa-vulkan-virtio=26.3.2-r0
+  extraPackagesEdge: []
   modules:
   - ahci
   - sd_mod
