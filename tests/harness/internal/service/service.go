@@ -653,6 +653,16 @@ func (service *Service) PrepareRunner(ctx context.Context, cfg *PrepareRunnerCon
 		return PrepareRunnerResult{}, err
 	}
 
+	// CRITICAL (2026-12-20): disable cloud-init AFTER the provisioning. Every
+	// HARNESS boot runs the runner WITHOUT the seed ISO → cloud-init sees a
+	// NEW instance-id and re-runs its per-instance modules with an EMPTY
+	// config: the user state (skaea + authorized_keys) does not survive and
+	// ssh never comes up ("Permission denied (publickey)" at phase 2).
+	// The canonical Debian way = the disabled flag file.
+	if err := guest.Run(ctx, runnerGuest, "sudo touch /etc/cloud/cloud-init.disabled", io.Discard, io.Discard); err != nil {
+		fmt.Println("[WARNING] could not disable cloud-init on the runner:", err)
+	}
+
 	active.Phase = "powering-off"
 	_ = stateStore.Save(&active)
 	if err := guest.Run(ctx, runnerGuest, "sudo poweroff", io.Discard, io.Discard); err != nil {
