@@ -365,6 +365,17 @@ kernel:
 # touched.
 edgeRepositories: [edge/main, edge/community, edge/testing]
 
+# Families that must stay at their INSTALLED (stable) version through the
+# edge transaction: the apk3 solver prefers the newer edge candidate for
+# untagged world members and SPLITS them from their exact-versioned
+# siblings (clamav-libs 1.5.5 vs clamav-daemon 1.4.7 = the 1.4.7 daemon
+# died on the 1.5.5 libs; measured 2026-12-20 run 2026-12-20T17-42-06Z +
+# clean alpine:3.24 container repro). Each name = pinned `name=<installed>`
+# in the same `apk add` command line — a hard constraint the solver
+# respects. Extend the list the day a harness run exposes another split
+# (it fails loud; the clamav certs dir rides clamav-config either way).
+edgeProtect: [clamav-libs, clamav-daemon, clamav-scanner, clamav-db, clamav-clamdscan, freshclam]
+
 # chroot /etc/resolv.conf written BEFORE the first apk update (DNS needed
 # for apk) — chroot_phase.go step 0.
 resolvNameservers: [208.67.222.222, 208.67.220.220]

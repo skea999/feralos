@@ -127,6 +127,7 @@ type InternalRules struct {
 	FeralosRepo             FeralosRepoRules     `yaml:"feralosRepo"`
 	Kernel                  KernelRules          `yaml:"kernel"`
 	EdgeRepositories        []string             `yaml:"edgeRepositories"`
+	EdgeProtect             []string             `yaml:"edgeProtect"`
 	ResolvNameservers       []string             `yaml:"resolvNameservers"`
 	MaintenanceCron         MaintenanceCronRules `yaml:"maintenanceCron"`
 	Limits                  LimitsRules          `yaml:"limits"`

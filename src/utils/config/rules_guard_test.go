@@ -132,6 +132,26 @@ func TestRulesCarryRequiredTunables(t *testing.T) {
 	if len(i.DinitSkipSessionManaged) == 0 {
 		t.Error("dinitSkipSessionManaged is empty (packages.go conversion skips)")
 	}
+	// edgeProtect = feature-gated (consumed under enableEdgeRepos only) but
+	// the SHIPPED rules must carry the clamav family: without the pins the
+	// edge transaction splits clamav-libs from clamav-daemon across
+	// stable/edge (the 1.4.7 daemon dies on the 1.5.5 libs — run
+	// 2026-12-20T17-42-06Z). SetupEdgeRepos fails loud on an empty list.
+	if len(i.EdgeProtect) == 0 {
+		t.Error("edgeProtect is empty (the edge transaction would split installed families)")
+	}
+	for _, want := range []string{"clamav-libs", "clamav-daemon", "freshclam"} {
+		found := false
+		for _, p := range i.EdgeProtect {
+			if p == want {
+				found = true
+				break
+			}
+		}
+		if !found {
+			t.Errorf("edgeProtect misses %s (the clamav split protection)", want)
+		}
+	}
 
 	for _, de := range []string{"niri", "niriWayle"} {
 		rules, ok := i.DesktopEnvironments[de]
