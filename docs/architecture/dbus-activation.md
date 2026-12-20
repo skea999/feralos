@@ -256,7 +256,7 @@ enforces the allowlist).
 | accountsservice | system | `org.freedesktop.Accounts` | DONE (`c123254`) |
 | polkit | system | unit `polkit` (OpenRC initd name — R1 amendment `e7f1cc8`); override `org.freedesktop.PolicyKit1.service` aliases onto it | DONE (`c123254`, superseded by `e7f1cc8`) |
 | fwupd | system | `org.freedesktop.fwupd` — **activation-only** (R1 amendment 2026-10-25: dbus decides, never boot-enabled on either init) | DONE (`c123254`; amended 2026-10-25) |
-| upower | system | `org.freedesktop.UPower` (renamed from `upower`) | DONE (`c123254`; activation-only, not boot-enabled) |
+| upower | system | unit renamed BACK to the initd name `upower` (R1 row 2 amendment 2026-12-20: the bluez5 SPA queries UPower at session start with NO_AUTO_START → on-demand can never serve it; `upower-dinit` r6 ships our own `/etc/init.d/upower` — Alpine has none); the override aliases `org.freedesktop.UPower` onto it (the bluetooth pattern); boot-enabled via the desktop services maps | DONE (`c123254` → amended `eb92414`-series; the rtkit row below = the same no-auto-start analysis shape) |
 | NetworkManager helpers | system | `org.freedesktop.nm_dispatcher`, `org.freedesktop.nm_priv_helper` | DONE (`c123254`; daemon `networkmanager` has no activation file — unchanged) |
 | flatpak system helper | system | `org.freedesktop.Flatpak.SystemHelper` | DONE (`c123254`) |
 | firewalld | system | — | OUT OF SCOPE (verified: Alpine ships no activation file) |

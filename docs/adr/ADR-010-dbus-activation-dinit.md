@@ -166,6 +166,23 @@ enabled through the rules (`services` map; under the amended R1 the
 boot-enabled — activation starts them when a client first asks, supervised by
 the shim.
 
+**Amendment 2026-12-20 — upower (the first exception, measured):** upowerd
+cannot stay on-demand — its ONLY consumer (the bluez5 SPA battery-%
+integration in wireplumber) queries `org.freedesktop.UPower` at wireplumber
+START with NO_AUTO_START, so an on-demand daemon is never running when the
+query lands (measured live: the bus activation chain itself works — stop
+upowerd + one busctl Ping re-activates it through dinit — but the SPA never
+triggers activation). upower therefore moves to ROW 2: `upower-dinit` ships
+OUR OWN OpenRC initd (`/etc/init.d/upower`, Alpine upower has none — the
+first self-shipped initd in the repo, satisfying "an OpenRC initd exists"
+via our aports), the unit is renamed to the initd name `upower`, the
+services-map key = `upower` drives both inits, and the
+`org.freedesktop.UPower.service` override aliases the bus name onto it (the
+bluetooth pattern). fwupd/PPD stay on-demand (queried later, auto-start
+applies). The services-map rc-update leg also gained a defensive
+initd-existence probe that skips bus-named mistakes with a WARNING instead
+of failing the install.
+
 ## Consequences
 
 - Every activated process is supervised (restart policy, dependencies, logging).
