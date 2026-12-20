@@ -164,24 +164,24 @@ enabled through the rules (`services` map; under the amended R1 the
 `dinitServices` corrective mapping stays empty). Dbus-by-design daemons
 (power-profiles-daemon, fwupd, upower, udisks2, geoclue, …) are never
 boot-enabled — activation starts them when a client first asks, supervised by
-the shim.
+the shim under dinit; under OpenRC the upstream activation file spawns them
+directly (NO supervision, NO initd needed — they come and go as dbus decides,
+which is fine: upowerd idles between clients).
 
-**Amendment 2026-12-20 — upower (the first exception, measured):** upowerd
-cannot stay on-demand — its ONLY consumer (the bluez5 SPA battery-%
-integration in wireplumber) queries `org.freedesktop.UPower` at wireplumber
-START with NO_AUTO_START, so an on-demand daemon is never running when the
-query lands (measured live: the bus activation chain itself works — stop
-upowerd + one busctl Ping re-activates it through dinit — but the SPA never
-triggers activation). upower therefore moves to ROW 2: `upower-dinit` ships
-OUR OWN OpenRC initd (`/etc/init.d/upower`, Alpine upower has none — the
-first self-shipped initd in the repo, satisfying "an OpenRC initd exists"
-via our aports), the unit is renamed to the initd name `upower`, the
-services-map key = `upower` drives both inits, and the
-`org.freedesktop.UPower.service` override aliases the bus name onto it (the
-bluetooth pattern). fwupd/PPD stay on-demand (queried later, auto-start
-applies). The services-map rc-update leg also gained a defensive
-initd-existence probe that skips bus-named mistakes with a WARNING instead
-of failing the install.
+**Amendment 2026-12-20 — upower re-confirmed row 3 (a wrong row-2 attempt
+reverted):** the BT-battery-% consumer (the bluez5 SPA in wireplumber) failed
+with `NameHasNoOwner` only because the `upower` DAEMON package was not
+installed at all (no activation file = nothing to activate). With `upower`
+installed, activation works on BOTH inits: OpenRC spawns upowerd directly via
+the upstream `org.freedesktop.UPower.service` (no supervision needed — dbus
+decides, the daemon idles between clients); dinit routes it through our
+bus-named `upower-dinit` unit (supervised via the shim). A wrong attempt to
+boot-enable upower through the `services` map (a bus-named unit = a row that
+does not exist in the R1 table) was reverted (`d8f16c5`): an entry for a
+daemon without an Alpine initd fails the OpenRC leg (`rc-update: service
+does not exist`) and breaks the whole services step. Lesson: the `services`
+map carries ONLY daemons with OpenRC initd parity; dbus-activated daemons
+need their PACKAGE in the list and NOTHING in the map.
 
 ## Consequences
 

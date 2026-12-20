@@ -435,7 +435,7 @@ diskLayouts:
 desktopEnvironments:
   kde:
     packages: ["plasma", "sddm", "konsole", "dolphin", "dbus-x11", "desktop-file-utils", "ursine", "llama.cpp", "feralos-assistant", "rtkit", "upower", "pipewire", "wireplumber", "wireplumber-logind", "pipewire-pulse", "pipewire-spa-bluez", "turnstile", "dbus-session-materializer-user-dinit", "kglobalaccel-user-dinit"]
-    services: {"sddm": "default", "dbus": "default", "turnstiled": "default", "ursined": "default", "upower": "default"}
+    services: {"sddm": "default", "dbus": "default", "turnstiled": "default", "ursined": "default"}
     groups: ["video", "input"]
   niri:
     packages: ["niri", "niri-portalsconf", "greetd", "greetd-regreet", "elogind", "ursine", "llama.cpp", "feralos-assistant", "alacritty", "xdg-desktop-portal-wlr", "xdg-desktop-portal-gtk", "polkit-elogind", "polkit-gnome", "xwayland-satellite", "xwayland", "mesa-dri-gallium", "wayland-libs-server", "dux-shell", "dux-window-buttons", "turnstile", "niri-user-dinit", "power-profiles-daemon", "dbus-user-dinit", "pipewire-user-dinit", "rtkit", "upower", "pipewire-spa-bluez", "pipewire-pulse-user-dinit", "wireplumber-user-dinit", "wireplumber-logind", "wayland-wait-user-dinit", "oo7", "polkit-agent-user-dinit", "wayvnc", "wayvnc-user-dinit", "networkmanager", "networkmanager-cli", "networkmanager-tui", "networkmanager-wifi", "wireless-regdb", "bluez", "wpa_supplicant", "wireguard-tools", "qt6-qtmultimedia", "i2c-tools", "wtype", "simple-scan", "sane", "sane-backends", "sane-utils", "sane-airscan", "cosmic-edit", "eog", "cups", "cups-filters", "avahi", "cosmic-player", "libreoffice", "galculator", "firefox", "gnome-firmware", "khal", "adw-gtk3", "dconf", "font-inconsolata", "font-dejavu", "font-noto", "font-noto-cjk", "font-awesome", "font-noto-extra", "gnome-maps", "gnome-calendar", "greetd-config", "niri-base-config", "dux-config", "satty", "log-notify-session"]
@@ -489,7 +489,7 @@ desktopEnvironments:
     # the base defaultRunlevels).
     # wayvnc = VNC server (round 37) — RustDesk flatpak REMOVED (round 43
     # cleanup philosophy: not part of the validated stack)
-    services: {"greetd": "default", "elogind": "default", "firewalld": "default", "polkit": "default", "cupsd": "default", "networkmanager": "default", "bluetooth": "default", "ursined": "default", "turnstiled": "default", "upower": "default"}
+    services: {"greetd": "default", "elogind": "default", "firewalld": "default", "polkit": "default", "cupsd": "default", "networkmanager": "default", "bluetooth": "default", "ursined": "default", "turnstiled": "default"}
     # turnstiled: PAM module talks to it over its socket at login; it spawns
     # the per-user dinit. DUAL-INIT (services.go drives both): dinit gets the
     # boot.d link (the unit ships in /etc/dinit.d/turnstiled — the enablement
@@ -549,7 +549,7 @@ desktopEnvironments:
     # upstream). NOT copied: the DMS shell packages (niri-only) and
     # seahorse/gnome-keyring (oo7 + Key Rack own secrets; seahorse conflicts
     # on org.freedesktop.secrets.service).
-    services: {"greetd": "default", "elogind": "default", "firewalld": "default", "polkit": "default", "cupsd": "default", "networkmanager": "default", "bluetooth": "default", "ursined": "default", "turnstiled": "default", "upower": "default"}
+    services: {"greetd": "default", "elogind": "default", "firewalld": "default", "polkit": "default", "cupsd": "default", "networkmanager": "default", "bluetooth": "default", "ursined": "default", "turnstiled": "default"}
     # turnstiled: same dual-init wiring as niri (see above) — PAM → per-user
     # dinit at login; enablement driven by services.go on both inits.
     # ADR-010 R1 amendment: services alone drives both inits (see niri). PPD =
@@ -591,7 +591,7 @@ desktopEnvironments:
     # upstream). NOT copied: the DMS shell packages (niri-only) and
     # seahorse/gnome-keyring (oo7 + Key Rack own secrets; seahorse conflicts
     # on org.freedesktop.secrets.service).
-    services: {"greetd": "default", "elogind": "default", "firewalld": "default", "polkit": "default", "cupsd": "default", "networkmanager": "default", "bluetooth": "default", "ursined": "default", "turnstiled": "default", "upower": "default"}
+    services: {"greetd": "default", "elogind": "default", "firewalld": "default", "polkit": "default", "cupsd": "default", "networkmanager": "default", "bluetooth": "default", "ursined": "default", "turnstiled": "default"}
     # turnstiled: same dual-init wiring as niri (see above) — PAM → per-user
     # dinit at login; enablement driven by services.go on both inits.
     # ADR-010 R1 amendment: services alone drives both inits (see niri). PPD =
@@ -604,7 +604,7 @@ desktopEnvironments:
     greeterGroups: [video, input, greetd]
   cosmic:
     packages: ["cosmic-session", "cosmic-term", "cosmic-greeter", "cosmic-edit", "cosmic-player", "cosmic-store", "cosmic-settings", "cosmic-screenshot", "cosmic-icons", "cosmic-initial-setup", "adwaita-icon-theme", "desktop-file-utils", "hicolor-icon-theme", "elogind", "dbus", "polkit", "ursine", "llama.cpp", "feralos-assistant", "rtkit", "upower", "pipewire", "wireplumber", "wireplumber-logind", "pipewire-pulse", "pipewire-spa-bluez", "xdg-desktop-portal-cosmic", "turnstile", "dbus-session-materializer-user-dinit", "cosmic-applets-user-dinit"]
-    services: {"cosmic-greeter": "default", "elogind": "default", "dbus": "default", "turnstiled": "default", "ursined": "default", "upower": "default"}
+    services: {"cosmic-greeter": "default", "elogind": "default", "dbus": "default", "turnstiled": "default", "ursined": "default"}
     # Seat manager = elogind (same as niri/niriWayle/kde): turnstiled depends
     # on the elogind unit (OpenRC initd name per the ADR-010 R1 amendment), so
     # the user dinit + dbus-session-materializer stack works. cosmic-comp
