@@ -203,6 +203,7 @@ type RunConfig struct {
 	DiskLayout             string
 	DesktopEnvironment     string
 	VideoDriver            string
+	Branch                 string
 	AlpineMirror           string
 	// FlathubMirror: the flathub caching mirror base URL (guest-visible),
 	// served by the runner from the persistent artifacts cache — the
@@ -313,6 +314,14 @@ func LoadVariablesFile(cfg *RunConfig, filePath string) error {
 	}
 	if v.DiskLayout != "" {
 		cfg.DiskLayout = v.DiskLayout
+	}
+	// Branch: the fixture's Alpine branch carries through to the generated
+	// installer variables — the former HARDCODED "v3.24" silently downgraded
+	// every fixture-declared branch (the 2026-12-20 3.25 jump ran 3.24 and
+	// failed its desktop checks on the no-virgl mesa).
+	cfg.Branch = v.Branch
+	if cfg.Branch == "" {
+		cfg.Branch = "v3.25"
 	}
 	if v.MemoryMB > 0 {
 		cfg.MemoryMiB = v.MemoryMB
@@ -3281,7 +3290,7 @@ func writeHarnessVariables(cfg *RunConfig, keyPair guest.KeyPair, outputPath, al
 
   mirror: "%s"
   arch: "x86_64"
-  branch: "v3.24"
+  branch: "%s"
 %s
 
   diskLayout: "%s"
@@ -3329,6 +3338,7 @@ func writeHarnessVariables(cfg *RunConfig, keyPair guest.KeyPair, outputPath, al
 		cfg.InstalledUser,
 		escapeDoubleQuotes(cfg.InstalledPassword),
 		alpineMirror,
+		cfg.Branch,
 		repoOverride,
 		cfg.DiskLayout,
 		deOrDefault(cfg.DesktopEnvironment),
