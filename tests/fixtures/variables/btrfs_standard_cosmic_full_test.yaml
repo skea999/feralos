@@ -17,7 +17,7 @@ variables:
   branch: v3.25
   diskLayout: btrfsStandard
   desktopEnvironment: cosmic
-  videoDriver: amdgpu
+  videoDriver: virtio
   sshAuthorizedKey: ''
   defaultNetworkInterface: eth0
   enableSecureboot: true

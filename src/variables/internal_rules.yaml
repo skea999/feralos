@@ -629,8 +629,13 @@ videoDrivers:
   intel:
     packages: ["mesa-dri-gallium", "mesa-va-gallium", "mesa-vulkan-intel", "intel-media-driver", "libva-intel-driver", "linux-firmware-i915"]
   virtio:
-    # QEMU virtio-gpu userspace (virgl/venus pipe for virtio-gpu-gl)
-    packages: ["mesa-dri-gallium", "mesa-vulkan-virtio"]
+    # QEMU virtio-gpu userspace (virgl/venus pipe for virtio-gpu-gl).
+    # The FULL mesa stack lives here since 2026-12-20: these 7 = the
+    # packages the extraPackagesEdge list used to carry — on 3.25 stable
+    # they resolve to the same 26.3.2 built against libxml2 2.13. mesa,
+    # mesa-gbm + libxml2/llvm23-libs = transitive (dri-gallium =mesa exact,
+    # mesa = so:libLLVM), mesa-gl/egl/gles = NOT transitive — explicit.
+    packages: ["mesa", "mesa-gl", "mesa-egl", "mesa-gles", "mesa-gbm", "mesa-dri-gallium", "mesa-vulkan-virtio"]
     modules: ["virtio_gpu"]
 
 # Dummy packages: if key is installed, creates symlink for replaced package

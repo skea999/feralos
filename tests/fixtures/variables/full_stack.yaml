@@ -18,7 +18,7 @@ variables:
   branch: v3.25
   diskLayout: btrfsStandard
   desktopEnvironment: none
-  videoDriver: ''
+  videoDriver: virtio
   sshAuthorizedKey: ''
   defaultNetworkInterface: eth0
   enableSecureboot: true
