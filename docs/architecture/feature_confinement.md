@@ -47,7 +47,7 @@ Violation = feature logic leaked outside owner.
 - `BaseSecurityPackages()` = `[base-security-config]` — the AppArmor stack + the LSM cmdline fragment (`40-apparmor.conf`); enablement rides the `base-security-config` packageLogic key. `SetupBaseSecurity()` is a no-op INFO (everything packaged).
 - `CompleteSecurityPackages()` = `[complete-security-config]` — the enterprise stack (audit/AIDE/fail2ban/Tracee/lynis) + the static configs (audit.rules, aide.conf + cron); enablement rides the family key. `BaselineAide` (step 18, final-FS baseline) stays here — NOT packageable. `internal/security_stack.go` DELETED.
 - `HardeningPackages()` = `[hardening-config]` — the static kernel hardening (sysctls 93-99, modprobe blacklist, umask, `50-hardening.conf`) + clamav + `set-permissions` (posture, ENABLED at boot — D2 decision); enablement rides the `hardening-config` packageLogic key. AppArmor is NOT in this family anymore.
-`hardening.go` keeps only: cmdline fragment (variables), the debug drop-in `99-feralos-debug.conf` (variables), the clamav DB snapshot pull (network).
+`hardening.go` keeps only: cmdline fragment (variables), the debug drop-in `99-feralos-debug.conf` (variables). The step has NOTHING installer-written left: everything (the clamav family included) ships via the `hardening-config` package family; the DB init belongs to freshclam on the target (no installer snapshot, no snapshot check — removed 2026-12-20).
 
 ## User-Session Daemons = Supervised Services (Artix/Chimera model, user rule 2026-10-16)
 

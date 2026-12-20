@@ -574,10 +574,11 @@ checks:
     cmd: |
       pgrep -f '[f]reshclam --daemon' >/dev/null && echo 'freshclam running' || echo 'freshclam NOT running'
 
-  - name: clamav_db_snapshot
-    when: {enableHardening: true}
-    cmd: |
-      (test -s /var/lib/clamav/main.cvd || test -s /var/lib/clamav/main.cld || test -s /var/lib/clamav/daily.cvd || test -s /var/lib/clamav/daily.cld) && echo 'clamav db snapshot present' || echo 'clamav db snapshot MISSING'
+  # clamav_db_snapshot REMOVED (2026-12-20): the installer-time DB snapshot
+  # is gone — freshclam-daemon owns the DB init on the target. A snapshot
+  # check can only fail; the DB presence is proven by clamd/freshclam
+  # running (freshclam exits 9 with no DB mirror, clamd refuses without
+  # the DB files).
 
   # ============================================================
   # buildFeatureChecks (feature domain) — nix/podman/flatpak plus the
