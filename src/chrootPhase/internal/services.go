@@ -23,9 +23,23 @@ func SetupServices(conf *config.Config) error {
 	// install must remain bootable under OpenRC (fallback), so the rc-update
 	// links are created regardless of the active init. They are inert under
 	// dinit (PID1 never reads /etc/runlevels) and required for the fallback.
+	// EXCEPT: dinit-only units (no OpenRC initd exists — e.g. the bus-named
+	// org.freedesktop.UPower from upower-dinit) CANNOT be rc-update'd; skip
+	// them with a warning instead of failing the whole services step. The
+	// OpenRC fallback boot simply runs without them (their boot.d link still
+	// covers the dinit boot below).
 	fmt.Println("[INFO] Configuring OpenRC services...")
 	for level, services := range conf.User.Runlevels {
 		for _, svc := range services {
+			initdPath := fmt.Sprintf("/etc/init.d/%s", svc)
+			exists, err := shell.ExecuteCmd(chroot, fmt.Sprintf("test -f %s && echo YES || echo NO", initdPath))
+			if err != nil {
+				return fmt.Errorf("failed to probe initd for %s: %w", svc, err)
+			}
+			if !strings.Contains(exists, "YES") {
+				fmt.Printf("[WARNING] OpenRC initd missing for %s — skipped on the OpenRC side (dinit-only unit)\n", svc)
+				continue
+			}
 			if _, err := shell.ExecuteCmd(chroot, fmt.Sprintf("rc-update add %s %s", svc, level)); err != nil {
 				return fmt.Errorf("failed to enable %s: %w", svc, err)
 			}
