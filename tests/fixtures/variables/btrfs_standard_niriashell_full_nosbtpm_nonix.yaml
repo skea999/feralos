@@ -1,0 +1,66 @@
+# btrfs_standard_niriashell_full_nosbtpm_nonix.yaml: btrfsStandard NO secureboot NO tpm NO nix niriAshell 2disk sb tpm hard zswap nix podman dinit dbg no-edge — full variables.yaml template mirror (machine-consumed)
+# 2026-12-20: base branch v3.24 -> v3.25 (mesa 26.3.2 = IN stable there; the
+# edge step lost its reason — clamav-stable needs libxml2 so.2, the mesa-edge
+# closure needed so.16). Edge disabled entirely.
+variables:
+  unattended: true
+  ignoreErrors: false
+  enableEdgeRepos: false
+  disks:
+  - /dev/sda
+  userName: skea999
+  password: Alpine.1
+  luksPassword: Alpine.1
+  hostname: skea-server
+  timezone: Europe/Rome
+  locale: it
+  keymap: it
+  mirror: https://dl-cdn.alpinelinux.org/alpine
+  arch: x86_64
+  branch: v3.25
+  diskLayout: btrfsStandard
+  desktopEnvironment: "niriAshell"
+  videoDriver: virtio
+  sshAuthorizedKey: ''
+  defaultNetworkInterface: eth0
+  enableSecureboot: false
+  enableTPM: false
+  enableHardening: true
+  enableBaseSecurity: true
+  enableCompleteSecurity: true
+  enableZswap: true
+  enableNix: false
+  enableFlatpak: false
+  enableSwap: true
+  swapSize: auto
+  enableDebug: true
+  enablePodman: true
+  enableDinit: true
+  extraPackages: []
+  extraPackagesFlatpak: []
+  extraPackagesNix: []
+  extraPackagesEdge: []
+  modules:
+  - ahci
+  - sd_mod
+  - virtio_blk
+  - virtio_pci
+  - btrfs
+  - dm_crypt
+  - tpm_tis
+  - tpm_crb
+  - tiny_power_button
+  - kvm_amd
+  - i2c_i801
+  - efi_pstore
+  - virtio_gpu
+  - parport_pc
+  - snd_pcsp
+  - psmouse
+  - powernow_k8
+  - qemu_fw_cfg
+  - amd64_edac
+  - intel_agp
+  - pcspkr
+  - button
+  - lpc_ich

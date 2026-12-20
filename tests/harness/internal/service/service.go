@@ -701,6 +701,7 @@ func (service *Service) PrepareRunner(ctx context.Context, cfg *PrepareRunnerCon
 }
 
 func (service *Service) RunInstall(ctx context.Context, cfg *RunConfig) (RunResult, error) {
+	fmt.Printf("[DEBUG] RunInstall entry: cfg.Branch=%q cfg.VideoDriver=%q\n", cfg.Branch, cfg.VideoDriver)
 	if err := ensureRunDefaults(cfg); err != nil {
 		return RunResult{}, err
 	}
@@ -3250,6 +3251,7 @@ func buildSeedISO(cloudLocaldsBinary, seedISO, userData, metaData string) error 
 }
 
 func writeHarnessVariables(cfg *RunConfig, keyPair guest.KeyPair, outputPath, alpineMirror string) error {
+	fmt.Printf("[DEBUG] writeHarnessVariables: cfg.Branch=%q fixture-carry check\n", cfg.Branch)
 	yn := func(b bool) string {
 		if b {
 			return "true"

@@ -275,7 +275,6 @@ standardPackages:
   - polkit-power-config
   # Shell
   - fish
-  - fish-tools
   # profile-config: static shell defaults (editor.sh, console.sh, pager.sh,
   # fish pager) — ADR-013, the installer no longer writes them.
   - profile-config

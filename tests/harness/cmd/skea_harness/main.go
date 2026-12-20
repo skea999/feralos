@@ -286,6 +286,7 @@ func parseRunArgs(args []string, repoRoot, artifactsRoot string) (service.RunCon
 	if err := service.LoadVariablesFile(&defaults, variablesFile); err != nil {
 		return service.RunConfig{}, fmt.Errorf("load variables file: %w", err)
 	}
+	fmt.Printf("[DEBUG] parseRunArgs: fixture=%s Branch=%q VideoDriver=%q\n", variablesFile, defaults.Branch, defaults.VideoDriver)
 
 	return defaults, nil
 }
