@@ -1,7 +1,7 @@
 variables:
   unattended: false
   ignoreErrors: false               # true = log errors and continue (harness mode); false = abort on first error
-  enableEdgeRepos: true            # Alpine edge repos (main/community/testing), transaction-local — for installing packages from Alpine edge via extraPackagesEdge
+  enableEdgeRepos: false           # Alpine edge repos (main/community/testing), transaction-local — for installing packages from Alpine edge via extraPackagesEdge (2026-12-20: OFF — 3.25 stable carries mesa 26.3.2; the edge step split installed families: clamav-libs 1.5.5 vs clamav-daemon 1.4.7)
   # Disk Configuration
   disks:
     - "/dev/sda"
@@ -20,7 +20,7 @@ variables:
   # Repository and Architecture
   mirror: "https://dl-cdn.alpinelinux.org/alpine"
   arch: "x86_64"                    # x86_64 only (FeralOS custom repo is x86_64)
-  branch: "v3.24"           # Options: latest-stable, edge, 3.22
+  branch: "v3.25"          # Options: latest-stable, edge, older branches (2026-12-20: 3.25 = mesa 26.3.2 stable)
 
   # Layout
   diskLayout: "btrfsStandard"       # Options: btrfsStandardServer, btrfsStandard, btrfsRaid0, btrfsUnencrypted
@@ -69,15 +69,11 @@ variables:
   # installed LAST after all other packages, transaction-local. Pin the
   # exact versions (name=version): edge is ROLLING and the snapshot moves
   # under you (the 2026-12-16 lesson — check the edge index, bump the pin
-  # deliberately)
-  extraPackagesEdge:
-    - mesa=26.3.2-r0
-    - mesa-gl=26.3.2-r0
-    - mesa-egl=26.3.2-r0
-    - mesa-gles=26.3.2-r0
-    - mesa-gbm=26.3.2-r0
-    - mesa-dri-gallium=26.3.2-r0
-    - mesa-vulkan-virtio=26.3.2-r0
+  # deliberately). EMPTY since 2026-12-20: the base branch = 3.25 whose
+  # stable mesa (26.3.2) = the version edge used to be needed for; mixing
+  # edge packages into a stable world SPLITS exact-versioned families
+  # (clamav-libs 1.5.5 vs clamav-daemon 1.4.7 — the daemon died).
+  extraPackagesEdge: []
   # YOUR extra flatpak apps, on top of the DE list (bare app-ID or
   # remote:app-ID, default remote = flathub; auto-enables enableFlatpak).
   # The dbus-activatable ones ride the feralos-dbus-audit companions —
