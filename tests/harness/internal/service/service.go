@@ -3190,6 +3190,13 @@ growpart:
   devices: ['/']
 resizefs: true
 ssh_pwauth: false
+# CRITICAL (2026-12-20): cloud-init's ssh module DELETES every authorized_keys
+# at boot when ssh_deletekeys is true (the default) — and every HARNESS boot
+# runs cloud-init WITHOUT the seed (no datasource = a new instance-id), so the
+# per-instance ssh module re-ran on every run and WIPED skaea's key: the
+# runner became unreachable ("Permission denied (publickey)") minutes after a
+# clean prepare. Keep the injected key across boots.
+ssh_deletekeys: false
 users:
   - default
   - name: %s
