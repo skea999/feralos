@@ -43,7 +43,7 @@
 | 25 | dmesg | ~27 ACPI `Interrupt link LNKx configured for IRQ` lines | pattern-substring noise | "intERRupt" contains "err" — these are INFORMATIONAL ACPI interrupt-routing lines. Pure regex-substring false positives. |
 | 26 | dinit.log | earlyoom banner mirror, incusd AppArmor mirror, `dinitctl: cannot start... shutdown is in progress` ×3, `USER-OPEN DENIED: /var/log/fail2ban.log` | aggregate boot/shutdown log | dinit.log mirrors service stdout at boot+teardown — duplicates of already-classified classes; USER-OPEN DENIED = the log-notify grant system correctly refusing an unregistered opener (it WORKING, not failing). |
 | 27 | feralos-dbus-audit.log | `--- Session overrides (user: root) ---` | audit's own output | the dbus-audit's own section header matching the sweep pattern — advisory tool output, by definition. |
-| 28 | wireplumber (both sessions) | `upower.c:54: Failed to get percentage properties` | no UPower | the bluez5 SPA's battery-percentage integration asks org.freedesktop.UPower (not shipped — power-profiles-daemon is the FeralOS power stack); BT device battery % unavailable, audio unaffected. SPA-BLUEZ ITSELF NOW LOADS (the BLE MIDI trio is gone since `5438607`). |
+| 28 | wireplumber (both sessions) | `upower.c:54: Failed to get percentage properties` | no UPower — FIXED AT SOURCE 2026-12-19 | the bluez5 SPA's battery-percentage integration asks org.freedesktop.UPower — UPower now added to EVERY desktop (`upower` package; supervision `upower-dinit` derives per R1b, the unit already exists bus-named on-demand). BT device battery % will work; SPA-BLUEZ ITSELF LOADS (the BLE MIDI trio is gone since `5438607`). |
 
 ## Exclusions baked into the check
 
