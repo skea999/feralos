@@ -31,7 +31,6 @@ RUN apk update \
       ovmf \
       swtpm \
       xorriso \
-      go \
       openssh-client \
       socat \
  && rm -rf /var/cache/apk/* /tmp/* /usr/share/man/*
@@ -53,17 +52,9 @@ RUN echo "b1003a11b6e6e8d8f7f5e5586daae7f8ca651d8aee0aa155ff9ac841c48f52c6  /tmp
 
 # The three binaries PREBUILT at image build — the container self-contained:
 # the host never needs Go or QEMU. Build context = tests/ (the modules are
-# self-contained: no repo-root imports).
-COPY harness/ /src/tests/harness/
-COPY selftest/ /src/tests/selftest/
-COPY novnc/ /src/tests/novnc/
-COPY debug_run/ /src/tests/debug_run/
-RUN GOFLAGS=-buildvcs=false go build -C /src/tests/harness -o /usr/local/bin/skea_harness ./cmd/skea_harness \
- && GOFLAGS=-buildvcs=false go build -C /src/tests/selftest -o /usr/local/bin/feralos-selftest . \
- && GOFLAGS=-buildvcs=false go build -C /src/tests/novnc -o /usr/local/bin/feralos-novnc . \
- && GOFLAGS=-buildvcs=false go build -C /src/tests/debug_run -o /usr/local/bin/feralos-debug-run . \
- && rm -rf /src
-
+# self-contained: no repo-root imports). 2026-12-20: the feralos-novnc
+# binary = mounted RO from the host build too (the staleness lesson) —
+# the COPY/build below = removed.
 ENV SKEA_NOVNC=/usr/local/bin/feralos-novnc
 
 # uid 1000 = the host user: run artifacts land readable on the host bind

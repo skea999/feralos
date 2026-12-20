@@ -149,6 +149,11 @@ func reexecInContainer(args []string) (bool, error) {
 		}
 	}
 
+	// the repo-built binaries = mounted RO over the baked paths — the
+	// container is NEVER self-contained for OUR binaries (the 2026-12-20
+	// lesson: the image baked the 12-13 harness, so every fixture-declared
+	// branch ran v3.24 no matter what the host tree said). Missing binary
+	// = built host-side right here (the same go build the developer runs).
 	// SKEA_* passthrough + the container-flow defaults
 	dockerArgs := []string{"run", "--rm",
 		"--device", "/dev/kvm", "--device", "/dev/dri/renderD128",
@@ -160,6 +165,37 @@ func reexecInContainer(args []string) (bool, error) {
 		"-e", "SKEA_SELFTEST_RULES=" + pathOrDefault(cfg.RulesPath, repoRoot+"/src/variables/internal_rules.yaml"),
 		"-e", "SKEA_NOVNC=" + pathOrDefault(cfg.NovncPath, "/usr/local/bin/feralos-novnc"),
 	}
+	// the repo-built binaries = mounted RO over the baked paths — the
+	// container is NEVER self-contained for OUR binaries (the 2026-12-20
+	// lesson: the image baked the 12-13 harness, so every fixture-declared
+	// branch ran v3.24 no matter what the host tree said). Missing binary
+	// = built host-side right here (the same go build the developer runs).
+	hostBinaries := []struct{ src, dst, dir, pkg string }{
+		{repoRoot + "/tests/harness/skea_harness", "/usr/local/bin/skea_harness", repoRoot + "/tests/harness", "./cmd/skea_harness"},
+		{repoRoot + "/tests/selftest/feralos-selftest", "/usr/local/bin/feralos-selftest", repoRoot + "/tests/selftest", "."},
+		{repoRoot + "/tests/novnc/feralos-novnc", "/usr/local/bin/feralos-novnc", repoRoot + "/tests/novnc", "."},
+		{repoRoot + "/tests/debug_run/feralos-debug-run", "/usr/local/bin/feralos-debug-run", repoRoot + "/tests/debug_run", "."},
+	}
+	for _, b := range hostBinaries {
+		if _, statErr := os.Stat(b.src); statErr != nil {
+			fmt.Printf("[INFO] %s missing — building host-side (%s in %s)...\n", filepath.Base(b.src), b.pkg, b.dir)
+			// gosec G204 false positive: b.dir/b.pkg = the hardcoded
+			// internal list above, never user input
+			buildCmd := exec.Command("go", "build", "-o", filepath.Base(b.src), b.pkg) //nolint:gosec
+			buildCmd.Dir = b.dir
+			// CGO_ENABLED=0 = static: the host may be glibc while the
+			// container is musl — a dynamic guest binary execs with ENOENT
+			// (the loader does not exist there)
+			buildCmd.Env = append(os.Environ(), "CGO_ENABLED=0")
+			buildCmd.Stdout, buildCmd.Stderr = os.Stdout, os.Stderr
+			if buildErr := buildCmd.Run(); buildErr != nil {
+				return true, fmt.Errorf("host build failed: %w", buildErr)
+			}
+		}
+		dockerArgs = append(dockerArgs, "-v", b.src+":"+b.dst+":ro")
+	}
+	// the fixtures = repo-owned as well, RO submount over the repo root
+	dockerArgs = append(dockerArgs, "-v", repoRoot+"/tests/fixtures:"+repoRoot+"/tests/fixtures:ro")
 	// NO host SKEA_* passthrough: every knob lives in config.yaml — the env
 	// is only the INTERNAL transport the re-exec fills from the config below
 	for _, g := range []string{"kvm", "render"} {
