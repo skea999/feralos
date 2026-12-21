@@ -85,15 +85,31 @@ func ensureSessionLogs(chroot, username, sessionLogFile string) error {
 // cannot duplicate them either (the module lines exist only where we
 // wrote them). (User directive 2026-11-28: no appends to vendor PAM
 // files; no package takeover of vendor PAM files.)
+//
+// Alpine 3.25 moved the vendor PAM files from /etc/pam.d to /usr/lib/pam.d
+// (greetd-0.10.3-r12 ships usr/lib/pam.d/greetd ONLY — the 3.24 package
+// shipped etc/pam.d/greetd). Linux-PAM reads /etc/pam.d FIRST and falls
+// back to /usr/lib/pam.d, so the vendor file is read from whichever
+// exists and the augmented copy is ALWAYS written to /etc/pam.d/greetd —
+// the override on both layouts (run 2026-12-21T01-09-52Z: the read of the
+// 3.24 path failed and the oo7 lines were never written).
 func ensureOO7PamLines(chroot string) error {
-	const path = "/etc/pam.d/greetd"
+	const target = "/etc/pam.d/greetd"
+	sources := []string{target, "/usr/lib/pam.d/greetd"}
 	required := []string{
 		"auth       optional pam_oo7.so",
 		"session    optional pam_oo7.so auto_start",
 	}
-	out, err := shell.ExecuteCmd(chroot, "cat "+path)
+	var out string
+	var err error
+	for _, src := range sources {
+		out, err = shell.ExecuteCmd(chroot, "cat "+src)
+		if err == nil {
+			break
+		}
+	}
 	if err != nil {
-		return fmt.Errorf("read %s: %w", path, err)
+		return fmt.Errorf("read greetd PAM file (tried %v): %w", sources, err)
 	}
 	norm := func(l string) string { return strings.Join(strings.Fields(l), " ") }
 	have := map[string]bool{}
@@ -109,8 +125,11 @@ func ensureOO7PamLines(chroot string) error {
 	if len(add) == 0 {
 		return nil
 	}
+	if _, err := shell.ExecuteCmd(chroot, "mkdir -p /etc/pam.d"); err != nil {
+		return fmt.Errorf("mkdir /etc/pam.d: %w", err)
+	}
 	content := strings.TrimRight(out, "\n") + "\n" + strings.Join(add, "\n") + "\n"
-	return shell.WriteFile(chroot, path, []byte(content), 0644)
+	return shell.WriteFile(chroot, target, []byte(content), 0644)
 }
 
 // ensureSecretsLogLevel sets RUST_LOG for the oo7 secrets daemon in the
