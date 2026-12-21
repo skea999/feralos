@@ -25,6 +25,9 @@ type niriFamilyDE struct {
 	greeterScript string
 	// the /var/log session launcher log name
 	sessionLog string
+	// per-DE post-user hook: runs as the USER against the seeded home,
+	// after the final chown sweep (nil = none)
+	postUserSetup func(chroot string, user string) error
 }
 
 func setupNiriFamilySessionDE(conf *config.Config, v *niriFamilyDE) error {
@@ -226,11 +229,22 @@ environment {
 		return fmt.Errorf("final chown user config: %w", err)
 	}
 
-	// /var/log session logs (the 2026-12-03 logs policy): the user-dinit
+	// the /var/log session logs (the 2026-12-03 logs policy): the user-dinit
 	// dir + the launcher log, owned by the primary user + logrotate.
 	if err := ensureSessionLogs(chroot, u.UserName, v.sessionLog); err != nil {
 		fmt.Printf("[WARNING] Failed to provision /var/log session logs: %v\n", err)
 	}
+
+	// per-DE hook, AFTER the user config is seeded and chowned: anything
+	// that must run as the USER against the seeded home (niriAshell: the
+	// desktop-settings theming apply — the Ashell palette to the targets
+	// + the decoration layout without the minimize button).
+	if v.postUserSetup != nil {
+		if err := v.postUserSetup(chroot, u.UserName); err != nil {
+			fmt.Printf("[WARNING] %s post-user setup: %v\n", v.label, err)
+		}
+	}
+
 	fmt.Printf("[INFO] %s desktop environment configured.\n", v.label)
 	return nil
 }

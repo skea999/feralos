@@ -1,7 +1,10 @@
 package desktops
 
 import (
+	"fmt"
+
 	"feralos/src/utils/config"
+	"feralos/src/utils/shell"
 )
 
 // SetupNiriAshell: niri compositor + Ashell bar + Veila lock + Raffi
@@ -17,5 +20,19 @@ func SetupNiriAshell(conf *config.Config) error {
 		greetdPkg:     "greetd-ashell-config",
 		greeterScript: "greeter-ashell.sh",
 		sessionLog:    "ashell-session.log",
+		// the GLOBAL THEME: desktop-settings reads the Ashell palette
+		// (the config = ashell-config, seeded before the user) and applies
+		// it to every desktop target — NOT ursine (the assistant applies
+		// only what it is asked at runtime; the baseline theme = ours,
+		// deterministic, at install). --no-minimize = the decoration
+		// layout drops the minimize button (owner 2026-12-21). Runs as
+		// the USER: the targets = the user's home configs.
+		postUserSetup: func(chroot string, user string) error {
+			cmd := "su -l " + user + " -c 'dsctl theming apply --no-minimize'"
+			if _, err := shell.ExecuteCmd(chroot, cmd); err != nil {
+				return fmt.Errorf("dsctl theming apply (%s): %w", user, err)
+			}
+			return nil
+		},
 	})
 }
