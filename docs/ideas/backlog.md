@@ -144,3 +144,9 @@ the ashell `custom_module.rs` (in `references/ashell`) = the reference code.
 
 ### niri 26.04 — `include optional=true` for the system drop-ins (profile.d-like)
 The skel drop-in pattern (per-DE bases, the assistant key, portals) = BLOCKED on the shipped niri 25.11: `include optional=true` = verified REJECTED live on the guest ("unexpected property optional", 2026-12-14, debug_run + niri validate). The skel was carrying it (latent breakage for future users) — fixed to the required include of the always-present /usr/share/niri/base.kdl. At the niri 26.04 bump: restore the optional pattern (the skel + the assistant include) = the profile.d-like drop-ins become uninstall-safe. Pairs with alpine-qemu10-gpu (same bump window).
+
+## Cleanup watchlist (remove when upstream fixes)
+| Item | Trigger (check first) | Notes |
+|------|----------------------|-------|
+| **vector-initd ship** in `vector-config` r9+ | `vector-openrc` on `v3.25/community` ships `etc/init.d/vector` again (check the apk listing) | Alpine 3.25 dropped the initd (0.62 = logrotate-only, verified in the apk). We ship the proven Alpine 0.55 initd verbatim (sha512-pinned). Remove: the file + the source entry + the sha + the install block, bump pkgrel. Context: run 2026-12-21T00-21-50Z, commit d1306ea. |
+| **enableNix off** in the fixtures (`*_nonix` + the template comment) | Alpine rebuilds nix on 3.25 (`2.31.5-r4+` or `2.36`) against lowdown 3.2.1 (`so:liblowdown.so.5`) | nix 2.31.5-r3 needs `so:liblowdown.so.4` = uninstallable on 3.25 (Alpine's packaging gap). The bug report draft = `docs/ideas/alpine-nix-325-issue.md` (file it on the aports GitLab). Re-enable: drop the `_nonix` fixtures + flip `enableNix` back. |

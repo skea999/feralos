@@ -688,13 +688,7 @@ packageLogic:
   sudo:
     groups: ["wheel"]
   vector:
-    # "vector": boot REMOVED 2026-12-21 — Alpine 3.25's vector-openrc 0.62
-    # dropped /etc/init.d/vector entirely (ships only the logrotate file;
-    # verified in the apk): the vector daemon is OpenRC-unbootable on 3.25
-    # BY ALPINE'S OWN PACKAGING. The dinit boot (vector-dinit) = the primary
-    # and unaffected; the OpenRC fallback loses the vector service until
-    # Alpine ships an initd again. Re-add the entry only if 3.25 regains it.
-    services: {"vector-setup": "boot"}
+    services: {"vector": "boot", "vector-setup": "boot"}
   cronie:
     services: {"cronie": "default"}
   chrony:
