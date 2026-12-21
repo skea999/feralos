@@ -112,15 +112,16 @@ func createDummySymlinkPackage(chroot, replacedPkg, replacementBin string) error
 	return nil
 }
 
-// installed reports whether pkg appears in the `apk info` listing (the
-// line-delimited gate pattern — formerly internal/security_stack.go's
-// installed(), kept here for the install couplings; the features package
-// carries its own pkgInstalled copy — importing internal from features
-// would create an import cycle via internal/packages.go → features).
-func installed(pkgList, pkg string) bool {
-	return strings.Contains(pkgList, "\n"+pkg+"\n") ||
-		strings.HasPrefix(pkgList, pkg+"\n") ||
-		strings.HasSuffix(pkgList, "\n"+pkg)
+// installed reports whether pkg is installed via a per-candidate
+// `apk info -e` probe (yes/no). The former ONE full `apk info` dump for the
+// whole list wrote ~1000 package names into installer.log per coupling pass
+// (plus one more dump after every coupled install) — pure noise for the
+// log_errors check; the features package carries its own pkgInstalled copy
+// — importing internal from features would create an import cycle via
+// internal/packages.go → features).
+func installed(chroot, pkg string) bool {
+	out, _ := shell.ExecuteCmd(chroot, "apk info -e "+pkg+" 2>/dev/null && echo yes || echo no")
+	return strings.Contains(out, "yes")
 }
 
 // applyInstallCouplings applies the packageLogic install couplings at
@@ -131,10 +132,6 @@ func installed(pkgList, pkg string) bool {
 // Only the `packages` field is applied here: services/groups/modules have
 // their own mechanisms.
 func applyInstallCouplings(chroot string, conf *config.Config) error {
-	pkgList, listErr := shell.ExecuteCmdArgs(chroot, "apk", "info")
-	if listErr != nil {
-		return fmt.Errorf("pkg list: %w", listErr)
-	}
 	for {
 		added := false
 		for name := range conf.Internal.PackageLogic {
@@ -142,20 +139,16 @@ func applyInstallCouplings(chroot string, conf *config.Config) error {
 			if len(rule.Packages) == 0 {
 				continue
 			}
-			if !installed(pkgList, name) {
+			if !installed(chroot, name) {
 				continue
 			}
 			for _, p := range rule.Packages {
-				if installed(pkgList, p) {
+				if installed(chroot, p) {
 					continue
 				}
 				fmt.Printf("[INFO] Install coupling: %s → %s\n", name, p)
 				if _, addErr := shell.ExecuteCmdArgs(chroot, "apk", "add", p); addErr != nil {
 					return fmt.Errorf("coupled install %s (from %s): %w", p, name, addErr)
-				}
-				pkgList, listErr = shell.ExecuteCmdArgs(chroot, "apk", "info")
-				if listErr != nil {
-					return fmt.Errorf("pkg list refresh: %w", listErr)
 				}
 				// Issue #7: a pass counts as progress only when the package
 				// is REALLY installed now. A best-effort run (ignoreErrors)
@@ -164,7 +157,7 @@ func applyInstallCouplings(chroot string, conf *config.Config) error {
 				// added=true on a package that never landed and retry the
 				// same pass forever. A failed coupling = one WARNING, the
 				// loop ends, the missing package surfaces in verification.
-				if installed(pkgList, p) {
+				if installed(chroot, p) {
 					added = true
 				} else {
 					fmt.Printf("[WARNING] Install coupling failed: %s (from %s) not installed — continuing\n", p, name)
