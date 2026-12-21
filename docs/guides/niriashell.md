@@ -13,6 +13,7 @@
 | Lock screen | Veila (ext-session-lock; the veilad daemon supervised by `veila.user`) | `veila` + `veila-session` |
 | Idle manager | stasis (`~/.config/stasis/stasis.rune`, skel-seeded: lock → niri dpms → loginctl suspend) | `stasis` |
 | Secrets | oo7 (gnome-keyring replacement) + PAM login auto-unlock + Key Rack GUI | `oo7`, `oo7-pam`, `oo7-server-user-dinit` |
+| Settings GUI | desktop-settings (Rust + iced; the global theme apply + the ashell/niri/veila/stasis/raffi editors) | `desktop-settings` |
 | Greeter | greetd + regreet on plain niri | `greetd`, `greetd-regreet`, `greetd-ashell-config`, `ashell-config` |
 | Session | `ashell-session` launcher (thin — the shared mechanics in `/usr/share/feralos/session-common.sh`) | `ashell-session` + `niri-user-dinit` |
 | Statics | skel config.toml (zero-config ready, hot-reload), niri base include, portals | `ashell-config`, `niri-base-config` |
@@ -32,6 +33,18 @@ greetd `[initial_session]` on harness runs, regreet on real installs →
 existence-filtered units loop: `ashell.user`, `awww.user`, `veila.user`,
 `polkit-agent.user`, `wayvnc.user`, `stasis.user` → `session_hold` holds the
 script as the greetd session lifetime.
+
+## Theme
+
+The GLOBAL THEME = applied at INSTALL by desktop-settings, not by ursine
+(the runtime assistant applies only what the user asks it at runtime):
+after the user home is seeded, the installer runs `dsctl theming apply
+--no-minimize` AS THE USER — desktop-settings reads the palette from the
+Ashell config (seeded by `ashell-config` BEFORE the user) and applies it
+to every desktop target (Gtk3/4/2, Qt, the decoration layout); the
+minimize button is dropped from the GTK/KDE decoration layout
+(owner 2026-12-21). The code = `niriFamilyDE.postUserSetup` (the per-DE
+hook in niri_family.go, set only by SetupNiriAshell).
 
 ## Harness verification
 
