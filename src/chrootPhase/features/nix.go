@@ -19,11 +19,12 @@ func NixPackages(conf *config.Config) []string {
 	if !conf.User.EnableNix {
 		return nil
 	}
-	return []string{"nix", "nix-openrc", "nix-bash-completion", "nix-zsh-completion", "liblowdown-4"}
-	// liblowdown-4 = the so:liblowdown.so.4 compat library (lowdown 3.1.1):
-	// Alpine 3.25's nix 2.31.5-r3 depends on that soname while the branch
-	// ships lowdown-libs 3.2.1 (so.5 only) — without it nix is uninstallable
-	// on 3.25. Remove when Alpine rebuilds nix (backlog Cleanup watchlist).
+	return []string{"nix", "nix-openrc", "nix-bash-completion", "nix-zsh-completion"}
+	// NOTE: nix needs so:liblowdown.so.4 (absent on 3.25 — lowdown-libs
+	// 3.2.1 provides so.5); it is satisfied by the aports liblowdown-4
+	// compat package via the soname provides — apk pulls it automatically
+	// when nix is added, it must NOT be listed here. Remove the package
+	// when Alpine rebuilds nix (backlog Cleanup watchlist).
 }
 
 // SetupNix installs and configures the Nix package manager.
