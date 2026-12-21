@@ -95,21 +95,18 @@ func ensureSessionLogs(chroot, username, sessionLogFile string) error {
 // 3.24 path failed and the oo7 lines were never written).
 func ensureOO7PamLines(chroot string) error {
 	const target = "/etc/pam.d/greetd"
-	sources := []string{target, "/usr/lib/pam.d/greetd"}
+	// one command, no failing step: the 3.24 path first, the 3.25 path as
+	// fallback (a bare `cat` of the missing file would leave stderr noise in
+	// installer.log — the log_errors check greps it — and burn the 3×
+	// ExecuteCmd retry)
+	const readCmd = "cat /etc/pam.d/greetd 2>/dev/null || cat /usr/lib/pam.d/greetd"
 	required := []string{
 		"auth       optional pam_oo7.so",
 		"session    optional pam_oo7.so auto_start",
 	}
-	var out string
-	var err error
-	for _, src := range sources {
-		out, err = shell.ExecuteCmd(chroot, "cat "+src)
-		if err == nil {
-			break
-		}
-	}
+	out, err := shell.ExecuteCmd(chroot, readCmd)
 	if err != nil {
-		return fmt.Errorf("read greetd PAM file (tried %v): %w", sources, err)
+		return fmt.Errorf("read greetd PAM file (tried %s, %s): %w", target, "/usr/lib/pam.d/greetd", err)
 	}
 	norm := func(l string) string { return strings.Join(strings.Fields(l), " ") }
 	have := map[string]bool{}
