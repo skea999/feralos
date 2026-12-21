@@ -46,6 +46,20 @@ feralos_tpm
 
 Do **not** commit the binary. `go vet ./...` in `tests/harness` still passes with it present.
 
+## The run container mounts the binaries — the image never builds our code (2026-12-21)
+
+`skea_harness run` and `feralos-debug-run` re-execute inside `tests/Containerfile.<distro>` (the `feralos-run-<distro>` image, `tests/harness/config.yaml`). The image = **dependencies only** (QEMU, virglrenderer, OVMF, swtpm, the noVNC *assets*); it does NOT build our tools. The re-exec mounts the host builds **read-only** over the baked paths:
+
+| host build | container path |
+|---|---|
+| `tests/harness/skea_harness` | `/usr/local/bin/skea_harness` |
+| `tests/selftest/feralos-selftest` | `/usr/local/bin/feralos-selftest` |
+| `tests/novnc/feralos-novnc` | `/usr/local/bin/feralos-novnc` |
+| `tests/debug_run/feralos-debug-run` | `/usr/local/bin/feralos-debug-run` (debug_run mounts its own) |
+| `tests/fixtures/` | the same path, read-only submount |
+
+A missing binary is built host-side by the re-exec itself (`CGO_ENABLED=0` = static: the host may be glibc while the container is musl — a dynamic guest binary execs with `ENOENT`). **Rebuild the binaries, not the image, after a code change**; rebuild the image only when its dependencies change (`docker build -f tests/Containerfile.debian -t feralos-run-debian tests`). Why: the 2026-12-13 image baked a harness with `branch: "v3.24"` hardcoded — every run until 2026-12-21 silently installed 3.24 whatever the host tree or the fixtures said.
+
 ## Alternative — `artifacts/harness/bin/`
 
 `tests/harness/run_mcp.sh` (MCP wrapper) auto-builds to `artifacts/harness/bin/skea_harness` when missing or stale (checks `*.go` newer than binary via `find -newer`):

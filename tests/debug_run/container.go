@@ -148,6 +148,27 @@ func reexecInContainer(args []string) (bool, error) {
 		"-w", repoRoot,
 		"-e", "SKEA_IN_CONTAINER=1",
 	}
+	// the repo-built binaries = mounted RO over the baked paths (the image
+	// never builds our code — same rule as skea_harness's re-exec; a missing
+	// binary = built host-side, static: the host may be glibc, the
+	// container musl)
+	hostBinaries := []struct{ src, dst, dir, pkg string }{
+		{repoRoot + "/tests/debug_run/feralos-debug-run", "/usr/local/bin/feralos-debug-run", repoRoot + "/tests/debug_run", "."},
+	}
+	for _, b := range hostBinaries {
+		if _, statErr := os.Stat(b.src); statErr != nil {
+			fmt.Printf("[INFO] %s missing — building host-side (%s in %s)...\n", filepath.Base(b.src), b.pkg, b.dir)
+			buildCmd := exec.Command("go", "build", "-o", filepath.Base(b.src), b.pkg) //nolint:gosec // hardcoded internal list
+			buildCmd.Dir = b.dir
+			buildCmd.Env = append(os.Environ(), "CGO_ENABLED=0")
+			buildCmd.Stdout, buildCmd.Stderr = os.Stdout, os.Stderr
+			if buildErr := buildCmd.Run(); buildErr != nil {
+				return true, fmt.Errorf("host build failed: %w", buildErr)
+			}
+		}
+		dockerArgs = append(dockerArgs, "-v", b.src+":"+b.dst+":ro")
+	}
+	dockerArgs = append(dockerArgs, "-v", repoRoot+"/tests/fixtures:"+repoRoot+"/tests/fixtures:ro")
 	// NO host SKEA_* passthrough: every knob lives in config.yaml
 	for _, g := range []string{"kvm", "render"} {
 		if gid := hostKVMgid(g); gid != "" {
