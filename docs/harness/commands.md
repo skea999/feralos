@@ -4,7 +4,7 @@
 
 ## CLI
 
-Binary: `tests/harness/skea_harness` (build: `cd tests/harness && go build -o skea_harness ./cmd/skea_harness/`) or `go run ./cmd/skea_harness -- <cmd>`. All commands emit pretty JSON to stdout; errors to stderr.
+Binary: `tests/harness/skea_harness` (build: `cd tests/harness && CGO_ENABLED=0 go build -o skea_harness ./cmd/skea_harness/`) or `go run ./cmd/skea_harness -- <cmd>`. All commands emit pretty JSON to stdout; errors to stderr.
 
 ### `prepare-runner`
 

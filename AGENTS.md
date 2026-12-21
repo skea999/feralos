@@ -93,7 +93,7 @@ cd src && go build -o ../feralos_secureboot ./firstBoot/secureboot/
 cd src && go build -o ../feralos_tpm ./firstBoot/tpm/
 
 # Build harness
-cd tests/harness && go build -o skea_harness ./cmd/skea_harness/
+cd tests/harness && CGO_ENABLED=0 go build -o skea_harness ./cmd/skea_harness/
 
 # Run installer (requires root + live)
 sudo ./feralos_installer -config variables.yaml

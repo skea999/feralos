@@ -7,7 +7,7 @@
 From repo root:
 
 ```bash
-cd tests/harness && go build -o skea_harness ./cmd/skea_harness/
+cd tests/harness && CGO_ENABLED=0 go build -o skea_harness ./cmd/skea_harness/
 # or run without building
 go run ./cmd/skea_harness -- prepare-runner
 go run ./cmd/skea_harness -- run -f tests/fixtures/variables/btrfs_standard_minimal.yaml
@@ -20,7 +20,7 @@ The module is `feralos/tests/harness` (`tests/harness/go.mod`, Go 1.22, `gopkg.i
 Preferred location — `tests/harness/skea_harness` (next to `go.mod`):
 
 ```bash
-cd tests/harness && go build -o skea_harness ./cmd/skea_harness/
+cd tests/harness && CGO_ENABLED=0 go build -o skea_harness ./cmd/skea_harness/
 ./skea_harness status
 ./skea_harness logs --log installer
 ```

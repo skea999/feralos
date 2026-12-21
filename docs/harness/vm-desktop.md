@@ -10,7 +10,7 @@ The whole FeralOS lifecycle (install, boot, desktop) as a VM inside an **Alpine 
 docker build -f tests/Containerfile -t feralos-run tests/  (build context = tests/ so the image stays small)
 docker run --rm -it --device /dev/kvm --device /dev/dri/renderD128 \
   -v "$PWD":/repo -w /repo feralos-run sh -c '
-    go build -o skea_harness ./tests/harness/cmd/skea_harness &&
+    CGO_ENABLED=0 go build -o skea_harness ./tests/harness/cmd/skea_harness &&
     SKEA_VNC=1 SKEA_NO_TPM=1 \
     SKEA_QEMU_EXTRA_ARGS="-device qemu-xhci -device usb-tablet" \
     SKEA_NOVNC=/usr/local/bin/feralos-novnc \
