@@ -688,6 +688,10 @@ packageLogic:
   sudo:
     groups: ["wheel"]
   vector:
+    # vector-openrc (the FeralOS 989 takeover, see aports docs/PACKAGES.md):
+    # Alpine 3.25's vector-openrc 0.62 dropped the initd — ours ships the
+    # proven 0.55 one; the pkgver=989.x always outranks the Alpine version.
+    packages: ["vector-openrc"]
     services: {"vector": "boot", "vector-setup": "boot"}
   cronie:
     services: {"cronie": "default"}
