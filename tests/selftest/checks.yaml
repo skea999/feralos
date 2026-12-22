@@ -1228,7 +1228,9 @@ checks:
   # session user's home copy. Asserts the OWNER bar arrangement (aports
   # b86c99a, 2026-12-14: Raffi/Updates/Workspaces left, the system
   # cluster right, Tempo OFF; KeyboardSubmap dropped — niri has no
-  # submap IPC, the module only renders on Hyprland/MangoWC), the
+  # submap IPC, the module only renders on Hyprland/MangoWC) + the
+  # owner re-add of Tempo between Notifications and Settings
+  # (2026-12-23), the
   # bottom bar, the Raffi launcher button, the updates check_cmd and
   # the power wiring.
   - name: ashell_layout
@@ -1240,7 +1242,7 @@ checks:
           grep -q '^position = "Bottom"' "$f" || { echo "FAIL: $f position Bottom"; fail=1; }
           grep -qF 'left = ["Raffi", "Updates", "Workspaces"]' "$f" || { echo "FAIL: $f left modules"; fail=1; }
           grep -qF 'center = ["WindowTitle"]' "$f" || { echo "FAIL: $f center modules"; fail=1; }
-          grep -qF 'right = ["MediaPlayer", "SystemInfo", "KeyboardLayout", "Tray", "Privacy", "Notifications", "Settings"]' "$f" || { echo "FAIL: $f right modules"; fail=1; }
+          grep -qF 'right = ["MediaPlayer", "SystemInfo", "KeyboardLayout", "Tray", "Privacy", "Notifications", "Tempo", "Settings"]' "$f" || { echo "FAIL: $f right modules"; fail=1; }
           grep -q 'name = "Raffi"' "$f" || { echo "FAIL: $f Raffi custom module"; fail=1; }
           grep -q 'check_cmd = "feralos-update --count"' "$f" || { echo "FAIL: $f updates check_cmd"; fail=1; }
           grep -q 'shutdown_cmd = "loginctl poweroff"' "$f" || { echo "FAIL: $f shutdown_cmd"; fail=1; }
