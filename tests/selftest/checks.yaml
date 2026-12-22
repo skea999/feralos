@@ -136,7 +136,9 @@ checks:
 
   - name: apk_packages
     cmd: |
-      apk info | sort
+      # name-version (apk info -v): the versions visible in the artifact —
+      # the version-drift checks (the PKGREL rule, the soname gaps) grep it
+      apk info -v | sort
 
   - name: lsattr_nocow
     cmd: |

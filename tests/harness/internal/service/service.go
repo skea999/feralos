@@ -2267,7 +2267,10 @@ tail -5 /var/log/greetd-session.log 2>/dev/null | cut -c1-160
 			openrcPackagesPath := filepath.Join(cfg.RunDir, "apk-packages-openrc.txt")
 			var openrcLines []string
 			for _, line := range strings.Split(apkCheck.Detail, "\n") {
-				if strings.HasSuffix(strings.TrimSpace(line), "-openrc") {
+				// name-version lines: the openrc packages = the names
+				// containing "-openrc" (the version = the suffix after the
+				// name, e.g. vector-openrc-0.62.0-r1)
+				if strings.Contains(strings.TrimSpace(line), "-openrc") {
 					openrcLines = append(openrcLines, line)
 				}
 			}
