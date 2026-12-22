@@ -30,7 +30,7 @@ variables:
   enableCompleteSecurity: true
   enableZswap: true
   enableNix: false
-  enableFlatpak: false
+  enableFlatpak: true
   enableSwap: true
   swapSize: auto
   enableDebug: true
