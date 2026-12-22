@@ -1084,9 +1084,11 @@ checks:
   # (niri screenshot-screen, the niri_screenshot pattern) and moves the
   # result to /tmp/feralos-screens/<name>.png; after the checks the harness
   # copies that directory into <runDir>/screens/ (best-effort transport).
-  # The apps launch detached on the live session and get killed after the
-  # shot: pkill -f (NOT -x — comm truncates at 15 chars, desktop-setting…
-  # never matched, live-proven on the debug_run target). PNG magic + a
+  # The apps launch detached on the live session and are killed after the
+  # shot: kill $! (the captured pid — NEVER pkill -f: the check = ONE
+  # sh -c whose own cmdline CONTAINS the path, pkill -f SIGTERMs the
+  # shell itself, run 2026-12-22T22-37-13Z: 3× "signal: terminated").
+  # PNG magic + a
   # 50 KB floor = the sanity check (a real 1280x800 frame is ~200 KB;
   # a black or empty capture cannot reach it). fresh desktop first, the
   # app shots after — the file order = the execution order.
@@ -1098,17 +1100,17 @@ checks:
   - name: screen_raffi
     when: {desktopEnvironment: niriAshell}
     cmd: |
-      uid=$(id -u {{user}}); export XDG_RUNTIME_DIR=/run/user/$uid WAYLAND_DISPLAY=wayland-1 NIRI_SOCKET=$(ls /run/user/$uid/niri*.sock 2>/dev/null | head -1); d=/tmp/feralos-screens; setsid /usr/bin/raffi >/dev/null 2>&1 & sleep 2; b=$(ls /home/{{user}}/Pictures/Screenshots/*.png 2>/dev/null | wc -l); niri msg action screenshot-screen >/dev/null 2>&1; sleep 1; a=$(ls /home/{{user}}/Pictures/Screenshots/*.png 2>/dev/null | wc -l); pkill -f '/usr/bin/raffi' 2>/dev/null; [ "$a" -gt "$b" ] || { echo 'screen_raffi: capture failed'; exit 1; }; n=$(ls -t /home/{{user}}/Pictures/Screenshots/*.png | head -1); mv "$n" $d/raffi.png && head -c 8 $d/raffi.png | od -An -tx1 | grep -q '89 50 4e 47 0d 0a 1a 0a' && [ "$(wc -c < $d/raffi.png)" -gt 50000 ] && echo "screen_raffi OK ($d/raffi.png, $(wc -c < $d/raffi.png) bytes)" || { echo 'screen_raffi: invalid PNG'; exit 1; }
+      uid=$(id -u {{user}}); export XDG_RUNTIME_DIR=/run/user/$uid WAYLAND_DISPLAY=wayland-1 NIRI_SOCKET=$(ls /run/user/$uid/niri*.sock 2>/dev/null | head -1); d=/tmp/feralos-screens; setsid /usr/bin/raffi >/dev/null 2>&1 & rpid=$!; sleep 2; b=$(ls /home/{{user}}/Pictures/Screenshots/*.png 2>/dev/null | wc -l); niri msg action screenshot-screen >/dev/null 2>&1; sleep 1; a=$(ls /home/{{user}}/Pictures/Screenshots/*.png 2>/dev/null | wc -l); kill $rpid 2>/dev/null; [ "$a" -gt "$b" ] || { echo 'screen_raffi: capture failed'; exit 1; }; n=$(ls -t /home/{{user}}/Pictures/Screenshots/*.png | head -1); mv "$n" $d/raffi.png && head -c 8 $d/raffi.png | od -An -tx1 | grep -q '89 50 4e 47 0d 0a 1a 0a' && [ "$(wc -c < $d/raffi.png)" -gt 50000 ] && echo "screen_raffi OK ($d/raffi.png, $(wc -c < $d/raffi.png) bytes)" || { echo 'screen_raffi: invalid PNG'; exit 1; }
 
   - name: screen_desktop_settings
     when: {desktopEnvironment: niriAshell}
     cmd: |
-      uid=$(id -u {{user}}); export XDG_RUNTIME_DIR=/run/user/$uid WAYLAND_DISPLAY=wayland-1 NIRI_SOCKET=$(ls /run/user/$uid/niri*.sock 2>/dev/null | head -1); d=/tmp/feralos-screens; setsid /usr/bin/desktop-settings >/dev/null 2>&1 & sleep 4; b=$(ls /home/{{user}}/Pictures/Screenshots/*.png 2>/dev/null | wc -l); niri msg action screenshot-screen >/dev/null 2>&1; sleep 1; a=$(ls /home/{{user}}/Pictures/Screenshots/*.png 2>/dev/null | wc -l); pkill -f '/usr/bin/desktop-settings' 2>/dev/null; [ "$a" -gt "$b" ] || { echo 'screen_desktop_settings: capture failed'; exit 1; }; n=$(ls -t /home/{{user}}/Pictures/Screenshots/*.png | head -1); mv "$n" $d/desktop_settings.png && head -c 8 $d/desktop_settings.png | od -An -tx1 | grep -q '89 50 4e 47 0d 0a 1a 0a' && [ "$(wc -c < $d/desktop_settings.png)" -gt 50000 ] && echo "screen_desktop_settings OK ($d/desktop_settings.png, $(wc -c < $d/desktop_settings.png) bytes)" || { echo 'screen_desktop_settings: invalid PNG'; exit 1; }
+      uid=$(id -u {{user}}); export XDG_RUNTIME_DIR=/run/user/$uid WAYLAND_DISPLAY=wayland-1 NIRI_SOCKET=$(ls /run/user/$uid/niri*.sock 2>/dev/null | head -1); d=/tmp/feralos-screens; setsid /usr/bin/desktop-settings >/dev/null 2>&1 & rpid=$!; sleep 4; b=$(ls /home/{{user}}/Pictures/Screenshots/*.png 2>/dev/null | wc -l); niri msg action screenshot-screen >/dev/null 2>&1; sleep 1; a=$(ls /home/{{user}}/Pictures/Screenshots/*.png 2>/dev/null | wc -l); kill $rpid 2>/dev/null; [ "$a" -gt "$b" ] || { echo 'screen_desktop_settings: capture failed'; exit 1; }; n=$(ls -t /home/{{user}}/Pictures/Screenshots/*.png | head -1); mv "$n" $d/desktop_settings.png && head -c 8 $d/desktop_settings.png | od -An -tx1 | grep -q '89 50 4e 47 0d 0a 1a 0a' && [ "$(wc -c < $d/desktop_settings.png)" -gt 50000 ] && echo "screen_desktop_settings OK ($d/desktop_settings.png, $(wc -c < $d/desktop_settings.png) bytes)" || { echo 'screen_desktop_settings: invalid PNG'; exit 1; }
 
   - name: screen_ursine
     when: {desktopEnvironment: niriAshell}
     cmd: |
-      uid=$(id -u {{user}}); export XDG_RUNTIME_DIR=/run/user/$uid WAYLAND_DISPLAY=wayland-1 NIRI_SOCKET=$(ls /run/user/$uid/niri*.sock 2>/dev/null | head -1); d=/tmp/feralos-screens; setsid /usr/bin/ursine >/dev/null 2>&1 & sleep 4; b=$(ls /home/{{user}}/Pictures/Screenshots/*.png 2>/dev/null | wc -l); niri msg action screenshot-screen >/dev/null 2>&1; sleep 1; a=$(ls /home/{{user}}/Pictures/Screenshots/*.png 2>/dev/null | wc -l); pkill -f '/usr/bin/ursine' 2>/dev/null; [ "$a" -gt "$b" ] || { echo 'screen_ursine: capture failed'; exit 1; }; n=$(ls -t /home/{{user}}/Pictures/Screenshots/*.png | head -1); mv "$n" $d/ursine.png && head -c 8 $d/ursine.png | od -An -tx1 | grep -q '89 50 4e 47 0d 0a 1a 0a' && [ "$(wc -c < $d/ursine.png)" -gt 50000 ] && echo "screen_ursine OK ($d/ursine.png, $(wc -c < $d/ursine.png) bytes)" || { echo 'screen_ursine: invalid PNG'; exit 1; }
+      uid=$(id -u {{user}}); export XDG_RUNTIME_DIR=/run/user/$uid WAYLAND_DISPLAY=wayland-1 NIRI_SOCKET=$(ls /run/user/$uid/niri*.sock 2>/dev/null | head -1); d=/tmp/feralos-screens; setsid /usr/bin/ursine >/dev/null 2>&1 & rpid=$!; sleep 4; b=$(ls /home/{{user}}/Pictures/Screenshots/*.png 2>/dev/null | wc -l); niri msg action screenshot-screen >/dev/null 2>&1; sleep 1; a=$(ls /home/{{user}}/Pictures/Screenshots/*.png 2>/dev/null | wc -l); kill $rpid 2>/dev/null; [ "$a" -gt "$b" ] || { echo 'screen_ursine: capture failed'; exit 1; }; n=$(ls -t /home/{{user}}/Pictures/Screenshots/*.png | head -1); mv "$n" $d/ursine.png && head -c 8 $d/ursine.png | od -An -tx1 | grep -q '89 50 4e 47 0d 0a 1a 0a' && [ "$(wc -c < $d/ursine.png)" -gt 50000 ] && echo "screen_ursine OK ($d/ursine.png, $(wc -c < $d/ursine.png) bytes)" || { echo 'screen_ursine: invalid PNG'; exit 1; }
 
   # oo7_secrets: gnome-keyring replacement — suite core + PAM module
   # packages present (shared by the niri-family desktops: the DMS runs
