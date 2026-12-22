@@ -42,6 +42,7 @@ tests/harness/iso/
 tests/harness/coverage.out
 tests/harness/skea_harness
 tests/debug_run/feralos-debug-run
+tests/debug_run/debug_run
 tests/novnc/feralos-novnc
 
 # Artifacts - ignore all files, keep .gitkeep for structure
