@@ -1,6 +1,6 @@
 # ADR-017 — Pin the Alpine Branch to v3.24 (defer the 3.25 migration)
 
-**Status:** Accepted (user directive 2026-12-04 — "rimanere sulla 3.24 per il momento, quando sarà più stabile faremo il passaggio alla 3.25")
+**Status:** Superseded by ADR-020 (pin v3.25, the 2026-12 migration — verified 164/164)
 **Date:** 2026-12-04
 
 ## Context
