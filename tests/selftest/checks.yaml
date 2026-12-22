@@ -1272,6 +1272,17 @@ checks:
     cmd: |
       su - {{user}} -s /bin/sh -c 'export XDG_RUNTIME_DIR=/run/user/$(id -u); out=$(dinitctl --user list 2>&1); rc=$?; if [ $rc -ne 0 ]; then printf "%s\n" "$out"; echo "dinitctl --user list failed (rc=$rc)"; exit 1; fi; if printf "%s\n" "$out" | grep -Fq "{X}"; then printf "%s\n" "$out" | grep -F "{X}"; echo "crashed user unit(s) above"; exit 1; fi; echo "no crashed user units"'
 
+  # dinit_system_no_crash: NO crashed unit ({X}) in the SYSTEM dinit
+  # tree — the boot chain must be fully green (early-sysctl included:
+  # its drop-ins must apply, the chain stops passing dependents when it
+  # fails). smartd = the ONLY allowlist entry (QEMU-only noise: SMART
+  # over the virtio disk, exit 17 — CHANGELOG known issues). A failed
+  # dinitctl call is itself a failure. Runs on every install (system
+  # tree exists with or without a desktop).
+  - name: dinit_system_no_crash
+    cmd: |
+      out=$(dinitctl list 2>&1); rc=$?; if [ $rc -ne 0 ]; then printf "%s\n" "$out"; echo "dinitctl list failed (rc=$rc)"; exit 1; fi; crashed=$(printf "%s\n" "$out" | grep -F '{X}' | grep -v 'smartd'); if [ -n "$crashed" ]; then printf '%s\n' "$crashed"; echo 'crashed system unit(s) above'; exit 1; fi; if printf "%s\n" "$out" | grep -Fq '{X}'; then echo 'system units OK (smartd crashed: known QEMU noise, allowlisted)'; else echo 'no crashed system units'; fi
+
   # user dinit services: supervised session stack shipped by
   # *-user-dinit packages (per-DE list, de_data.go).
   - name: dinit_user_services
