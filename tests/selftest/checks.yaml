@@ -1192,9 +1192,12 @@ checks:
       exit $fail
 
   # ashell_layout: the flagship module layout — BOTH the skel AND the
-  # session user's home copy. Asserts the FULL 12-module layout (owner
-  # 2026-12-12), the bottom bar, the Raffi launcher button, the updates
-  # check_cmd and the power wiring.
+  # session user's home copy. Asserts the OWNER bar arrangement (aports
+  # b86c99a, 2026-12-14: Raffi/Updates/Workspaces left, the system
+  # cluster right, Tempo OFF; KeyboardSubmap dropped — niri has no
+  # submap IPC, the module only renders on Hyprland/MangoWC), the
+  # bottom bar, the Raffi launcher button, the updates check_cmd and
+  # the power wiring.
   - name: ashell_layout
     when: {desktopEnvironment: niriAshell}
     cmd: |
@@ -1202,15 +1205,15 @@ checks:
       for f in /etc/skel/.config/ashell/config.toml /home/{{user}}/.config/ashell/config.toml; do
           test -f "$f" || { echo "FAIL: $f missing"; fail=1; continue; }
           grep -q '^position = "Bottom"' "$f" || { echo "FAIL: $f position Bottom"; fail=1; }
-          grep -qF 'left = ["Raffi", "Workspaces", "MediaPlayer", "Notifications", "Updates"]' "$f" || { echo "FAIL: $f left modules"; fail=1; }
+          grep -qF 'left = ["Raffi", "Updates", "Workspaces"]' "$f" || { echo "FAIL: $f left modules"; fail=1; }
           grep -qF 'center = ["WindowTitle"]' "$f" || { echo "FAIL: $f center modules"; fail=1; }
-          grep -qF 'right = ["SystemInfo", "KeyboardLayout", "KeyboardSubmap", "Tray", "Privacy", "Tempo", "Settings"]' "$f" || { echo "FAIL: $f right modules"; fail=1; }
+          grep -qF 'right = ["MediaPlayer", "SystemInfo", "KeyboardLayout", "Tray", "Privacy", "Notifications", "Settings"]' "$f" || { echo "FAIL: $f right modules"; fail=1; }
           grep -q 'name = "Raffi"' "$f" || { echo "FAIL: $f Raffi custom module"; fail=1; }
           grep -q 'check_cmd = "feralos-update --count"' "$f" || { echo "FAIL: $f updates check_cmd"; fail=1; }
           grep -q 'shutdown_cmd = "loginctl poweroff"' "$f" || { echo "FAIL: $f shutdown_cmd"; fail=1; }
           grep -q 'reboot_cmd = "feralos-reboot"' "$f" || { echo "FAIL: $f reboot_cmd"; fail=1; }
       done
-      [ $fail -eq 0 ] && echo 'ashell flagship layout OK (12 modules, bottom bar, Raffi button, updates + power wiring)'
+      [ $fail -eq 0 ] && echo 'ashell flagship layout OK (owner b86c99a arrangement, bottom bar, Raffi button, updates + power wiring)'
       exit $fail
 
   # feralos_update_count: the ashell Updates check_cmd actually works —
