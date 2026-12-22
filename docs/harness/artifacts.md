@@ -27,6 +27,11 @@ tests/artifacts/harness/
 │   ├── tpm.sock, tpm.sock.ctrl, tpm-state/, tpm.pid, tpm.log
 │   ├── repo.tgz, variables.yaml, git/bash/fdisk shims
 │   ├── target-serial-clevis-reboot.offset
+│   ├── screens/                       # desktop screenshots (niriAshell, 2026-12-22)
+│   │   ├── desktop.png                # fresh desktop + bar (screen_desktop)
+│   │   ├── raffi.png                  # raffi launcher overlay open (screen_raffi)
+│   │   ├── desktop_settings.png       # desktop-settings GUI window (screen_desktop_settings)
+│   │   └── ursine.png                 # ursine GUI window (screen_ursine)
 │   └── tests/                        # verification results (per-run)
 │       ├── summary.md                # markdown table: check | status | detail
 │       └── <check_name>.txt          # individual check: PASS/FAIL + detail
@@ -37,6 +42,10 @@ tests/artifacts/harness/
 
 - `prepare/` keeps last **1**, `runs/` keeps last **2** (`service.cleanOldRuns`). Older dirs pruned at start of next `prepare-runner` / `run`.
 - `cache/` never pruned automatically — delete manually to force re-download/rebuild.
+
+## Screens (the consultable captures)
+
+The four `screen_*` selftest checks (`checks.yaml`, `desktopEnvironment: niriAshell`) capture the WHOLE screen with `niri msg action screenshot-screen` (the `niri_screenshot` pattern: new-file-in-Pictures poll, PNG magic check) plus a 50 KB size floor, and move the result to `/tmp/feralos-screens/<name>.png` on the target. After the checks run, the harness pulls the directory into `<runDir>/screens/` via `guest.CopyFromGuest` (best-effort — a transport failure never fails the run; a capture failure DOES fail the check). The apps (`raffi`, `desktop-settings`, `ursine`) launch detached on the live session and are killed after the shot — `pkill -f` on the absolute path (NOT `-x`: comm truncates at 15 chars, live-proven). File order in `checks.yaml` = execution order: desktop first (fresh), the app shots after. A locked session (stasis idle → veila lock) silently drops the capture — the verify boot photographs the desktop BEFORE any idle lock can arm.
 
 ## Gitignore
 

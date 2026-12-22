@@ -1976,6 +1976,15 @@ tail -5 /var/log/greetd-session.log 2>/dev/null | cut -c1-160
 		result.Checks[name] = check
 	}
 
+	// The consultable screenshots: the screen_* checks saved whole-screen
+	// captures into /tmp/feralos-screens on the target — pull the directory
+	// into <runDir>/screens so the run artifacts carry the images. The
+	// checks themselves already proved the PNGs exist and are valid, so the
+	// copy = best-effort only (a transport failure must not fail the run).
+	if err := guest.CopyFromGuest(verifyCtx, guestOpts, "/tmp/feralos-screens", filepath.Join(cfg.RunDir, "screens"), true); err == nil {
+		_, _ = guest.OutputOK(verifyCtx, guestOpts, "rm -rf /tmp/feralos-screens")
+	}
+
 	if storageCheck, ok := result.Checks["storage_layout"]; ok {
 		isRaid1 := hasHealthyBtrfsRaid1Layout(storageCheck.Detail)
 		isSingle := hasHealthyBtrfsSingleLayout(storageCheck.Detail)
