@@ -35,12 +35,20 @@ func SetupNiriAshell(conf *config.Config) error {
 			// the XDG default applications (owner directive: every installed
 			// app gets its default role — dsctl expands a role into the
 			// standard MIME set and writes ~/.config/mimeapps.list with an
-			// automatic backup). Only the roles with an installed app are
-			// set: files = COSMIC Files, editor = COSMIC Text Editor. No
-			// browser/mail/image/video/audio/pdf app exists in the DE yet —
-			// add a pair here when one lands.
+			// automatic backup). ALL EIGHT roles have an app: browser =
+			// Waterfox, mail = Thunderbird, files = COSMIC Files, image =
+			// Oculante, video/audio = Aurora Media Player, pdf = Okular,
+			// editor = COSMIC Text Editor (the Flatpak ids work since
+			// desktop-settings 0.68.0 — the app discovery now follows the
+			// symlinked .desktop files in the Flatpak export dirs, issue #2).
 			for _, app := range []struct{ role, desktop string }{
+				{"browser", "net.waterfox.waterfox.desktop"},
+				{"mail", "org.mozilla.thunderbird.desktop"},
 				{"files", "com.system76.CosmicFiles.desktop"},
+				{"image", "io.github.woelper.Oculante.desktop"},
+				{"video", "io.github.daniacosta_dev.AuroraMediaPlayer.desktop"},
+				{"audio", "io.github.daniacosta_dev.AuroraMediaPlayer.desktop"},
+				{"pdf", "org.kde.okular.desktop"},
 				{"editor", "com.system76.CosmicEdit.desktop"},
 			} {
 				cmd := fmt.Sprintf("su -l %s -c 'dsctl apps set --role %s --desktop %s'", user, app.role, app.desktop)
