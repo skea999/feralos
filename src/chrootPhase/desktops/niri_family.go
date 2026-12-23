@@ -81,16 +81,20 @@ hotkey-overlay {
 
 	// session env via /etc/environment (pam_env). XDG_SESSION_DESKTOP stays
 	// "niri": portal resolution + the xdg-su wrapper match on it.
-	// XDG_CURRENT_DESKTOP = the PORTAL lever: the gtk/gnome .portal files
-	// declare UseIn=gnome, so without a matching element xdg-desktop-portal
-	// finds no candidate for the gtk-served interfaces and logs a
-	// "last-resort fallback" WARNING per interface (12× per session, run
-	// 2026-12-23T00-32-57Z). The "gnome" element makes those portals
-	// available, niri-portals.conf then resolves every interface cleanly,
-	// and "wlroots" keeps xdg-desktop-portal-wlr (Screenshot/ScreenCast)
-	// usable. Live-proven on the target: 12 warnings → 0.
+	// XDG_CURRENT_DESKTOP = the PORTAL lever: WITHOUT it xdg-desktop-portal
+	// reads NO portals conf (niri-portals.conf is keyed on this variable)
+	// and falls back per interface with a WARNING each — 12× per session
+	// (run 2026-12-23T00-32-57Z target). ANY value makes it read our
+	// /etc/xdg-desktop-portal/niri-portals.conf, whose [preferred] resolves
+	// every interface: default=gnome;gtk → the gnome portal = our EMPTY
+	// shadow package (no .portal file, skipped) → gtk = chosen.
+	// "wlroots" keeps xdg-desktop-portal-wlr (Screenshot/ScreenCast)
+	// available to the session. Live-proven on the target: no-CURRENT = 12
+	// warnings; niri, niri:wlroots, niri:gnome:wlroots = 0 — the "gnome"
+	// element dropped as pointless (a fake "gnome" identity would flip apps
+	// into GNOME mode for nothing).
 	environmentFile := fmt.Sprintf(`XDG_SESSION_DESKTOP=niri
-XDG_CURRENT_DESKTOP=niri:gnome:wlroots
+XDG_CURRENT_DESKTOP=niri:wlroots
 XDG_DATA_DIRS=/home/%s/.local/share/flatpak/exports/share:/var/lib/flatpak/exports/share:/usr/local/share:/usr/share:/home/%s/.nix-profile/share
 `, u.UserName, u.UserName)
 	if err := writeFile(chroot, "/etc/environment", environmentFile); err != nil {
