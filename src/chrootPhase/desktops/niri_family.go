@@ -79,9 +79,18 @@ hotkey-overlay {
 		fmt.Printf("[WARNING] Failed to list login-shell in /etc/shells: %v\n", err)
 	}
 
-	// session env via /etc/environment (pam_env). XDG_*_DESKTOP stays
+	// session env via /etc/environment (pam_env). XDG_SESSION_DESKTOP stays
 	// "niri": portal resolution + the xdg-su wrapper match on it.
+	// XDG_CURRENT_DESKTOP = the PORTAL lever: the gtk/gnome .portal files
+	// declare UseIn=gnome, so without a matching element xdg-desktop-portal
+	// finds no candidate for the gtk-served interfaces and logs a
+	// "last-resort fallback" WARNING per interface (12× per session, run
+	// 2026-12-23T00-32-57Z). The "gnome" element makes those portals
+	// available, niri-portals.conf then resolves every interface cleanly,
+	// and "wlroots" keeps xdg-desktop-portal-wlr (Screenshot/ScreenCast)
+	// usable. Live-proven on the target: 12 warnings → 0.
 	environmentFile := fmt.Sprintf(`XDG_SESSION_DESKTOP=niri
+XDG_CURRENT_DESKTOP=niri:gnome:wlroots
 XDG_DATA_DIRS=/home/%s/.local/share/flatpak/exports/share:/var/lib/flatpak/exports/share:/usr/local/share:/usr/share:/home/%s/.nix-profile/share
 `, u.UserName, u.UserName)
 	if err := writeFile(chroot, "/etc/environment", environmentFile); err != nil {

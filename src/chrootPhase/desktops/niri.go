@@ -74,8 +74,13 @@ hotkey-overlay {
 	// session: upstream /usr/bin/niri-session unmodified (login-shell proxy
 	// skips its bash re-exec; turnstile starts the user dinit, `dinitctl
 	// --user start niri` starts the compositor). Session env via
-	// /etc/environment (pam_env).
+	// /etc/environment (pam_env). XDG_CURRENT_DESKTOP = the PORTAL lever
+	// (the gtk/gnome .portal files declare UseIn=gnome; without a matching
+	// element xdg-desktop-portal logs a last-resort fallback WARNING per
+	// interface — 12× per session; live-proven 12 → 0 with this line, run
+	// 2026-12-23T00-32-57Z target).
 	environmentFile := fmt.Sprintf(`XDG_SESSION_DESKTOP=niri
+XDG_CURRENT_DESKTOP=niri:gnome:wlroots
 XDG_DATA_DIRS=/home/%s/.local/share/flatpak/exports/share:/var/lib/flatpak/exports/share:/usr/local/share:/usr/share:/home/%s/.nix-profile/share
 `, u.UserName, u.UserName)
 	if err := writeFile(chroot, "/etc/environment", environmentFile); err != nil {
