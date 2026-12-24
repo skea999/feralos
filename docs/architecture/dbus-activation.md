@@ -125,11 +125,11 @@ environment.
    greeter compositor is greetd-spawned directly, never a dinit service (run
    2026-12-24T00-11-32Z: `waits-for = niri` on the wlr portal unit →
    `/var/log/dinit/greeter/niri.log` "error initializing the TTY backend ...
-   Function not implemented (os error 38)"). Compositor ordering = the session
-   wrapper's bounded resolve of the bare `wayland-<n>` socket (the
-   `xdg-desktop-portal-gtk-session` / `xdg-desktop-portal-wlr-session`
-   pattern) — compositor-agnostic, works greeter and user, wayland-0 and
-   wayland-1.
+   Function not implemented (os error 38)"). Compositor ordering is a
+   per-package choice: the gtk portal ships a bounded-resolve session
+   wrapper (`xdg-desktop-portal-gtk-session`); the wlr portal ships direct
+   exec per owner decision (2026-12-24) — the greeter's transient
+   "failed to connect to display" errors are accepted and ungated.
 3. aports: ship the override `.service` file in
    `/usr/share/dinit/dbus-system-services/` (system bus) or
    `/usr/share/dinit/dbus-services/` (session bus) — **never** in
