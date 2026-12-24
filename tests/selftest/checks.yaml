@@ -1259,6 +1259,25 @@ checks:
     cmd: |
       out=$(su -l {{user}} -s /bin/sh -c 'feralos-update --count' 2>/dev/null) || { echo "FAIL: feralos-update --count exit nonzero"; exit 1; }; case "$out" in ''|*[!0-9]*) echo "FAIL: non-numeric count: $out"; exit 1;; esac; echo "feralos-update --count = $out upgradable"
 
+  # xdg_defaults: the default applications — ALL 14 MIME entries written by
+  # the installer (dsctl apps set ×8 roles, niri_ashell.go postUserSetup;
+  # the role→MIME mapping = desktop-settings-model `ROLES`, desktop-settings
+  # 0.68.0). The file = ~/.config/mimeapps.list [Default Applications]. ANY
+  # missing entry = the installer defaults failed silently: run 00-11-32Z —
+  # the theming config read (0640) failed 3× and the early return from
+  # postUserSetup skipped ALL the defaults, invisible to every check until
+  # this one (0 `dsctl apps set` calls in installer.log, no mimeapps check).
+  - name: xdg_defaults
+    when: {desktopEnvironment: niriAshell}
+    cmd: |
+      f=/home/{{user}}/.config/mimeapps.list
+      test -f "$f" || { echo "FAIL: $f missing"; exit 1; }
+      fail=0
+      for pair in "x-scheme-handler/http=net.waterfox.waterfox.desktop" "x-scheme-handler/https=net.waterfox.waterfox.desktop" "text/html=net.waterfox.waterfox.desktop" "x-scheme-handler/mailto=org.mozilla.thunderbird.desktop" "inode/directory=com.system76.CosmicFiles.desktop" "image/png=io.github.woelper.Oculante.desktop" "image/jpeg=io.github.woelper.Oculante.desktop" "image/webp=io.github.woelper.Oculante.desktop" "video/mp4=io.github.daniacosta_dev.AuroraMediaPlayer.desktop" "video/x-matroska=io.github.daniacosta_dev.AuroraMediaPlayer.desktop" "audio/mpeg=io.github.daniacosta_dev.AuroraMediaPlayer.desktop" "audio/ogg=io.github.daniacosta_dev.AuroraMediaPlayer.desktop" "application/pdf=org.kde.okular.desktop" "text/plain=com.system76.CosmicEdit.desktop"; do
+        grep -qF "$pair" "$f" || { echo "FAIL: $f missing $pair"; fail=1; }
+      done
+      [ $fail -eq 0 ] && echo "xdg defaults OK (all 14 MIME entries in $f)" || exit 1
+
   # dbus_probe_system / dbus_probe_session (the merged dbusprobe,
   # type: dbus-probe) live at the TOP of this file (migrated first).
 
