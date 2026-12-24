@@ -28,19 +28,12 @@ func SetupNiriAshell(conf *config.Config) error {
 		// layout drops the minimize button (owner 2026-12-21). Runs as
 		// the USER: the targets = the user's home configs.
 		postUserSetup: func(chroot string, user string) error {
-			cmd := "su -l " + user + " -c 'dsctl theming apply --no-minimize'"
-			if _, err := shell.ExecuteCmd(chroot, cmd); err != nil {
-				return fmt.Errorf("dsctl theming apply (%s): %w", user, err)
-			}
-			// the XDG default applications (owner directive: every installed
-			// app gets its default role — dsctl expands a role into the
-			// standard MIME set and writes ~/.config/mimeapps.list with an
-			// automatic backup). ALL EIGHT roles have an app: browser =
-			// Waterfox, mail = Thunderbird, files = COSMIC Files, image =
-			// Oculante, video/audio = Aurora Media Player, pdf = Okular,
-			// editor = COSMIC Text Editor (the Flatpak ids work since
-			// desktop-settings 0.68.0 — the app discovery now follows the
-			// symlinked .desktop files in the Flatpak export dirs, issue #2).
+			// ORDER MATTERS: the XDG defaults FIRST, the theming LAST. The
+			// theming reads /etc/desktop-settings/config.yaml AS THE USER and
+			// any failure there must not mask the default applications (run
+			// 00-11-32Z: the 0640 config denied the theming read 3×, the
+			// early return skipped ALL EIGHT defaults silently — the
+			// mimeapps.list was never written and no check caught it).
 			for _, app := range []struct{ role, desktop string }{
 				{"browser", "net.waterfox.waterfox.desktop"},
 				{"mail", "org.mozilla.thunderbird.desktop"},
@@ -55,6 +48,10 @@ func SetupNiriAshell(conf *config.Config) error {
 				if _, err := shell.ExecuteCmd(chroot, cmd); err != nil {
 					return fmt.Errorf("dsctl apps set %s (%s): %w", app.role, user, err)
 				}
+			}
+			cmd := "su -l " + user + " -c 'dsctl theming apply --no-minimize'"
+			if _, err := shell.ExecuteCmd(chroot, cmd); err != nil {
+				return fmt.Errorf("dsctl theming apply (%s): %w", user, err)
 			}
 			return nil
 		},
