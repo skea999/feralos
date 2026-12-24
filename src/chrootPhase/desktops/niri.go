@@ -81,12 +81,23 @@ hotkey-overlay {
 	// on the 2026-12-23T00-32-57Z target: no-CURRENT = 12, any value = 0).
 	// niri:wlroots = the honest minimal pair (the wlr portal stays
 	// available for Screenshot/ScreenCast; no fake "gnome" identity).
-	environmentFile := fmt.Sprintf(`XDG_SESSION_DESKTOP=niri
+	//
+	// XDG_DATA_DIRS stays OUT of /etc/environment — see niri_family.go for
+	// the full WHY (greeter dbus-daemon scanned the PRIMARY USER's flatpak
+	// exports via the shared /etc/environment: inotify EACCES + isolation
+	// leak, run 2026-12-24T00-42-55Z). The per-user channel =
+	// /etc/security/pam_env.conf; the compositor config environment block
+	// keeps the same value for the graphical session itself.
+	environmentFile := `XDG_SESSION_DESKTOP=niri
 XDG_CURRENT_DESKTOP=niri:wlroots
-XDG_DATA_DIRS=/home/%s/.local/share/flatpak/exports/share:/var/lib/flatpak/exports/share:/usr/local/share:/usr/share:/home/%s/.nix-profile/share
-`, u.UserName, u.UserName)
+`
 	if err := writeFile(chroot, "/etc/environment", environmentFile); err != nil {
 		return fmt.Errorf("write /etc/environment: %w", err)
+	}
+	pamEnvLine := fmt.Sprintf("%s XDG_DATA_DIRS DEFAULT=/home/%s/.local/share/flatpak/exports/share:/var/lib/flatpak/exports/share:/usr/local/share:/usr/share:/home/%s/.nix-profile/share",
+		u.UserName, u.UserName, u.UserName)
+	if err := shell.WriteFileAppend(chroot, "/etc/security/pam_env.conf", []byte(pamEnvLine+"\n"), 0644); err != nil {
+		return fmt.Errorf("append /etc/security/pam_env.conf: %w", err)
 	}
 
 	// portals: NO per-user conf anymore — the ADMIN-path conf ships in

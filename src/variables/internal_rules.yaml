@@ -379,10 +379,16 @@ maintenanceCron:
   scrub: "30 3 * * 0"
   snapshots: "0 2 * * *"
 
-# /etc/security/limits.conf nofile values (users.go setupLimits).
+# /etc/security/limits.conf values (users.go setupLimits). memlock: oo7-daemon
+# mlocks its secret pages (secrets must NEVER reach swap) — the default
+# RLIMIT_MEMLOCK is too low, mlock failed with ENOMEM in BOTH the greeter and
+# the user session (run 2026-12-24T00-42-55Z secrets.log). Applied for the
+# primary user AND the greeter (both run oo7); NO wildcard — remote sessions
+# keep the default.
 limits:
   nofileDefault: 100000
   nofileUser: 524288
+  memlock: "unlimited"
 
 # Nix pins consumed by features/nix.go under enableNix: the stable channel
 # and the flake registry ref (system-wide /etc/nix/registry.json + user

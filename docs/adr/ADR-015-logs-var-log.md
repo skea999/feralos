@@ -1,6 +1,6 @@
 # ADR-015 — All Logs Under /var/log
 
-**Status:** Accepted (user directive 2026-12-03)
+**Status:** Accepted (user directive 2026-12-03) — AMENDED 2026-12-24: one exception for userspace daemon self-logs
 **Date:** 2026-12-03
 
 ## Context
@@ -31,3 +31,23 @@ Before this ADR, FeralOS logs were scattered across four homes:
 - Central ops: one `ls /var/log/dinit/*/` covers every user service; logrotate handles the retention.
 - The `$USER` dependency is load-bearing: if turnstile ever drops `USER=` from the spawn env, every user service fails loudly ("opening log file") — the harness session checks catch it on the next run (fail-visible by design).
 - dinit does NOT mkdir the logfile parent — a missing `/var/log/dinit/$USER` fails the unit; both known users (primary + greeter) get their dirs at install/package time.
+
+## Amendment 2026-12-24 — userspace daemon self-logs stay user-owned
+
+**Exception (owner directive): a daemon's OWN dropped-events log, written by the
+daemon as the session user, lives in the user state dir, NOT `/var/log`.**
+`log-notify`'s `dropped_log` was pinned to `/var/log/log-notify.log` — the user
+service could never create it (`/var/log` not user-writable → EACCES) and every
+dropped event fell back to stderr (run 2026-12-24T00-42-55Z). The line is
+REMOVED upstream (skea999/log-notify `14b22d9`); the daemon's default resolver
+lands on `$XDG_STATE_HOME/log-notify/dropped.log` →
+`~/.local/state/log-notify/dropped.log`.
+
+The ADR-015 scope is unchanged for everything else: dinit-captured unit logs
+still go to `/var/log/dinit/$USER/` (that channel WORKS — dinit, running under
+turnstile, holds the fd the installer pre-created), as do the greeter and
+launcher logs. The dividing line: logs the INSTALLER or dinit provisions under
+`/var/log` = yes; files a userspace daemon must CREATE ITSELF at runtime = its
+own state dir. Pre-creating a `/var/log` file for every userspace daemon would
+re-introduce the `ensureSessionLogs` churn for each new daemon — not scalable
+and unnecessary once the daemon defaults to user-writable state.

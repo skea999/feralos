@@ -153,10 +153,11 @@ type MaintenanceCronRules struct {
 	Snapshots string `yaml:"snapshots"`
 }
 
-// LimitsRules are the /etc/security/limits.conf nofile values.
+// LimitsRules are the /etc/security/limits.conf values.
 type LimitsRules struct {
-	NoFileDefault int `yaml:"nofileDefault"`
-	NoFileUser    int `yaml:"nofileUser"`
+	NoFileDefault int    `yaml:"nofileDefault"`
+	NoFileUser    int    `yaml:"nofileUser"`
+	Memlock       string `yaml:"memlock"`
 }
 
 // NixRules pins the stable channel + flake registry ref.
@@ -383,6 +384,9 @@ func validateInternalRules(i *InternalRules) error {
 	}
 	if i.Limits.NoFileDefault == 0 || i.Limits.NoFileUser == 0 {
 		return fmt.Errorf("internal_rules: limits.nofileDefault and limits.nofileUser are required (limits.conf)")
+	}
+	if i.Limits.Memlock == "" {
+		return fmt.Errorf("internal_rules: limits.memlock is required (limits.conf — oo7-daemon mlocks its secret pages)")
 	}
 	if i.BoosterConfig.Compression == "" || i.BoosterConfig.ExtraFiles == "" || i.BoosterConfig.MountTimeout == "" {
 		return fmt.Errorf("internal_rules: boosterConfig compression/extraFiles/mountTimeout are required (booster.yaml)")

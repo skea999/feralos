@@ -181,16 +181,27 @@ func setupLimits(chroot string, u *config.UserVariables, limits config.LimitsRul
 	if _, err := shell.ExecuteCmdArgs(chroot, "mkdir", "-p", "/etc/security"); err != nil {
 		fmt.Printf("[WARNING] Failed to create /etc/security: %v\n", err)
 	}
+	// memlock = the oo7 secret-pages lock (secrets must NEVER reach swap):
+	// entries for the primary user AND the greeter (both run oo7-daemon),
+	// NO wildcard — remote sessions keep the default rlimit. See the
+	// internal_rules limits comment for the run that proved the need.
 	limitsContent := fmt.Sprintf(`* hard nofile %d
 * soft nofile %d
 root hard nofile %d
 root soft nofile %d
 %s hard nofile %d
-%s soft nofile %d`,
+%s soft nofile %d
+%s hard memlock %s
+%s soft memlock %s
+greeter hard memlock %s
+greeter soft memlock %s`,
 		limits.NoFileDefault, limits.NoFileDefault,
 		limits.NoFileDefault, limits.NoFileDefault,
 		u.UserName, limits.NoFileUser,
-		u.UserName, limits.NoFileUser)
+		u.UserName, limits.NoFileUser,
+		u.UserName, limits.Memlock,
+		u.UserName, limits.Memlock,
+		limits.Memlock, limits.Memlock)
 	if err := shell.WriteFile(chroot, "/etc/security/limits.conf", []byte(limitsContent+"\n"), 0644); err != nil {
 		return fmt.Errorf("failed to write limits.conf: %w", err)
 	}

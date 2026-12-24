@@ -123,6 +123,9 @@ func TestRulesCarryRequiredTunables(t *testing.T) {
 	if i.Limits.NoFileDefault == 0 || i.Limits.NoFileUser == 0 {
 		t.Error("limits.nofileDefault/nofileUser are empty/zero (limits.conf)")
 	}
+	if i.Limits.Memlock == "" {
+		t.Error("limits.memlock is empty (limits.conf — oo7-daemon mlocks its secret pages)")
+	}
 	if i.BoosterConfig.Compression == "" || i.BoosterConfig.ExtraFiles == "" || i.BoosterConfig.MountTimeout == "" {
 		t.Error("boosterConfig compression/extraFiles/mountTimeout are empty (/etc/booster.yaml)")
 	}

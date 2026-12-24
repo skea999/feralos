@@ -93,12 +93,27 @@ hotkey-overlay {
 	// warnings; niri, niri:wlroots, niri:gnome:wlroots = 0 — the "gnome"
 	// element dropped as pointless (a fake "gnome" identity would flip apps
 	// into GNOME mode for nothing).
-	environmentFile := fmt.Sprintf(`XDG_SESSION_DESKTOP=niri
+	//
+	// XDG_DATA_DIRS stays OUT of /etc/environment: it carries the PRIMARY
+	// USER's home paths, and /etc/environment feeds EVERY pam_env session —
+	// the greeter included. The greeter's dbus-daemon then scans
+	// /home/<user>/.local/share/flatpak/exports/share/dbus-1/services and
+	// dies on inotify EACCES (run 2026-12-24T00-42-55Z), and the greeter
+	// session could see the user's flatpak exports at all (isolation).
+	// The per-user channel = /etc/security/pam_env.conf below (pam_env
+	// applies the line only for that login); the compositor config
+	// environment block keeps the same value as a belt-and-suspenders for
+	// the graphical session itself.
+	environmentFile := `XDG_SESSION_DESKTOP=niri
 XDG_CURRENT_DESKTOP=niri:wlroots
-XDG_DATA_DIRS=/home/%s/.local/share/flatpak/exports/share:/var/lib/flatpak/exports/share:/usr/local/share:/usr/share:/home/%s/.nix-profile/share
-`, u.UserName, u.UserName)
+`
 	if err := writeFile(chroot, "/etc/environment", environmentFile); err != nil {
 		return fmt.Errorf("write /etc/environment: %w", err)
+	}
+	pamEnvLine := fmt.Sprintf("%s XDG_DATA_DIRS DEFAULT=/home/%s/.local/share/flatpak/exports/share:/var/lib/flatpak/exports/share:/usr/local/share:/usr/share:/home/%s/.nix-profile/share",
+		u.UserName, u.UserName, u.UserName)
+	if err := shell.WriteFileAppend(chroot, "/etc/security/pam_env.conf", []byte(pamEnvLine+"\n"), 0644); err != nil {
+		return fmt.Errorf("append /etc/security/pam_env.conf: %w", err)
 	}
 
 	// portals: the ADMIN-path override ships in v.configPkg
