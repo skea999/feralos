@@ -29,11 +29,13 @@ func SetupNiriAshell(conf *config.Config) error {
 		// the USER: the targets = the user's home configs.
 		postUserSetup: func(chroot string, user string) error {
 			// ORDER MATTERS: the XDG defaults FIRST, the theming LAST. The
-			// theming reads /etc/desktop-settings/config.yaml AS THE USER and
-			// any failure there must not mask the default applications (run
-			// 00-11-32Z: the 0640 config denied the theming read 3×, the
-			// early return skipped ALL EIGHT defaults silently — the
-			// mimeapps.list was never written and no check caught it).
+			// theming runs AS THE USER and any failure there must not mask
+			// the default applications (run 00-11-32Z: the 0640 config
+			// denied the theming read 3×, the early return skipped ALL
+			// EIGHT defaults silently — the mimeapps.list was never written
+			// and no check caught it). 0.69.0 moved the feature config to
+			// $HOME/.config/desktop-settings/config.yaml (user-owned by
+			// construction — the /etc 0640/0644 era is gone).
 			for _, app := range []struct{ role, desktop string }{
 				{"browser", "net.waterfox.waterfox.desktop"},
 				{"mail", "org.mozilla.thunderbird.desktop"},
