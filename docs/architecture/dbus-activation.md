@@ -116,7 +116,20 @@ environment.
    system services we boot-enable, the canonical bus name for dbus-activated
    on-demand services (system) and for all user services (`+.user`; ADR-008
    wrapper+config for daemons with configuration; `depends-on = dbus` like the
-   other bus daemons).
+   other bus daemons). For USER services that need the compositor display
+   (portal backends, bars, launchers): **NEVER reference the compositor
+   service from the unit graph** (`waits-for` / `depends-on` = `niri` etc.).
+   dinit `waits-for` AUTO-STARTS the waited-for service (DINIT-SERVICE(5):
+   "Starting this service will automatically start the named service"), so any
+   such reference spawns a SECOND compositor in the greeter session — the
+   greeter compositor is greetd-spawned directly, never a dinit service (run
+   2026-12-24T00-11-32Z: `waits-for = niri` on the wlr portal unit →
+   `/var/log/dinit/greeter/niri.log` "error initializing the TTY backend ...
+   Function not implemented (os error 38)"). Compositor ordering = the session
+   wrapper's bounded resolve of the bare `wayland-<n>` socket (the
+   `xdg-desktop-portal-gtk-session` / `xdg-desktop-portal-wlr-session`
+   pattern) — compositor-agnostic, works greeter and user, wayland-0 and
+   wayland-1.
 3. aports: ship the override `.service` file in
    `/usr/share/dinit/dbus-system-services/` (system bus) or
    `/usr/share/dinit/dbus-services/` (session bus) — **never** in
