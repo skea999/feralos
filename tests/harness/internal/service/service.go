@@ -2729,6 +2729,7 @@ tail -5 /var/log/greetd-session.log 2>/dev/null | cut -c1-160
 		swapExpected := cfg.EnableSwap || cfg.DiskLayout == layoutBtrfsStandardServer
 		hasActiveSwap := strings.Contains(swapCheck.Detail, "/swap/swapfile") ||
 			strings.Contains(swapCheck.Detail, "/dev/mapper/swap-") ||
+			strings.Contains(swapCheck.Detail, "/dev/dm-") ||
 			strings.Contains(swapCheck.Detail, "/dev/zram")
 		if swapExpected && !hasActiveSwap {
 			swapCheck.Pass = false
