@@ -94,26 +94,24 @@ hotkey-overlay {
 	// element dropped as pointless (a fake "gnome" identity would flip apps
 	// into GNOME mode for nothing).
 	//
-	// XDG_DATA_DIRS stays OUT of /etc/environment: it carries the PRIMARY
-	// USER's home paths, and /etc/environment feeds EVERY pam_env session —
-	// the greeter included. The greeter's dbus-daemon then scans
-	// /home/<user>/.local/share/flatpak/exports/share/dbus-1/services and
-	// dies on inotify EACCES (run 2026-12-24T00-42-55Z), and the greeter
-	// session could see the user's flatpak exports at all (isolation).
-	// The per-user channel = /etc/security/pam_env.conf below (pam_env
-	// applies the line only for that login); the compositor config
-	// environment block keeps the same value as a belt-and-suspenders for
-	// the graphical session itself.
+	// XDG_DATA_DIRS = TWO-LAYER split, NO /etc/security/pam_env.conf (see
+	// niri.go for the full WHY + the pam_setcred ABORT bisect). (1)
+	// /etc/environment = the SHARED home-free value (system flatpak exports
+	// + local + usr — greeter-safe: its dbus-daemon scans the servicedirs
+	// with this env and the list can never EACCES — the old leak had the
+	// PRIMARY USER's home paths, run 2026-12-24T00-42-55Z). (2) the USER's
+	// home additions (~/.local/share/flatpak/exports/share +
+	// ~/.nix-profile/share) enter ONLY the graphical session through the
+	// compositor config environment block: niri --session imports the
+	// compositor env into the dinit manager AND D-Bus, and niri-session
+	// refreshes the activation env — every session service sees the full
+	// list while the GREETER never does.
 	environmentFile := `XDG_SESSION_DESKTOP=niri
 XDG_CURRENT_DESKTOP=niri:wlroots
+XDG_DATA_DIRS=/var/lib/flatpak/exports/share:/usr/local/share:/usr/share
 `
 	if err := writeFile(chroot, "/etc/environment", environmentFile); err != nil {
 		return fmt.Errorf("write /etc/environment: %w", err)
-	}
-	pamEnvLine := fmt.Sprintf("%s XDG_DATA_DIRS DEFAULT=/home/%s/.local/share/flatpak/exports/share:/var/lib/flatpak/exports/share:/usr/local/share:/usr/share:/home/%s/.nix-profile/share",
-		u.UserName, u.UserName, u.UserName)
-	if err := shell.WriteFileAppend(chroot, "/etc/security/pam_env.conf", []byte(pamEnvLine+"\n"), 0644); err != nil {
-		return fmt.Errorf("append /etc/security/pam_env.conf: %w", err)
 	}
 
 	// portals: the ADMIN-path override ships in v.configPkg

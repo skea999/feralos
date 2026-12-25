@@ -82,22 +82,34 @@ hotkey-overlay {
 	// niri:wlroots = the honest minimal pair (the wlr portal stays
 	// available for Screenshot/ScreenCast; no fake "gnome" identity).
 	//
-	// XDG_DATA_DIRS stays OUT of /etc/environment — see niri_family.go for
-	// the full WHY (greeter dbus-daemon scanned the PRIMARY USER's flatpak
-	// exports via the shared /etc/environment: inotify EACCES + isolation
-	// leak, run 2026-12-24T00-42-55Z). The per-user channel =
-	// /etc/security/pam_env.conf; the compositor config environment block
-	// keeps the same value for the graphical session itself.
+	// XDG_DATA_DIRS = TWO-LAYER split, NO /etc/security/pam_env.conf:
+	// (1) /etc/environment carries the SHARED, home-free value (system
+	// flatpak exports + local + usr — the greeter session needs exactly
+	// this: its dbus-daemon scans the servicedirs with the pam_env env,
+	// and the home-free list can never EACCES — the old leak had the
+	// PRIMARY USER's home paths here, run 2026-12-24T00-42-55Z inotify
+	// EACCES + isolation leak). (2) the USER's home additions
+	// (~/.local/share/flatpak/exports/share + ~/.nix-profile/share) enter
+	// ONLY the graphical session through the compositor config environment
+	// block below: niri --session imports the compositor env into the
+	// dinit manager AND D-Bus (niri Getting-Started), and niri-session
+	// refreshes the activation env (dbus-update-activation-environment) —
+	// so every session service sees the full list while the GREETER never
+	// does.
+	//
+	// NEVER create /etc/security/pam_env.conf: Alpine base-auth = `auth
+	// required pam_env.so`, and with that file PRESENT the greeter's
+	// pam_setcred returns PAM_ABORT at first boot → greetd "restarting too
+	// quickly" → NO session at all (harness run 2026-12-25T00-30-11Z,
+	// 7/10; root-caused by boot bisect on the debug_run target
+	// 2026-12-25: file present = abort ×4, file absent = clean boot, same
+	// content targeting another user, same limits).
 	environmentFile := `XDG_SESSION_DESKTOP=niri
 XDG_CURRENT_DESKTOP=niri:wlroots
+XDG_DATA_DIRS=/var/lib/flatpak/exports/share:/usr/local/share:/usr/share
 `
 	if err := writeFile(chroot, "/etc/environment", environmentFile); err != nil {
 		return fmt.Errorf("write /etc/environment: %w", err)
-	}
-	pamEnvLine := fmt.Sprintf("%s XDG_DATA_DIRS DEFAULT=/home/%s/.local/share/flatpak/exports/share:/var/lib/flatpak/exports/share:/usr/local/share:/usr/share:/home/%s/.nix-profile/share",
-		u.UserName, u.UserName, u.UserName)
-	if err := shell.WriteFileAppend(chroot, "/etc/security/pam_env.conf", []byte(pamEnvLine+"\n"), 0644); err != nil {
-		return fmt.Errorf("append /etc/security/pam_env.conf: %w", err)
 	}
 
 	// portals: NO per-user conf anymore — the ADMIN-path conf ships in
