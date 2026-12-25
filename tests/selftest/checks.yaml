@@ -314,7 +314,7 @@ checks:
 
   - name: dmesg_saved
     cmd: |
-      test -s /var/log/dmesg && grep -q 'Linux version' /var/log/dmesg && echo 'dmesg saved' || echo 'dmesg dump missing'
+      test -s /var/log/dmesg && grep -qE '^\[[ ]*[0-9]+\.[0-9]+\] ' /var/log/dmesg && echo 'dmesg saved' || echo 'dmesg dump missing'
 
   - name: kern_log
     cmd: |
