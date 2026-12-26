@@ -3328,7 +3328,7 @@ func writeHarnessVariables(cfg *RunConfig, keyPair guest.KeyPair, outputPath, al
   enableFlatpak: %s
   enableSwap: %s
   swapSize: "%s"
-  enableDebug: true
+  enableDebug: %s
   # the flathub caching mirror (the harness runner; empty = live flathub) —
   # the flatpak equivalent of the apk cache; SetupFlatpak repoints the
   # remote here
@@ -3368,6 +3368,7 @@ func writeHarnessVariables(cfg *RunConfig, keyPair guest.KeyPair, outputPath, al
 		yn(cfg.EnableNix),
 		yn(cfg.EnableFlatpak),
 		yn(cfg.EnableSwap),
+		yn(cfg.EnableDebug),
 		cfg.SwapSize,
 		cfg.FlathubMirror,
 		yn(cfg.EnablePodman),
