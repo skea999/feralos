@@ -142,18 +142,40 @@ func ensureOO7PamLines(chroot string) error {
 // line is missing entirely. No shell appends in the normal path (user
 // directive 2026-11-28).
 func ensureSecretsLogLevel(chroot string, enableDebug bool) error {
-	const path = "/etc/dinit.d/config/secrets.conf"
-	const active = "RUST_LOG=info"
-	const commented = "#RUST_LOG=info"
+	return ensureRustLogLevel(chroot, "/etc/dinit.d/config/secrets.conf", enableDebug)
+}
+
+// ensureVeilaLogLevel = the same gating for the Veila lock daemon (the
+// veila-session package ships /etc/dinit.d/config/veila.conf; both
+// niri-family DEs run veilad through the veila.user unit).
+func ensureVeilaLogLevel(chroot string, enableDebug bool) error {
+	return ensureRustLogLevel(chroot, "/etc/dinit.d/config/veila.conf", enableDebug)
+}
+
+// ensureAshellLogLevel = the same gating for the Ashell bar (the
+// ashell-session package ships /etc/dinit.d/config/ashell.conf;
+// niriAshell only).
+func ensureAshellLogLevel(chroot string, enableDebug bool) error {
+	return ensureRustLogLevel(chroot, "/etc/dinit.d/config/ashell.conf", enableDebug)
+}
+
+// ensureRustLogLevel flips the shipped RUST_LOG line in an ADR-008 daemon
+// config between WARN (non-debug: the daemon logs warn/error only — every
+// shipped config defaults to warn) and INFO (enableDebug: the verbose
+// delivery/debug lines the harness runtime proofs grep). Idempotent seds;
+// an unrecognised shipped value = left alone (loud in the note, never
+// fatal — the package owns the default).
+func ensureRustLogLevel(chroot, path string, enableDebug bool) error {
+	const target = "RUST_LOG=info"
+	const shipped = "RUST_LOG=warn"
 	if enableDebug {
-		cmd := "if grep -qxF '" + commented + "' " + path + "; then sed -i 's|^" + commented + "|" + active + "|' " + path +
-			"; elif grep -qxF '" + active + "' " + path + "; then :; else printf '%s\\n' '" + active + "' >> " + path + "; fi"
+		cmd := "sed -i 's|^" + shipped + "$|" + target + "|' " + path
 		if _, err := shell.ExecuteCmd(chroot, cmd); err != nil {
 			return fmt.Errorf("enable RUST_LOG in %s: %w", path, err)
 		}
 		return nil
 	}
-	cmd := "grep -qxF '" + commented + "' " + path + " || sed -i 's|^" + active + "|" + commented + "|' " + path
+	cmd := "sed -i 's|^" + target + "$|" + shipped + "|' " + path
 	if _, err := shell.ExecuteCmd(chroot, cmd); err != nil {
 		return fmt.Errorf("disable RUST_LOG in %s: %w", path, err)
 	}

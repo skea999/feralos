@@ -230,6 +230,11 @@ environment {
 	if err := ensureSecretsLogLevel(chroot, u.EnableDebug); err != nil {
 		fmt.Printf("[WARNING] Failed to set RUST_LOG for the oo7 daemon: %v\n", err)
 	}
+	// veilad (both niri-family DEs run the veila lock chain): the same
+	// gating — WARN in non-debug, INFO under enableDebug.
+	if err := ensureVeilaLogLevel(chroot, u.EnableDebug); err != nil {
+		fmt.Printf("[WARNING] Failed to set RUST_LOG for the veilad daemon: %v\n", err)
+	}
 
 	// 12. turnstiled enablement is RULES-DRIVEN: the DE `services` map
 	// carries "turnstiled": "default" (internal_rules.yaml) — services.go

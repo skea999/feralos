@@ -28,6 +28,11 @@ func SetupNiriAshell(conf *config.Config) error {
 		// layout drops the minimize button (owner 2026-12-21). Runs as
 		// the USER: the targets = the user's home configs.
 		postUserSetup: func(chroot string, user string) error {
+			// Ashell (niriAshell only): the same daemon-log gating as the
+			// oo7/veila configs — WARN in non-debug, INFO under enableDebug.
+			if err := ensureAshellLogLevel(chroot, conf.User.EnableDebug); err != nil {
+				fmt.Printf("[WARNING] Failed to set RUST_LOG for the ashell bar: %v\n", err)
+			}
 			// ORDER MATTERS: the XDG defaults FIRST, the theming LAST. The
 			// theming runs AS THE USER and any failure there must not mask
 			// the default applications (run 00-11-32Z: the 0640 config
