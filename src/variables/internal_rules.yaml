@@ -790,3 +790,12 @@ baseModules:
   - virtio_net
   - virtio_blk
   - virtio_scsi
+  # the input/USB chain: the booster image = the LUKS passphrase keyboard
+  # at the initramfs (the kernel requests them — 'not present in the image'
+  # = no keyboard at the prompt, the boot waits forever; the nodebug boot
+  # stuck 3x/3, run 2026-12-26T03-16-21Z)
+  - xhci_pci
+  - evdev
+  - mousedev
+  - joydev
+  - iTCO_wdt
