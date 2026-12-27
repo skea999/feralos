@@ -103,10 +103,19 @@ func setupUserGroups(chroot string, u *config.UserVariables) {
 }
 
 // setupStandardGroups adds the user to the fixed group set from the rules
-// (internal_rules standardUserGroups — best-effort per group).
+// (internal_rules standardUserGroups — best-effort per group). A group that
+// no installed package provides (e.g. plugdev on a no-desktop/server install
+// without NetworkManager) is SKIPPED: adding the user to a missing group used
+// to retry 3x and log FAIL/CRITICAL/WARNING markers (log_errors failed the
+// minimal/server fixtures, run 2026-12-27T03-28-48Z).
 func setupStandardGroups(chroot string, u *config.UserVariables, groups []string) {
 	// 5. Add to standard groups
 	for _, group := range groups {
+		exists, _ := shell.ExecuteCmd(chroot, "getent group "+group+" >/dev/null 2>&1 && echo EXISTS || echo NOT_EXISTS")
+		if !strings.Contains(exists, "EXISTS") {
+			fmt.Printf("[INFO] Standard group %s not present on this install, skipping\n", group)
+			continue
+		}
 		if _, err := shell.ExecuteCmdArgs(chroot, "adduser", u.UserName, group); err != nil {
 			fmt.Printf("[WARNING] Failed to add %s to group %s: %v\n", u.UserName, group, err)
 		}
