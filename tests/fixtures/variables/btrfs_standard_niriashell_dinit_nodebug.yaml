@@ -50,6 +50,11 @@ variables:
   - kvm_amd
   - i2c_i801
   - efi_pstore
+  - xhci_pci
+  - evdev
+  - mousedev
+  - joydev
+  - iTCO_wdt
   - virtio_gpu
   - parport_pc
   - snd_pcsp
