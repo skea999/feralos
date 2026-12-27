@@ -192,6 +192,7 @@ func (server *Server) handleToolCall(ctx context.Context, req *request) *respons
 			EnableBaseSecurity:     boolArg(params.Arguments, "enableBaseSecurity", true),
 			EnableCompleteSecurity: boolArg(params.Arguments, "enableCompleteSecurity", true),
 			EnableHardening:        boolArg(params.Arguments, "enableHardening", false),
+			EnableAntivirus:        boolArg(params.Arguments, "enableAntivirus", false),
 			DiskSize:               stringArg(params.Arguments, "diskSize", "32G"),
 			AlpineMirror:           stringArg(params.Arguments, "alpineMirror", ""),
 			InstalledUser:          stringArg(params.Arguments, "installedUser", "skea"),

@@ -1,7 +1,7 @@
 package service
 
-// security_switch_test.go — table tests over the 8 (base, complete,
-// hardening) combinations for dinitExpectedServices and
+// security_switch_test.go — table tests over the 16 (base, complete,
+// hardening, antivirus) combinations for dinitExpectedServices and
 // openrcExpectedServices (issue #12: none of the security-switch branches
 // were ever exercised by a test). The buildSecurityStackChecks tests =
 // the checks.yaml membership (the builder retired 2026-12-13 — the checks
@@ -14,15 +14,16 @@ import (
 	"gopkg.in/yaml.v3"
 )
 
-// securityCombo = one (base, complete, hardening) combination.
+// securityCombo = one (base, complete, hardening, antivirus) combination.
 type securityCombo struct {
-	base     bool
-	complete bool
-	harden   bool
+	base      bool
+	complete  bool
+	harden    bool
+	antivirus bool
 }
 
 func (c securityCombo) name() string {
-	return "base=" + onOff(c.base) + " complete=" + onOff(c.complete) + " hardening=" + onOff(c.harden)
+	return "base=" + onOff(c.base) + " complete=" + onOff(c.complete) + " hardening=" + onOff(c.harden) + " antivirus=" + onOff(c.antivirus)
 }
 
 func onOff(b bool) string {
@@ -41,6 +42,7 @@ func cfgFor(c securityCombo) *VerifyConfig {
 		EnableBaseSecurity:     c.base,
 		EnableCompleteSecurity: c.complete,
 		EnableHardening:        c.harden,
+		EnableAntivirus:        c.antivirus,
 	}
 }
 
@@ -55,14 +57,22 @@ func contains(list []string, elem string) bool {
 }
 
 var allCombos = []securityCombo{
-	{false, false, false},
-	{true, false, false},
-	{false, true, false},
-	{true, true, false},
-	{false, false, true},
-	{true, false, true},
-	{false, true, true},
-	{true, true, true},
+	{false, false, false, false},
+	{true, false, false, false},
+	{false, true, false, false},
+	{true, true, false, false},
+	{false, false, true, false},
+	{true, false, true, false},
+	{false, true, true, false},
+	{true, true, true, false},
+	{false, false, false, true},
+	{true, false, false, true},
+	{false, true, false, true},
+	{true, true, false, true},
+	{false, false, true, true},
+	{true, false, true, true},
+	{false, true, true, true},
+	{true, true, true, true},
 }
 
 func TestDinitExpectedServicesSecuritySwitches(t *testing.T) {
@@ -87,6 +97,16 @@ func TestDinitExpectedServicesSecuritySwitches(t *testing.T) {
 		}
 		if !combo.harden && found {
 			t.Errorf("hardening=off: set-permissions must not appear in dinitExpectedServices")
+		}
+		// clamd/freshclam ride enableAntivirus (owner 2026-12-27 split)
+		for _, svc := range []string{"clamd", "freshclam"} {
+			found := contains(got, svc)
+			if combo.antivirus && !found {
+				t.Errorf("antivirus=on: %s missing from dinitExpectedServices", svc)
+			}
+			if !combo.antivirus && found {
+				t.Errorf("antivirus=off: %s must not appear in dinitExpectedServices", svc)
+			}
 		}
 		// the base entries = always present regardless of the flags
 		for _, svc := range dinitExpectedServicesBase {
@@ -116,6 +136,16 @@ func TestOpenrcExpectedServicesSecuritySwitches(t *testing.T) {
 			}
 			if !combo.complete && found {
 				t.Errorf("complete=off: %s must not appear in openrcExpectedServices", svc)
+			}
+		}
+		// clamd/freshclam ride enableAntivirus (owner 2026-12-27 split)
+		for _, svc := range []string{"clamd", "freshclam"} {
+			found := contains(got, svc)
+			if combo.antivirus && !found {
+				t.Errorf("antivirus=on: %s missing from openrcExpectedServices", svc)
+			}
+			if !combo.antivirus && found {
+				t.Errorf("antivirus=off: %s must not appear in openrcExpectedServices", svc)
 			}
 		}
 		// the base entries = always present
@@ -175,6 +205,8 @@ func TestSecurityStackChecksInSelftest(t *testing.T) {
 		"config_packages_complete_security", "security_log_posture",
 		"config_packages_base_security",
 		"config_packages_hardening",
+		"config_packages_antivirus",
+		"clamd_service", "freshclam_service",
 	} {
 		if !names[key] {
 			t.Errorf("security check %s not in checks.yaml", key)
@@ -243,14 +275,14 @@ func TestMissingSecurityKeysConfigFile(t *testing.T) {
 	if err := LoadVariablesFile(cfg, path); err != nil {
 		t.Fatalf("LoadVariablesFile: %v", err)
 	}
-	if !cfg.EnableBaseSecurity || !cfg.EnableCompleteSecurity || cfg.EnableHardening {
-		t.Errorf("missing keys: base=%v complete=%v hardening=%v, want base on, complete on, hardening off (the ADR-014 documented default)",
-			cfg.EnableBaseSecurity, cfg.EnableCompleteSecurity, cfg.EnableHardening)
+	if !cfg.EnableBaseSecurity || !cfg.EnableCompleteSecurity || cfg.EnableHardening || cfg.EnableAntivirus {
+		t.Errorf("missing keys: base=%v complete=%v hardening=%v antivirus=%v, want base on, complete on, hardening off, antivirus off (the ADR-014 documented default)",
+			cfg.EnableBaseSecurity, cfg.EnableCompleteSecurity, cfg.EnableHardening, cfg.EnableAntivirus)
 	}
 	// the same file through the runtime VerifyConfig conversion (the
 	// field set the verifier builds in cmd/skea_harness): the enterprise
-	// stack is EXPECTED (complete on); set-permissions/clamd stay out
-	// (hardening off).
+	// stack is EXPECTED (complete on); set-permissions/clamd/freshclam stay
+	// out (hardening/antivirus default off).
 	vc := &VerifyConfig{
 		DesktopEnvironment:     cfg.DesktopEnvironment,
 		DiskLayout:             cfg.DiskLayout,
@@ -258,6 +290,7 @@ func TestMissingSecurityKeysConfigFile(t *testing.T) {
 		EnableBaseSecurity:     cfg.EnableBaseSecurity,
 		EnableCompleteSecurity: cfg.EnableCompleteSecurity,
 		EnableHardening:        cfg.EnableHardening,
+		EnableAntivirus:        cfg.EnableAntivirus,
 	}
 	for _, svc := range []string{"auditd", "fail2ban", "tracee"} {
 		if !contains(dinitExpectedServices(vc), svc) {

@@ -27,6 +27,7 @@ variables:
   enableSecureboot: true
   enableTPM: true
   enableHardening: true
+  enableAntivirus: true
   enableBaseSecurity: true
   enableCompleteSecurity: true
   enableZswap: true

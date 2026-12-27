@@ -399,7 +399,8 @@ checks:
   # ============================================================
   # buildSecurityStackChecks (security variables, ADR-014) — the
   # enterprise stack (auditd, AIDE, fail2ban, Tracee, lynis) only under
-  # enableCompleteSecurity; clamd/freshclam only under enableHardening;
+  # enableCompleteSecurity; clamd/freshclam only under enableAntivirus
+  # (owner 2026-12-27 split from enableHardening);
   # the AppArmor family only under enableBaseSecurity. Both inits
   # covered per check. config_packages_static + os_identity = every
   # install.
@@ -536,6 +537,31 @@ checks:
       [ $fail -eq 0 ] && echo 'hardening config packages OK (sysctl 93-99 + bridging + modprobe + set-permissions)'
       exit $fail
 
+  # clamav-config (enableAntivirus — owner 2026-12-27 split from
+  # enableHardening): family package + static configs + both-inits
+  # service enablement (clamd/freshclam). Independent of hardening.
+  - name: config_packages_antivirus
+    when: {enableAntivirus: true}
+    cmd: |
+      fail=0
+      apk info -e clamav-config >/dev/null 2>&1 || { echo "FAIL: clamav-config not installed"; fail=1; }
+      apk info -e clamav-daemon >/dev/null 2>&1 || { echo "FAIL: clamav-daemon not installed"; fail=1; }
+      apk info -e freshclam >/dev/null 2>&1 || { echo "FAIL: freshclam not installed"; fail=1; }
+      test -f /etc/clamav/clamd.conf || { echo "FAIL: clamd.conf missing"; fail=1; }
+      test -f /etc/clamav/freshclam.conf || { echo "FAIL: freshclam.conf missing"; fail=1; }
+      grep -q 'DatabaseMirror' /etc/clamav/freshclam.conf 2>/dev/null || { echo "FAIL: freshclam DatabaseMirror missing"; fail=1; }
+      test -d /etc/clamav/certs || { echo "FAIL: /etc/clamav/certs missing"; fail=1; }
+      test -f /lib/dinit.d/clamd && test -f /lib/dinit.d/freshclam || { echo "FAIL: dinit units missing"; fail=1; }
+      if [ -S /run/dinitctl ]; then
+        test -e /etc/dinit.d/boot.d/clamd || { echo "FAIL: clamd boot.d link missing (not enabled)"; fail=1; }
+        test -e /etc/dinit.d/boot.d/freshclam || { echo "FAIL: freshclam boot.d link missing (not enabled)"; fail=1; }
+      else
+        rc-update show default 2>/dev/null | grep -q clamd || { echo "FAIL: clamd not in default runlevel (not enabled)"; fail=1; }
+        rc-update show default 2>/dev/null | grep -q freshclam || { echo "FAIL: freshclam not in default runlevel (not enabled)"; fail=1; }
+      fi
+      [ $fail -eq 0 ] && echo 'antivirus config packages OK (clamav-config + configs + clamd/freshclam services)'
+      exit $fail
+
   # ADR-013 wave A: the static configs are apk-owned now — assert the
   # representative files still land (a package dropped from the rules would
   # silently take the file with it).
@@ -567,12 +593,12 @@ checks:
   # is safe here (the `sh -c` process comm is "sh", no self-match —
   # run7: `pgrep -x clamd` reported NOT running while dinitctl had pid).
   - name: clamd_service
-    when: {enableHardening: true}
+    when: {enableAntivirus: true}
     cmd: |
       pgrep clamd >/dev/null && echo 'clamd running' || echo 'clamd NOT running'
 
   - name: freshclam_service
-    when: {enableHardening: true}
+    when: {enableAntivirus: true}
     cmd: |
       pgrep -f '[f]reshclam --daemon' >/dev/null && echo 'freshclam running' || echo 'freshclam NOT running'
 

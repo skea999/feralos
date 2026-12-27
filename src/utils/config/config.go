@@ -52,13 +52,16 @@ type UserVariables struct {
 	EnableSecureboot bool `yaml:"enableSecureboot"`
 	EnableTPM        bool `yaml:"enableTPM"`
 	// Security variables (ADR-014 — the 2026-11-22 split of the former
-	// always-on security stack into three independent toggles):
+	// always-on security stack into independent toggles; 2026-12-27
+	// amendment adds antivirus):
 	// baseSecurity = AppArmor baseline; completeSecurity = enterprise
 	// stack (auditd/AIDE/fail2ban/Tracee/lynis); hardening = static kernel
-	// hardening + ClamAV (no monitoring tools — the clamav exception).
+	// hardening + set-permissions; antivirus = ClamAV stack
+	// (clamd/freshclam, default false — independent of hardening).
 	EnableBaseSecurity     bool `yaml:"enableBaseSecurity"`
 	EnableCompleteSecurity bool `yaml:"enableCompleteSecurity"`
 	EnableHardening        bool `yaml:"enableHardening"`
+	EnableAntivirus        bool `yaml:"enableAntivirus"`
 	EnableZswap            bool `yaml:"enableZswap"`
 	EnableNix              bool `yaml:"enableNix"`
 	// enableFlatpak (owner 2026-12-12): true = the flatpak runtime installs

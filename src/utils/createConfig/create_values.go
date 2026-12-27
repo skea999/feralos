@@ -234,11 +234,16 @@ func askAll(reader *bufio.Scanner, conf *config.Config, order ruleEnumOrder) err
 		return err
 	}
 	u.EnableCompleteSecurity = completeSecurity
-	hardening, err := askBool(reader, "Enable Hardening (static kernel hardening + ClamAV)", u.EnableHardening)
+	hardening, err := askBool(reader, "Enable Hardening (static kernel hardening + set-permissions)", u.EnableHardening)
 	if err != nil {
 		return err
 	}
 	u.EnableHardening = hardening
+	antivirus, err := askBool(reader, "Enable Antivirus (ClamAV: clamd + freshclam)", u.EnableAntivirus)
+	if err != nil {
+		return err
+	}
+	u.EnableAntivirus = antivirus
 	zswap, err := askBool(reader, "Enable Zswap", u.EnableZswap)
 	if err != nil {
 		return err
@@ -556,6 +561,7 @@ func printSummary(conf *config.Config) {
 	fmt.Printf("  enableBaseSecurity:     %v\n", u.EnableBaseSecurity)
 	fmt.Printf("  enableCompleteSecurity: %v\n", u.EnableCompleteSecurity)
 	fmt.Printf("  enableHardening:        %v\n", u.EnableHardening)
+	fmt.Printf("  enableAntivirus:        %v\n", u.EnableAntivirus)
 	fmt.Printf("  enableZswap:            %v\n", u.EnableZswap)
 	fmt.Printf("  enableNix:              %v\n", u.EnableNix)
 	fmt.Printf("  enableFlatpak:          %v\n", u.EnableFlatpak)

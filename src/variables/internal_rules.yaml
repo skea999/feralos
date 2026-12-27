@@ -260,8 +260,9 @@ standardPackages:
   # lynis — ADR-012) is GONE from standardPackages: it rides the
   # enableCompleteSecurity variable via features/completesecurity.go and
   # complete-security-config (family deps + the static configs). AppArmor
-  # rides enableBaseSecurity via base-security-config. ClamAV stays
-  # enableHardening-gated (features/hardening.go). Nothing security-related
+  # rides enableBaseSecurity via base-security-config. ClamAV rides
+  # enableAntivirus via clamav-config (features/antivirus.go — owner
+  # 2026-12-27 split from enableHardening). Nothing security-related
   # is always-on anymore — only infra (klogd, vector, dbus-audit).
   # The -openrc subpackages ride their base packages (abuild install_if) and
   # the conversion loop (packages.go) installs the -dinit counterparts
@@ -730,9 +731,9 @@ packageLogic:
   # rides the FAMILY key — the standalone audit/fail2ban/tracee keys below
   # exist ONLY for manual apk-add installs (they never fire from the
   # installer path). Same for apparmor via base-security-config
-  # (enableBaseSecurity) and clamd/freshclam via hardening-config
-  # (enableHardening); set-permissions is dep-installed too and rides the
-  # hardening family key.
+  # (enableBaseSecurity), clamd/freshclam via clamav-config
+  # (enableAntivirus — owner 2026-12-27 split), and set-permissions via
+  # hardening-config (enableHardening).
   complete-security-config:
     services: {"auditd": "default", "fail2ban": "default", "tracee": "default"}
   base-security-config:
@@ -744,15 +745,18 @@ packageLogic:
   tracee:
     services: {"tracee": "default"}
   hardening-config:
-    # the clamav family enablement + install coupling ride the FAMILY
-    # package: clamav-daemon/freshclam are apk dependencies of
-    # hardening-config (ADR-013 R2), so their own rules keys would never
-    # fire (the feature-gated re-apply iterates HardeningPackages() =
-    # [hardening-config]).
-    # set-permissions rides this key too: it is dep-installed (never in a
-    # package list) and its own packageLogic key is unreachable.
-    # apparmor is NOT here anymore (ADR-014): it rides base-security-config.
-    services: {"clamd": "default", "freshclam": "default", "set-permissions": "boot"}
+    # set-permissions rides this key: it is dep-installed (never in a
+    # package list) and its own packageLogic key is unreachable. ClamAV
+    # moved out (owner 2026-12-27): it rides clamav-config via
+    # enableAntivirus.
+    services: {"set-permissions": "boot"}
+  clamav-config:
+    # the antivirus family enablement + install coupling ride the FAMILY
+    # package (ADR-013 R2): clamav-daemon/clamav-scanner/clamav-db/freshclam
+    # are apk dependencies of clamav-config, so their own rules keys would
+    # never fire (the feature-gated re-apply iterates AntivirusPackages() =
+    # [clamav-config]).
+    services: {"clamd": "default", "freshclam": "default"}
   clamav-daemon:
     packages: ["clamav-daemon", "freshclam"]
     services: {"clamd": "default"}

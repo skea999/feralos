@@ -96,3 +96,24 @@ switches), and the no-file wizard path in main.go. Absent keys now
 resolve to base on, complete on, hardening off; explicit values —
 including explicit false — always win. Pinned by
 TestMissingSecurityKeysConfigFile.
+
+## Amendment 2026-12-27 (antivirus split)
+
+`enableHardening` carried ClamAV as "the only tool exception" since the
+2026-11-22 split. Owner decision: antivirus is its own independent toggle.
+
+FOUR independent toggles (no layering — they do not imply each other):
+`enableBaseSecurity` (default true), `enableCompleteSecurity` (default true),
+`enableHardening` (default false), `enableAntivirus` (default false).
+
+| Variable | Feature owner | Package | What rides it |
+|---|---|---|---|
+| `enableAntivirus` | `chrootPhase/features/antivirus.go` | `clamav-config 0.1.0-r3` | the ClamAV stack: `clamav-daemon` + `clamav-scanner` + `clamav-db` + `freshclam` as apk dependencies + static `clamd.conf`/`freshclam.conf` + `/etc/clamav/certs`; enablement `clamd/freshclam: default` rides the `clamav-config` packageLogic key (both inits; dinit units auto-installed from the `-openrc` subpackages) |
+
+`enableHardening` keeps static kernel hardening + `set-permissions` only.
+`clamav-config` (already the static ClamAV config package) becomes the
+antivirus family package; `hardening-config` drops the ClamAV dependencies.
+No installer-side ClamAV/freshclam configuration exists or is needed — all
+config/service files are package-shipped (ADR-013). Default stays off
+(`enableAntivirus: false`), matching the previous effective default
+(`enableHardening: false` meant no ClamAV).

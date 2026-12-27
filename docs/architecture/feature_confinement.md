@@ -36,6 +36,7 @@ Violation = feature logic leaked outside owner.
 | `EnableBaseSecurity` | `chrootPhase/features/basesecurity.go` | `packages.go` + `chroot_phase.go` |
 | `EnableCompleteSecurity` | `chrootPhase/features/completesecurity.go` | `packages.go` + `chroot_phase.go` (+ `BaselineAide` step 18) |
 | `EnableHardening` | `chrootPhase/features/hardening.go` | `packages.go` + `chroot_phase.go` |
+| `EnableAntivirus` | `chrootPhase/features/antivirus.go` | `packages.go` + `chroot_phase.go` |
 | `EnableNix` | `chrootPhase/features/nix.go` | `packages.go` + `chroot_phase.go` |
 | `EnableZswap` | `chrootPhase/features/zswap.go` + `zswap_server.go` | `packages.go` + `chroot_phase.go` |
 | `EnableEdgeRepos` | `chrootPhase/features/edgerepos.go` | `chroot_phase.go` (step 17, chroot tail — immediately after `SetupDbusAudit`, never inside `SetupPackages`) |
@@ -46,8 +47,9 @@ Violation = feature logic leaked outside owner.
 **Security-variables note (ADR-014, 2026-11-22 — three INDEPENDENT owner files)**:
 - `BaseSecurityPackages()` = `[base-security-config]` — the AppArmor stack + the LSM cmdline fragment (`40-apparmor.conf`); enablement rides the `base-security-config` packageLogic key. `SetupBaseSecurity()` is a no-op INFO (everything packaged).
 - `CompleteSecurityPackages()` = `[complete-security-config]` — the enterprise stack (audit/AIDE/fail2ban/Tracee/lynis) + the static configs (audit.rules, aide.conf + cron); enablement rides the family key. `BaselineAide` (step 18, final-FS baseline) stays here — NOT packageable. `internal/security_stack.go` DELETED.
-- `HardeningPackages()` = `[hardening-config]` — the static kernel hardening (sysctls 93-99, modprobe blacklist, umask, `50-hardening.conf`) + clamav + `set-permissions` (posture, ENABLED at boot — D2 decision); enablement rides the `hardening-config` packageLogic key. AppArmor is NOT in this family anymore.
-`hardening.go` keeps only: cmdline fragment (variables), the debug drop-in `99-feralos-debug.conf` (variables). The step has NOTHING installer-written left: everything (the clamav family included) ships via the `hardening-config` package family; the DB init belongs to freshclam on the target (no installer snapshot, no snapshot check — removed 2026-12-20).
+- `HardeningPackages()` = `[hardening-config]` — the static kernel hardening (sysctls 93-99, modprobe blacklist, umask, `50-hardening.conf`) + `set-permissions` (posture, ENABLED at boot — D2 decision); enablement rides the `hardening-config` packageLogic key. AppArmor is NOT in this family anymore; ClamAV is NOT in this family anymore (owner 2026-12-27 split).
+- `AntivirusPackages()` = `[clamav-config]` — the ClamAV stack (clamav-daemon/scanner/db/freshclam + static clamd/freshclam configs + certs dir); enablement (`clamd/freshclam: default`) rides the `clamav-config` packageLogic key. `SetupAntivirus()` is a no-op INFO (everything packaged). Independent of `enableHardening` (default false).
+`hardening.go` keeps only: cmdline fragment (variables), the debug drop-in `99-feralos-debug.conf` (variables). The step has NOTHING installer-written left: everything ships via the `hardening-config` package family. `antivirus.go` likewise has no installer-written config: the ClamAV/freshclam files ship in `clamav-config`; the DB init belongs to freshclam on the target (no installer snapshot, no snapshot check — removed 2026-12-20).
 
 ## User-Session Daemons = Supervised Services (Artix/Chimera model, user rule 2026-10-16)
 

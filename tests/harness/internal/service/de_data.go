@@ -272,6 +272,11 @@ func dinitExpectedServices(cfg *VerifyConfig) []string {
 	if cfg.EnableHardening {
 		expected = append(expected, "set-permissions")
 	}
+	// antivirus (owner 2026-12-27 split): clamd/freshclam ride
+	// enableAntivirus, independent of hardening.
+	if cfg.EnableAntivirus {
+		expected = append(expected, "clamd", "freshclam")
+	}
 	return expected
 }
 
@@ -286,6 +291,11 @@ func openrcExpectedServices(cfg *VerifyConfig) []string {
 	// (auditd/fail2ban/tracee) only under enableCompleteSecurity.
 	if cfg.EnableCompleteSecurity {
 		expected = append(expected, "auditd", "fail2ban", "tracee")
+	}
+	// antivirus (owner 2026-12-27 split): clamd/freshclam ride
+	// enableAntivirus, independent of hardening.
+	if cfg.EnableAntivirus {
+		expected = append(expected, "clamd", "freshclam")
 	}
 	// swap service is conditional: only when swap exists (enableSwap for
 	// btrfsStandard/btrfsRaid0, always for btrfsStandardServer LUKS swap).

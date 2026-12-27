@@ -20,6 +20,7 @@ func TestSecurityGatePackages(t *testing.T) {
 		{"base", BaseSecurityPackages, "base-security-config"},
 		{"complete", CompleteSecurityPackages, "complete-security-config"},
 		{"hardening", HardeningPackages, "hardening-config"},
+		{"antivirus", AntivirusPackages, "clamav-config"},
 	}
 	for _, c := range cases {
 		// off (missing key = zero value): no packages, no install
@@ -36,6 +37,8 @@ func TestSecurityGatePackages(t *testing.T) {
 			conf2.User.EnableCompleteSecurity = true
 		case "hardening":
 			conf2.User.EnableHardening = true
+		case "antivirus":
+			conf2.User.EnableAntivirus = true
 		}
 		got := c.flag(conf2)
 		if len(got) != 1 || got[0] != c.onPkg {
@@ -55,5 +58,8 @@ func TestSecurityGateSetupSkips(t *testing.T) {
 	}
 	if err := SetupHardening(conf); err != nil {
 		t.Errorf("SetupHardening off: %v", err)
+	}
+	if err := SetupAntivirus(conf); err != nil {
+		t.Errorf("SetupAntivirus off: %v", err)
 	}
 }

@@ -231,12 +231,16 @@ func SetupPackages(conf *config.Config) error {
 
 	// Security-variable packages (ADR-014, each owned by its features/ file):
 	// baseSecurity (AppArmor), completeSecurity (enterprise stack), hardening
-	// (static kernel hardening + clamav + set-permissions)
+	// (static kernel hardening + set-permissions), antivirus (ClamAV stack —
+	// owner 2026-12-27 split)
 	allPkgs = append(allPkgs, features.BaseSecurityPackages(conf)...)
 	allPkgs = append(allPkgs, features.CompleteSecurityPackages(conf)...)
 
 	// Hardening packages (owned by features/hardening.go)
 	allPkgs = append(allPkgs, features.HardeningPackages(conf)...)
+
+	// Antivirus packages (owned by features/antivirus.go)
+	allPkgs = append(allPkgs, features.AntivirusPackages(conf)...)
 
 	// Feature-gated appends BYPASS logic.ApplyRules (it already iterated
 	// AllPackages in main before these existed): re-apply the rules entries
@@ -256,6 +260,11 @@ func SetupPackages(conf *config.Config) error {
 		}
 	}
 	for _, pkg := range features.HardeningPackages(conf) {
+		if rule, ok := conf.Internal.PackageLogic[pkg]; ok {
+			logic.ApplyRule(&u, &rule)
+		}
+	}
+	for _, pkg := range features.AntivirusPackages(conf) {
 		if rule, ok := conf.Internal.PackageLogic[pkg]; ok {
 			logic.ApplyRule(&u, &rule)
 		}

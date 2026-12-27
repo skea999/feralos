@@ -187,10 +187,12 @@ type RunConfig struct {
 	EnableEdgeRepos  bool
 	EnableFlatpak    bool
 	EnableSecureboot bool
-	// ADR-014 security variables (the 2026-11-22 split)
+	// ADR-014 security variables (the 2026-11-22 split; antivirus split
+	// 2026-12-27 — independent, default false)
 	EnableBaseSecurity     bool
 	EnableCompleteSecurity bool
 	EnableHardening        bool
+	EnableAntivirus        bool
 	EnablePodman           bool `yaml:"enablePodman"`
 	EnableDinit            bool `yaml:"enableDinit"`
 	EnableDebug            bool `yaml:"enableDebug"`
@@ -263,6 +265,7 @@ type VariablesYAML struct {
 		EnableBaseSecurity      bool     `yaml:"enableBaseSecurity"`
 		EnableCompleteSecurity  bool     `yaml:"enableCompleteSecurity"`
 		EnableHardening         bool     `yaml:"enableHardening"`
+		EnableAntivirus         bool     `yaml:"enableAntivirus"`
 		EnableZswap             bool     `yaml:"enableZswap"`
 		EnableNix               bool     `yaml:"enableNix"`
 		EnableSwap              bool     `yaml:"enableSwap"`
@@ -357,6 +360,7 @@ func LoadVariablesFile(cfg *RunConfig, filePath string) error {
 	cfg.EnableBaseSecurity = v.EnableBaseSecurity
 	cfg.EnableCompleteSecurity = v.EnableCompleteSecurity
 	cfg.EnableHardening = v.EnableHardening
+	cfg.EnableAntivirus = v.EnableAntivirus
 	cfg.EnableZswap = v.EnableZswap
 	cfg.EnableNix = v.EnableNix
 	cfg.EnableSwap = v.EnableSwap
@@ -445,6 +449,7 @@ type VerifyConfig struct {
 	EnableBaseSecurity     bool
 	EnableCompleteSecurity bool
 	EnableHardening        bool
+	EnableAntivirus        bool
 	SwapSize               string
 	DiskLayout             string
 	NixPackages            []string
@@ -1576,6 +1581,7 @@ func (service *Service) bootAndVerifyTarget(ctx context.Context, cfg *RunConfig,
 		EnableBaseSecurity:     cfg.EnableBaseSecurity,
 		EnableCompleteSecurity: cfg.EnableCompleteSecurity,
 		EnableHardening:        cfg.EnableHardening,
+		EnableAntivirus:        cfg.EnableAntivirus,
 		SwapSize:               cfg.SwapSize,
 		DiskLayout:             cfg.DiskLayout,
 		NixPackages:            cfg.NixPackages,
@@ -1676,6 +1682,7 @@ func (service *Service) Verify(ctx context.Context, cfg *VerifyConfig) (VerifyRe
 			cfg.EnableBaseSecurity = rc.EnableBaseSecurity
 			cfg.EnableCompleteSecurity = rc.EnableCompleteSecurity
 			cfg.EnableHardening = rc.EnableHardening
+			cfg.EnableAntivirus = rc.EnableAntivirus
 			switchSource = "runDir " + cfg.RunDir
 		}
 	}
@@ -1722,8 +1729,8 @@ func (service *Service) Verify(ctx context.Context, cfg *VerifyConfig) (VerifyRe
 	// It must never live in the checks map: every map entry is EXECUTED on
 	// the target with pass = rc 0 (the bare prose died as
 	// `sh: security: not found`, exit 127 — run 2026-12-06T23-19-30Z).
-	if cfg.RunDir != "" || cfg.EnableBaseSecurity || cfg.EnableCompleteSecurity || cfg.EnableHardening {
-		result.Checks["security_switches"] = CheckResult{Pass: true, Detail: fmt.Sprintf("security switches from %s: base=%t complete=%t hardening=%t", switchSource, cfg.EnableBaseSecurity, cfg.EnableCompleteSecurity, cfg.EnableHardening)}
+	if cfg.RunDir != "" || cfg.EnableBaseSecurity || cfg.EnableCompleteSecurity || cfg.EnableHardening || cfg.EnableAntivirus {
+		result.Checks["security_switches"] = CheckResult{Pass: true, Detail: fmt.Sprintf("security switches from %s: base=%t complete=%t hardening=%t antivirus=%t", switchSource, cfg.EnableBaseSecurity, cfg.EnableCompleteSecurity, cfg.EnableHardening, cfg.EnableAntivirus)}
 	} else {
 		result.Checks["security_switches"] = CheckResult{Pass: false, Detail: "switches NOT provided (no runDir): the security-stack checks are SKIPPED — this verify says nothing about AppArmor/auditd/AIDE/fail2ban/Tracee/ClamAV"}
 		result.Success = false
@@ -1877,6 +1884,7 @@ tail -5 /var/log/greetd-session.log 2>/dev/null | cut -c1-160
 					"enableBaseSecurity":     cfg.EnableBaseSecurity,
 					"enableCompleteSecurity": cfg.EnableCompleteSecurity,
 					"enableHardening":        cfg.EnableHardening,
+					"enableAntivirus":        cfg.EnableAntivirus,
 					"enableFlatpak":          cfg.EnableFlatpak,
 					"enableNix":              cfg.EnableNix,
 					"enablePodman":           cfg.EnablePodman,
@@ -2403,7 +2411,7 @@ tail -5 /var/log/greetd-session.log 2>/dev/null | cut -c1-160
 	}
 
 	// Security stack (base: auditd/fail2ban/tracee/aide/lynis; clamd/freshclam
-	// only registered under EnableHardening) + greeter (niri family) — every
+	// only registered under EnableAntivirus — 2026-12-27 split) + greeter (niri family) — every
 	// NOT/MISSING/BROKEN/INVALID/SLOW/TIMEOUT marker is a genuine failure of
 	// the stack the installer just configured. TIMEOUT covers the
 	// login_readiness real-login flow (desktop never came up).
@@ -3471,6 +3479,10 @@ func writeHarnessVariables(cfg *RunConfig, keyPair guest.KeyPair, outputPath, al
 	// Appended at the END of the yaml (the positional Sprintf never
 	// carries it — no off-by-one possible; fixtures carry it explicitly).
 	content += "  enableSerialConsole: " + yn(cfg.EnableSerialConsole) + "\n"
+	// enableAntivirus = the ClamAV stack toggle (owner 2026-12-27 split
+	// from enableHardening), fixture-driven, appended at the END for the
+	// same no-positional-shift reason.
+	content += "  enableAntivirus: " + yn(cfg.EnableAntivirus) + "\n"
 
 	if err := os.WriteFile(outputPath, []byte(content), 0o600); err != nil {
 		return fmt.Errorf("write harness variables: %w", err)

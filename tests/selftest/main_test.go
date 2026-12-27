@@ -119,7 +119,7 @@ func TestWritesVerifyRunFiles(t *testing.T) {
 func TestLoadVariablesHarnessFree(t *testing.T) {
 	dir := t.TempDir()
 	path := filepath.Join(dir, "variables.yaml")
-	content := "variables:\n  desktopEnvironment: niriAshell\n  enableDinit: true\n  enableBaseSecurity: true\n  enableCompleteSecurity: true\n  enableHardening: false\n  userName: skea999\n  hostname: skea-server\n  diskLayout: btrfsStandard\n"
+	content := "variables:\n  desktopEnvironment: niriAshell\n  enableDinit: true\n  enableBaseSecurity: true\n  enableCompleteSecurity: true\n  enableHardening: false\n  enableAntivirus: true\n  userName: skea999\n  hostname: skea-server\n  diskLayout: btrfsStandard\n"
 	if err := os.WriteFile(path, []byte(content), 0o644); err != nil {
 		t.Fatal(err)
 	}
@@ -132,5 +132,8 @@ func TestLoadVariablesHarnessFree(t *testing.T) {
 	}
 	if cfg.EnableHardening {
 		t.Error("enable_hardening: false must parse as false")
+	}
+	if !cfg.EnableAntivirus {
+		t.Error("enable_antivirus: true must parse as true")
 	}
 }

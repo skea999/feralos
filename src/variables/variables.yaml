@@ -42,13 +42,17 @@ variables:
   #   enableBaseSecurity      AppArmor baseline (MAC + LSM cmdline fragment)
   #   enableCompleteSecurity  enterprise stack: auditd, AIDE, fail2ban,
   #                           Tracee, lynis (heavy — Tracee ~500MB RAM)
-  #   enableHardening         static kernel hardening + ClamAV (no
-  #                           monitoring tools; set-permissions posture)
+  #   enableHardening         static kernel hardening + set-permissions
+  #                           posture (no monitoring tools; no ClamAV —
+  #                           antivirus is its own toggle, 2026-12-27)
+  #   enableAntivirus         ClamAV stack: clamd + freshclam + DB
+  #                           (independent; default false)
   enableSecureboot: false
   enableTPM: false
   enableBaseSecurity: true
   enableCompleteSecurity: true
   enableHardening: false
+  enableAntivirus: false
   enableZswap: true
   enableNix: true
   # true = the flatpak runtime + the flathub remote install even with no

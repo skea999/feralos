@@ -127,6 +127,11 @@ func Run(conf *config.Config) error {
 		return fmt.Errorf("hardening failed: %w", err)
 	}
 
+	// 12b. Setup antivirus (ClamAV — owner 2026-12-27 split from hardening)
+	if err := features.SetupAntivirus(conf); err != nil {
+		return fmt.Errorf("antivirus failed: %w", err)
+	}
+
 	// 13. Setup podman (rootless containers)
 	if err := features.SetupPodman(conf); err != nil {
 		return fmt.Errorf("podman setup failed: %w", err)

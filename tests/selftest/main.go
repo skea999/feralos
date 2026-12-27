@@ -54,6 +54,7 @@ type installContext struct {
 	EnableBaseSecurity     bool   `json:"enableBaseSecurity" yaml:"enableBaseSecurity"`
 	EnableCompleteSecurity bool   `json:"enableCompleteSecurity" yaml:"enableCompleteSecurity"`
 	EnableHardening        bool   `json:"enableHardening" yaml:"enableHardening"`
+	EnableAntivirus        bool   `json:"enableAntivirus" yaml:"enableAntivirus"`
 	EnableFlatpak          bool   `json:"enableFlatpak" yaml:"enableFlatpak"`
 	EnableNix              bool   `json:"enableNix" yaml:"enableNix"`
 	EnablePodman           bool   `json:"enablePodman" yaml:"enablePodman"`

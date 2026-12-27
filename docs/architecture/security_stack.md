@@ -4,15 +4,17 @@
 
 ## Variables (ADR-014 — the 2026-11-22 split)
 
-Three INDEPENDENT toggles (defaults: `enableBaseSecurity: true`,
-`enableCompleteSecurity: true`, `enableHardening: false`; no layering — they
-do not imply each other):
+Four INDEPENDENT toggles (defaults: `enableBaseSecurity: true`,
+`enableCompleteSecurity: true`, `enableHardening: false`,
+`enableAntivirus: false`; no layering — they do not imply each other;
+antivirus split from hardening per owner 2026-12-27):
 
 | Variable | Package | What rides it |
 |---|---|---|
 | `enableBaseSecurity` | `base-security-config` | the AppArmor stack + `40-apparmor.conf` (`apparmor=1 security=apparmor`; the tokens LEFT `50-hardening.conf`) — enablement `apparmor: boot` rides the `base-security-config` packageLogic key |
 | `enableCompleteSecurity` | `complete-security-config` | the enterprise stack below (audit/AIDE/fail2ban/Tracee/lynis) + `audit.rules` + `aide.conf` + daily cron — enablement (`auditd/fail2ban/tracee: default`) rides the family key |
-| `enableHardening` | `hardening-config r5` | static kernel hardening (sysctls 93-99, modprobe blacklist, umask, `50-hardening.conf`) + ClamAV (the only tool exception) + `set-permissions` (boot) — enablement rides the `hardening-config` family key |
+| `enableHardening` | `hardening-config r13` | static kernel hardening (sysctls 93-99, modprobe blacklist, umask, `50-hardening.conf`) + `set-permissions` (boot) — enablement rides the `hardening-config` family key (ClamAV moved out, 2026-12-27) |
+| `enableAntivirus` | `clamav-config r3` | ClamAV stack: `clamav-daemon` + `clamav-scanner` + `clamav-db` + `freshclam` + static `clamd.conf`/`freshclam.conf` + `/etc/clamav/certs` — enablement (`clamd/freshclam: default`) rides the `clamav-config` family key |
 
 `internal/security_stack.go` is DELETED (ADR-013 wave B): the static configs
 are package-shipped; `BaselineAide` lives in `features/completesecurity.go`
@@ -32,12 +34,12 @@ Local-only desktop stack, minimum tool count, every tool logs to `/var/log` (Vec
 | Brute-force IPS | `fail2ban` + `fail2ban-dinit` (BOTH-INIT override, `replaces=fail2ban-openrc`) — dep-installed via `complete-security-config` | `fail2ban` | `/etc/fail2ban/jail.d/50-feralos.conf` (`fail2ban-config`) | `/var/log/fail2ban.log` (own logrotate) | `fail2ban_logs` |
 | Runtime detection | `tracee` (feralos port — first musl packaging; SHARED build) | `tracee` | `/etc/dinit.d/config/tracee.conf` (tuning; also `/etc/conf.d/tracee`) | `/var/log/dinit/tracee.log` (dinit) / `/var/log/tracee.log` (OpenRC) | rides `dinit_services` (dinit) |
 | Conformance report | `lynis` (feralos port; no daemon) | — (daily cron from package) | none (package default.prf) | `/var/log/lynis.log` | `lynis_logs` |
-| Malware (HARDENING-gated) | `clamav-daemon` + `clamav-scanner` + `clamav-db` + `clamav-daemon-dinit` + `freshclam-dinit` | `clamd` (depends-on freshclam), `freshclam` | `/etc/clamav/clamd.conf` + `freshclam.conf` (`clamav-config`, ADR-013) | `/var/log/clamav/clamd.log` + `freshclam.log` (own logrotate) | `clamav_logs` |
+| Malware (ANTIVIRUS-gated) | `clamav-daemon` + `clamav-scanner` + `clamav-db` + `clamav-daemon-dinit` + `freshclam-dinit` (dep-installed via `clamav-config`) | `clamd` (depends-on freshclam), `freshclam` | `/etc/clamav/clamd.conf` + `freshclam.conf` (`clamav-config`, ADR-013) | `/var/log/clamav/clamd.log` + `freshclam.log` (own logrotate) | `clamav_logs` |
 
 ## File ownership (installer)
 
 - `src/chrootPhase/internal/security_stack.go` — BASE stack configs (audit rules, fail2ban jail, aide config/cron), called step 2b; `BaselineAide` at step 18 (AFTER the edge install — the baseline must capture the final filesystem state).
-- ClamAV packages ride as apk DEPENDENCIES of `hardening-config` (ADR-013 R2 family consolidation); enablement rides the `hardening-config` packageLogic key. AppArmor does NOT ride this family anymore (ADR-014 — `base-security-config`).
+- ClamAV packages ride as apk DEPENDENCIES of `clamav-config` (ADR-013 R2 family consolidation; owner 2026-12-27 split) — enablement rides the `clamav-config` packageLogic key, gated by `enableAntivirus` (`features/antivirus.go`). AppArmor does NOT ride hardening (ADR-014 — `base-security-config`).
 - `src/chrootPhase/internal/logging.go` — Vector gated sources + `conf.d` drop-in dir + README + install-time `vector validate --skip-healthchecks`.
 - aports: `audit-dinit`, `fail2ban-dinit`, `tracee`, `aide`, `lynis`, `clamav-daemon-dinit`, `freshclam-dinit` (all tag-pinned).
 
@@ -58,4 +60,4 @@ Local-only desktop stack, minimum tool count, every tool logs to `/var/log` (Vec
 
 ## Verification
 
-Harness (gated per variable, ADR-014): under EnableCompleteSecurity `auditd_service`, `auditd_rules`, `auditd_immutable`, `fail2ban_service`, `fail2ban_sshd`, `tracee_running`, `tracee_log`, `aide_baseline`, `aide_cron`, `lynis_present`, `config_packages_complete_security`; under EnableBaseSecurity `config_packages_base_security` (cmdline `apparmor=1` + boot enablement); under EnableHardening `config_packages_hardening` (sysctls + set-permissions), `clamd_service`, `freshclam_service` (the `clamav_db_snapshot` check is REMOVED — the installer snapshot is gone, freshclam owns the DB init; a snapshot check could only fail); `services_status` golden lists append `auditd`/`fail2ban`/`tracee` ONLY under EnableCompleteSecurity; `vector_conf_d` proves the drop-in mechanism.
+Harness (gated per variable, ADR-014): under EnableCompleteSecurity `auditd_service`, `auditd_rules`, `auditd_immutable`, `fail2ban_service`, `fail2ban_sshd`, `tracee_running`, `tracee_log`, `aide_baseline`, `aide_cron`, `lynis_present`, `config_packages_complete_security`; under EnableBaseSecurity `config_packages_base_security` (cmdline `apparmor=1` + boot enablement); under EnableHardening `config_packages_hardening` (sysctls + set-permissions); under EnableAntivirus `config_packages_antivirus` (clamav-config + configs + service enablement), `clamd_service`, `freshclam_service` (the `clamav_db_snapshot` check is REMOVED — the installer snapshot is gone, freshclam owns the DB init; a snapshot check could only fail); `services_status` golden lists append `auditd`/`fail2ban`/`tracee` ONLY under EnableCompleteSecurity; `vector_conf_d` proves the drop-in mechanism.
