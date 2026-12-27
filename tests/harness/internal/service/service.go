@@ -3359,10 +3359,9 @@ func writeHarnessVariables(cfg *RunConfig, keyPair guest.KeyPair, outputPath, al
   # the flatpak equivalent of the apk cache; SetupFlatpak repoints the
   # remote here
   flathubMirrorUrl: "%s"
-  # the owner decision 2026-12-26: the fixture value carried EXPLICITLY —
-  # the alias table flood hangs the QEMU nodebug boot (run 03-16-21Z);
-  # absent = derive from enableDebug (debug = omitted)
-  appendAllModaliases: %s
+  # appendAllModaliases = appended AFTER the Sprintf (the owner decision
+  # 2026-12-26: the fixture value carried EXPLICITLY — the alias table
+  # flood hangs the QEMU nodebug boot, run 03-16-21Z)
   enablePodman: %s
   enableDinit: %s
 
@@ -3399,11 +3398,15 @@ func writeHarnessVariables(cfg *RunConfig, keyPair guest.KeyPair, outputPath, al
 		yn(cfg.EnableSwap),
 		cfg.SwapSize,
 		yn(cfg.EnableDebug),
-		appendAllYn,
 		cfg.FlathubMirror,
 		yn(cfg.EnablePodman),
 		yn(cfg.EnableDinit),
 	)
+	// appendAllModaliases = APPENDED (not a template placeholder): the
+	// positional args = the proven-green set, no off-by-one possible. The
+	// fixture value carried EXPLICITLY — the alias table flood hangs the
+	// QEMU nodebug boot (run 03-16-21Z); absent = derive from enableDebug.
+	content += "  appendAllModaliases: " + appendAllYn + "\n"
 
 	// extraPackages from the fixture (e.g. pkg@edge) are APPENDED to the
 	// harness base list — the installer needs them in variables.yaml to
