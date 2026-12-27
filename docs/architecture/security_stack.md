@@ -14,7 +14,7 @@ antivirus split from hardening per owner 2026-12-27):
 | `enableBaseSecurity` | `base-security-config r6` | the AppArmor stack + `40-apparmor.conf` (`apparmor=1 security=apparmor`; the tokens LEFT `50-hardening.conf`) + `98-apparmor-userns.conf` (`kernel.unprivileged_userns_apparmor_policy=1` — AppArmor-only sysctl, moved from hardening 2026-12-27) — enablement `apparmor: boot` rides the `base-security-config` packageLogic key |
 | `enableCompleteSecurity` | `complete-security-config` | the enterprise stack below (audit/AIDE/fail2ban/Tracee/lynis) + `audit.rules` + `aide.conf` + daily cron — enablement (`auditd/fail2ban/tracee: default`) rides the family key |
 | `enableHardening` | `hardening-config r13` | static kernel hardening (sysctls 93-99, modprobe blacklist, umask, `50-hardening.conf`) + `set-permissions` (boot) — enablement rides the `hardening-config` family key (ClamAV moved out, 2026-12-27) |
-| `enableAntivirus` | `clamav-config r3` | ClamAV stack: `clamav-daemon` + `clamav-scanner` + `clamav-db` + `freshclam` + static `clamd.conf`/`freshclam.conf` + `/etc/clamav/certs` — enablement (`clamd/freshclam: default`) rides the `clamav-config` family key |
+| `enableAntivirus` | `clamav-config r4` | ClamAV stack via the Alpine `clamav` meta package (pulls `clamav-scanner` + `clamav-daemon` → `clamdscan`/`freshclam`/libs) + static `clamd.conf`/`freshclam.conf` + `/etc/clamav/certs` — enablement (`clamd/freshclam: default`) rides the `clamav-config` family key |
 
 `internal/security_stack.go` is DELETED (ADR-013 wave B): the static configs
 are package-shipped; `BaselineAide` lives in `features/completesecurity.go`
@@ -34,7 +34,7 @@ Local-only desktop stack, minimum tool count, every tool logs to `/var/log` (Vec
 | Brute-force IPS | `fail2ban` + `fail2ban-dinit` (BOTH-INIT override, `replaces=fail2ban-openrc`) — dep-installed via `complete-security-config` | `fail2ban` | `/etc/fail2ban/jail.d/50-feralos.conf` (`fail2ban-config`) | `/var/log/fail2ban.log` (own logrotate) | `fail2ban_logs` |
 | Runtime detection | `tracee` (feralos port — first musl packaging; SHARED build) | `tracee` | `/etc/dinit.d/config/tracee.conf` (tuning; also `/etc/conf.d/tracee`) | `/var/log/dinit/tracee.log` (dinit) / `/var/log/tracee.log` (OpenRC) | rides `dinit_services` (dinit) |
 | Conformance report | `lynis` (feralos port; no daemon) | — (daily cron from package) | none (package default.prf) | `/var/log/lynis.log` | `lynis_logs` |
-| Malware (ANTIVIRUS-gated) | `clamav-daemon` + `clamav-scanner` + `clamav-db` + `clamav-daemon-dinit` + `freshclam-dinit` (dep-installed via `clamav-config`) | `clamd` (depends-on freshclam), `freshclam` | `/etc/clamav/clamd.conf` + `freshclam.conf` (`clamav-config`, ADR-013) | `/var/log/clamav/clamd.log` + `freshclam.log` (own logrotate) | `clamav_logs` |
+| Malware (ANTIVIRUS-gated) | `clamav` meta (`clamav-daemon` + `clamav-scanner` + `freshclam` + `clamdscan`/libs) + `clamav-daemon-dinit` + `freshclam-dinit` (dep-installed via `clamav-config`) | `clamd` (depends-on freshclam), `freshclam` | `/etc/clamav/clamd.conf` + `freshclam.conf` (`clamav-config`, ADR-013) | `/var/log/clamav/clamd.log` + `freshclam.log` (own logrotate) | `clamav_logs` |
 
 ## File ownership (installer)
 

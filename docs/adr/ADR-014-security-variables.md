@@ -108,7 +108,7 @@ FOUR independent toggles (no layering — they do not imply each other):
 
 | Variable | Feature owner | Package | What rides it |
 |---|---|---|---|
-| `enableAntivirus` | `chrootPhase/features/antivirus.go` | `clamav-config 0.1.0-r3` | the ClamAV stack: `clamav-daemon` + `clamav-scanner` + `clamav-db` + `freshclam` as apk dependencies + static `clamd.conf`/`freshclam.conf` + `/etc/clamav/certs`; enablement `clamd/freshclam: default` rides the `clamav-config` packageLogic key (both inits; dinit units auto-installed from the `-openrc` subpackages) |
+| `enableAntivirus` | `chrootPhase/features/antivirus.go` | `clamav-config 0.1.0-r4` | the ClamAV stack via the Alpine `clamav` meta package as apk dependency (pulls `clamav-scanner` + `clamav-daemon` → `freshclam`/`clamdscan`/libs) + static `clamd.conf`/`freshclam.conf` + `/etc/clamav/certs`; enablement `clamd/freshclam: default` rides the `clamav-config` packageLogic key (both inits; dinit units auto-installed from the `-openrc` subpackages) |
 
 `enableHardening` keeps static kernel hardening + `set-permissions` only.
 `clamav-config` (already the static ClamAV config package) becomes the

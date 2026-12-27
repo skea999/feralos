@@ -545,6 +545,7 @@ checks:
     cmd: |
       fail=0
       apk info -e clamav-config >/dev/null 2>&1 || { echo "FAIL: clamav-config not installed"; fail=1; }
+      apk info -e clamav >/dev/null 2>&1 || { echo "FAIL: clamav meta package not installed"; fail=1; }
       apk info -e clamav-daemon >/dev/null 2>&1 || { echo "FAIL: clamav-daemon not installed"; fail=1; }
       apk info -e freshclam >/dev/null 2>&1 || { echo "FAIL: freshclam not installed"; fail=1; }
       test -f /etc/clamav/clamd.conf || { echo "FAIL: clamd.conf missing"; fail=1; }
