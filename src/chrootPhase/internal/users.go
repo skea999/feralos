@@ -112,7 +112,8 @@ func setupStandardGroups(chroot string, u *config.UserVariables, groups []string
 	// 5. Add to standard groups
 	for _, group := range groups {
 		exists, _ := shell.ExecuteCmd(chroot, "getent group "+group+" >/dev/null 2>&1 && echo EXISTS || echo NOT_EXISTS")
-		if !strings.Contains(exists, "EXISTS") {
+		// exact compare: "NOT_EXISTS" contains the substring "EXISTS"
+		if strings.TrimSpace(exists) != "EXISTS" {
 			fmt.Printf("[INFO] Standard group %s not present on this install, skipping\n", group)
 			continue
 		}
