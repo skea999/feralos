@@ -90,12 +90,18 @@ hotkey-overlay {
 	// PRIMARY USER's home paths here, run 2026-12-24T00-42-55Z inotify
 	// EACCES + isolation leak). (2) the USER's home additions
 	// (~/.local/share/flatpak/exports/share + ~/.nix-profile/share) enter
-	// ONLY the graphical session through the compositor config environment
-	// block below: niri --session imports the compositor env into the
-	// dinit manager AND D-Bus (niri Getting-Started), and niri-session
-	// refreshes the activation env (dbus-update-activation-environment) —
-	// so every session service sees the full list while the GREETER never
-	// does.
+	// the graphical session through TWO mechanisms: the profile.d snippet
+	// below (writeSessionXDGProfile) expands $HOME for the target user
+	// when the turnstile dinit backend sources /etc/profile before
+	// `exec dinit --user` — so every user-dinit service started at login
+	// (pipewire, portals) sees them — AND the compositor config environment
+	// block below for niri-spawned apps. The compositor env ALONE is not
+	// enough: niri-session only imports the greetd login env into dinit,
+	// and pipewire is already started at user-dinit boot (the reason
+	// `user_session_env` failed after the two-layer split removed the
+	// hardcoded primary-user path from /etc/environment). $HOME expansion
+	// keeps the greeter safe: at most /home/greeter/... (nonexistent) is
+	// appended for it, never the primary user's home.
 	//
 	// NEVER create /etc/security/pam_env.conf: Alpine base-auth = `auth
 	// required pam_env.so`, and with that file PRESENT the greeter's
@@ -110,6 +116,9 @@ XDG_DATA_DIRS=/var/lib/flatpak/exports/share:/usr/local/share:/usr/share
 `
 	if err := writeFile(chroot, "/etc/environment", environmentFile); err != nil {
 		return fmt.Errorf("write /etc/environment: %w", err)
+	}
+	if err := writeSessionXDGProfile(chroot); err != nil {
+		return err
 	}
 
 	// portals: NO per-user conf anymore — the ADMIN-path conf ships in
@@ -297,6 +306,33 @@ XDG_DATA_DIRS=/var/lib/flatpak/exports/share:/usr/local/share:/usr/share
 		fmt.Printf("[WARNING] Failed to provision /var/log session logs: %v\n", err)
 	}
 	fmt.Println("[INFO] niri desktop environment configured.")
+	return nil
+}
+
+// sessionXDGProfile: per-user XDG_DATA_DIRS tails for the session env.
+// Sourced by /etc/profile — login shells AND the turnstile dinit backend
+// (upstream backend/dinit sources /etc/profile before `exec dinit --user`),
+// so the user-dinit services started at login (pipewire, portals) inherit
+// the user's flatpak exports + nix profile. $HOME expands to the login
+// user's home: /etc/environment stays home-free, the greeter gets only its
+// own (nonexistent) paths appended, never the primary user's.
+const sessionXDGProfile = `# FeralOS: per-user XDG_DATA_DIRS tails (flatpak exports + nix profile).
+: "${XDG_DATA_DIRS:=/usr/local/share:/usr/share}"
+case ":$XDG_DATA_DIRS:" in
+  *":$HOME/.local/share/flatpak/exports/share:"*) ;;
+  *) XDG_DATA_DIRS="$HOME/.local/share/flatpak/exports/share:$XDG_DATA_DIRS" ;;
+esac
+case ":$XDG_DATA_DIRS:" in
+  *":$HOME/.nix-profile/share:"*) ;;
+  *) XDG_DATA_DIRS="$HOME/.nix-profile/share:$XDG_DATA_DIRS" ;;
+esac
+export XDG_DATA_DIRS`
+
+// writeSessionXDGProfile installs the sessionXDGProfile snippet.
+func writeSessionXDGProfile(chroot string) error {
+	if err := writeFile(chroot, "/etc/profile.d/feralos-xdg-data-dirs.sh", sessionXDGProfile); err != nil {
+		return fmt.Errorf("write session XDG profile snippet: %w", err)
+	}
 	return nil
 }
 
