@@ -752,10 +752,13 @@ packageLogic:
     services: {"set-permissions": "boot"}
   clamav-config:
     # the antivirus family enablement + install coupling ride the FAMILY
-    # package (ADR-013 R2): clamav-daemon/clamav-scanner/clamav-db/freshclam
-    # are apk dependencies of clamav-config, so their own rules keys would
-    # never fire (the feature-gated re-apply iterates AntivirusPackages() =
-    # [clamav-config]).
+    # package (ADR-013 R2): clamav-config depends on the Alpine `clamav`
+    # meta package (which pulls clamav-scanner + clamav-daemon -> freshclam/
+    # clamdscan/libs), so their own rules keys would never fire (the
+    # feature-gated re-apply iterates AntivirusPackages() = [clamav-config]).
+    services: {"clamd": "default", "freshclam": "default"}
+  clamav:
+    # manual apk-add path for the meta package (same services as the family)
     services: {"clamd": "default", "freshclam": "default"}
   clamav-daemon:
     packages: ["clamav-daemon", "freshclam"]
