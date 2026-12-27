@@ -91,7 +91,9 @@ hotkey-overlay {
 	// EACCES + isolation leak). (2) the USER's home additions
 	// (~/.local/share/flatpak/exports/share + ~/.nix-profile/share) enter
 	// the graphical session through TWO mechanisms: the profile.d snippet
-	// below (writeSessionXDGProfile) expands $HOME for the target user
+	// shipped by niri-base-config (0.4.0-r8,
+	// /etc/profile.d/feralos-xdg-data-dirs.sh — ADR-013 static config,
+	// no longer installer-written) expands $HOME for the target user
 	// when the turnstile dinit backend sources /etc/profile before
 	// `exec dinit --user` — so every user-dinit service started at login
 	// (pipewire, portals) sees them — AND the compositor config environment
@@ -116,9 +118,6 @@ XDG_DATA_DIRS=/var/lib/flatpak/exports/share:/usr/local/share:/usr/share
 `
 	if err := writeFile(chroot, "/etc/environment", environmentFile); err != nil {
 		return fmt.Errorf("write /etc/environment: %w", err)
-	}
-	if err := writeSessionXDGProfile(chroot); err != nil {
-		return err
 	}
 
 	// portals: NO per-user conf anymore — the ADMIN-path conf ships in
@@ -306,33 +305,6 @@ XDG_DATA_DIRS=/var/lib/flatpak/exports/share:/usr/local/share:/usr/share
 		fmt.Printf("[WARNING] Failed to provision /var/log session logs: %v\n", err)
 	}
 	fmt.Println("[INFO] niri desktop environment configured.")
-	return nil
-}
-
-// sessionXDGProfile: per-user XDG_DATA_DIRS tails for the session env.
-// Sourced by /etc/profile — login shells AND the turnstile dinit backend
-// (upstream backend/dinit sources /etc/profile before `exec dinit --user`),
-// so the user-dinit services started at login (pipewire, portals) inherit
-// the user's flatpak exports + nix profile. $HOME expands to the login
-// user's home: /etc/environment stays home-free, the greeter gets only its
-// own (nonexistent) paths appended, never the primary user's.
-const sessionXDGProfile = `# FeralOS: per-user XDG_DATA_DIRS tails (flatpak exports + nix profile).
-: "${XDG_DATA_DIRS:=/usr/local/share:/usr/share}"
-case ":$XDG_DATA_DIRS:" in
-  *":$HOME/.local/share/flatpak/exports/share:"*) ;;
-  *) XDG_DATA_DIRS="$HOME/.local/share/flatpak/exports/share:$XDG_DATA_DIRS" ;;
-esac
-case ":$XDG_DATA_DIRS:" in
-  *":$HOME/.nix-profile/share:"*) ;;
-  *) XDG_DATA_DIRS="$HOME/.nix-profile/share:$XDG_DATA_DIRS" ;;
-esac
-export XDG_DATA_DIRS`
-
-// writeSessionXDGProfile installs the sessionXDGProfile snippet.
-func writeSessionXDGProfile(chroot string) error {
-	if err := writeFile(chroot, "/etc/profile.d/feralos-xdg-data-dirs.sh", sessionXDGProfile); err != nil {
-		return fmt.Errorf("write session XDG profile snippet: %w", err)
-	}
 	return nil
 }
 

@@ -102,8 +102,9 @@ hotkey-overlay {
 	// PRIMARY USER's home paths, run 2026-12-24T00-42-55Z). (2) the USER's
 	// home additions (~/.local/share/flatpak/exports/share +
 	// ~/.nix-profile/share) enter the graphical session via the profile.d
-	// snippet (writeSessionXDGProfile — /etc/profile is sourced by the
-	// turnstile dinit backend before `exec dinit --user`, so user-dinit
+	// snippet shipped by niri-base-config (0.4.0-r8,
+	// /etc/profile.d/feralos-xdg-data-dirs.sh — /etc/profile is sourced by
+	// the turnstile dinit backend before `exec dinit --user`, so user-dinit
 	// services like pipewire inherit them; $HOME expansion per login user)
 	// AND the compositor config environment block for niri-spawned apps.
 	environmentFile := `XDG_SESSION_DESKTOP=niri
@@ -112,9 +113,6 @@ XDG_DATA_DIRS=/var/lib/flatpak/exports/share:/usr/local/share:/usr/share
 `
 	if err := writeFile(chroot, "/etc/environment", environmentFile); err != nil {
 		return fmt.Errorf("write /etc/environment: %w", err)
-	}
-	if err := writeSessionXDGProfile(chroot); err != nil {
-		return err
 	}
 
 	// portals: the ADMIN-path override ships in v.configPkg
