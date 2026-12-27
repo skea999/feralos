@@ -104,6 +104,14 @@ func askAll(reader *bufio.Scanner, conf *config.Config, order ruleEnumOrder) err
 		return err
 	}
 	u.IgnoreErrors = ignoreErrors
+	// the template order: enableEdgeRepos = the THIRD key (right after the
+	// two error flags) — asked here so the wizard mirrors variables.yaml
+	// 1:1 (the user directive: ask everything, same order).
+	edgeRepos, err := askBool(reader, "Enable Edge Repositories (transaction-local, for extraPackagesEdge)", u.EnableEdgeRepos)
+	if err != nil {
+		return err
+	}
+	u.EnableEdgeRepos = edgeRepos
 
 	fmt.Println("\n--- Layout ---")
 	diskLayout, err := askEnum(reader, "Disk Layout", u.DiskLayout, layoutOptions,
@@ -178,11 +186,6 @@ func askAll(reader *bufio.Scanner, conf *config.Config, order ruleEnumOrder) err
 		return err
 	}
 	u.Branch = branch
-	edgeRepos, err := askBool(reader, "Enable Edge Repositories (transaction-local, for extraPackagesEdge)", u.EnableEdgeRepos)
-	if err != nil {
-		return err
-	}
-	u.EnableEdgeRepos = edgeRepos
 
 	fmt.Println("\n--- Network and SSH ---")
 	iface, err := askValid(reader, "Default Network Interface", u.DefaultNetworkInterface, nil, config.ValidateInterface)
@@ -246,6 +249,11 @@ func askAll(reader *bufio.Scanner, conf *config.Config, order ruleEnumOrder) err
 		return err
 	}
 	u.EnableNix = nix
+	flat, askErr := askBool(reader, "Enable Flatpak (runtime + flathub remote)", u.EnableFlatpak)
+	if askErr != nil {
+		return askErr
+	}
+	u.EnableFlatpak = flat
 	enableSwap, err := askBool(reader, "Enable Swap", u.EnableSwap)
 	if err != nil {
 		return err
@@ -283,21 +291,17 @@ func askAll(reader *bufio.Scanner, conf *config.Config, order ruleEnumOrder) err
 		// applyImpliedFlags) — ask the edge list
 		// only when the repos are enabled (user report: the wizard never
 		// asked for extraPackagesEdge).
-		extraPackagesEdge, err := askExtraPackages(reader, u.ExtraPackagesEdge, "Extra Packages EDGE (space separated, bare pkg names)")
-		if err != nil {
-			return err
+		extraPackagesEdge, edgeErr := askExtraPackages(reader, u.ExtraPackagesEdge, "Extra Packages EDGE (space separated, bare pkg names)")
+		if edgeErr != nil {
+			return edgeErr
 		}
 		u.ExtraPackagesEdge = extraPackagesEdge
 	}
 	// the flatpak/nix extras (the extraPackages* trio — owner 2026-12-12):
 	// the lists imply their flags (applyImpliedFlags), so ask them
-	// unconditionally and let the enable turn on by itself.
+	// unconditionally and let the enable turn on by itself. The flat toggle
+	// = moved into the Feature Toggles (the template order: nix → flatpak).
 	fmt.Println("\n--- Flatpak / Nix Extras ---")
-	flat, askErr := askBool(reader, "Enable Flatpak (runtime + flathub remote)", u.EnableFlatpak)
-	if askErr != nil {
-		return askErr
-	}
-	u.EnableFlatpak = flat
 	extraFlatpak, askErr := askExtraPackages(reader, u.ExtraPackagesFlatpak, "Extra Packages FLATPAK (space separated, app-ID or remote:app-ID)")
 	if askErr != nil {
 		return askErr
@@ -308,6 +312,37 @@ func askAll(reader *bufio.Scanner, conf *config.Config, order ruleEnumOrder) err
 		return askErr
 	}
 	u.ExtraPackagesNix = extraNix
+
+	// modules (the template order: after extraPackagesNix) — the
+	// force-loaded initramfs modules (the booster image carries them +
+	// their deps). The rules baseModules = merged in addition (logic.go).
+	modules, askErr := askExtraPackages(reader, u.Modules, "Initramfs Modules (space separated)")
+	if askErr != nil {
+		return askErr
+	}
+	u.Modules = modules
+
+	// appendAllModaliases (the template order: the LAST key) — the booster
+	// alias table knob. The TRUE + debug combination = the KNOWN-broken
+	// pair on QEMU/virtio (the alarm below): the alias table multiplies
+	// the module loads (~81/boot) and the uevent flood overflows the udev
+	// monitor — the LUKS prompt never appears and the boot hangs
+	// (run 2026-11-29T18-42-12Z, the nodebug runs 03-16-21Z).
+	appendAllDefault := u.AppendAllModaliases != nil && *u.AppendAllModaliases
+	appendAllModaliases, err := askBool(reader, "Booster: append ALL host modaliases (append_all_modaliases)", appendAllDefault)
+	if err != nil {
+		return err
+	}
+	u.AppendAllModaliases = &appendAllModaliases
+	if appendAllModaliases && debug {
+		fmt.Println("\n[ALARM] append_all_modaliases=true TOGETHER WITH enableDebug=true:")
+		fmt.Println("  the whole host alias->module table = loaded at the initramfs AND")
+		fmt.Println("  the debug sysctl relaxations + booster.debug serial logging are on:")
+		fmt.Println("  the uevent flood overflows the udev monitor, the clocksource")
+		fmt.Println("  watchdog fires and the boot HANGS before the LUKS prompt")
+		fmt.Println("  (QEMU/virtio: the nodebug fixture boot 3x/3, run 03-16-21Z).")
+		fmt.Println("  This combination = the real-hardware posture only.")
+	}
 	return nil
 }
 
