@@ -35,13 +35,16 @@ func SetupBoot(conf *config.Config) error {
 		// logs its unlock attempts (token read, TPM2 unseal, fallback) —
 		// the serial captures them and a failed TPM auto-unlock becomes
 		// diagnosable from the run artifacts alone.
-		// loglevel=7 rides the SAME fragment on purpose: the old
+		// loglevel=4 rides the SAME fragment on purpose: the old
 		// cmdline.d/99-debug.conf was written by the HARDENING step which
 		// runs AFTER this assembly — the fragment missed every UKI
 		// (verified: no loglevel in the serial cmdline of run
 		// 2026-11-29T23-01-17Z). Kernel verbosity belongs to the base
-		// fragment, assembled here, order-proof.
-		baseCmdline += " loglevel=7"
+		// fragment, assembled here, order-proof. Level 4 (the KERN_WARNING
+		// default): the serial carried the full debug ring at 7 — hundreds
+		// of lines per boot into the run artifacts (owner directive
+		// 2026-12-26: a few points lower).
+		baseCmdline += " loglevel=4"
 		baseCmdline += " booster.debug"
 	}
 	if u.EnableDinit {
