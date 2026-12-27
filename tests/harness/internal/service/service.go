@@ -194,17 +194,20 @@ type RunConfig struct {
 	EnablePodman           bool `yaml:"enablePodman"`
 	EnableDinit            bool `yaml:"enableDinit"`
 	EnableDebug            bool `yaml:"enableDebug"`
-	EnableZswap            bool
-	EnableNix              bool
-	EnableSwap             bool
-	SwapSize               string
-	EnableKVM              bool
-	DiskSize               string
-	DiskLayout             string
-	DesktopEnvironment     string
-	VideoDriver            string
-	Branch                 string
-	AlpineMirror           string
+	// NIL = derive from EnableDebug at generation (debug = the alias table
+	// omitted, non-debug = included — the boot.go EnableDebug fallback).
+	AppendAllModaliases *bool `yaml:"appendAllModaliases"`
+	EnableZswap         bool
+	EnableNix           bool
+	EnableSwap          bool
+	SwapSize            string
+	EnableKVM           bool
+	DiskSize            string
+	DiskLayout          string
+	DesktopEnvironment  string
+	VideoDriver         string
+	Branch              string
+	AlpineMirror        string
 	// FlathubMirror: the flathub caching mirror base URL (guest-visible),
 	// served by the runner from the persistent artifacts cache — the
 	// flatpak equivalent of the apk cache (objects cached forever, summary
@@ -264,6 +267,7 @@ type VariablesYAML struct {
 		EnableSwap              bool     `yaml:"enableSwap"`
 		SwapSize                string   `yaml:"swapSize"`
 		EnableDebug             bool     `yaml:"enableDebug"`
+		AppendAllModaliases     *bool    `yaml:"appendAllModaliases"`
 		EnablePodman            bool     `yaml:"enablePodman"`
 		EnableDinit             bool     `yaml:"enableDinit"`
 		ExtraPackages           []string `yaml:"extraPackages"`
@@ -358,6 +362,7 @@ func LoadVariablesFile(cfg *RunConfig, filePath string) error {
 	cfg.EnablePodman = v.EnablePodman
 	cfg.EnableDinit = v.EnableDinit
 	cfg.EnableDebug = v.EnableDebug
+	cfg.AppendAllModaliases = v.AppendAllModaliases
 	if len(v.NixPackages) > 0 {
 		cfg.NixPackages = v.NixPackages
 	}
@@ -3263,13 +3268,20 @@ func buildSeedISO(cloudLocaldsBinary, seedISO, userData, metaData string) error 
 	return nil
 }
 
+// The yes/no wire values for the generated variables.yaml (the goconst
+// gate = the literals repeated).
+const (
+	ynTrue  = "true"
+	ynFalse = "false"
+)
+
 func writeHarnessVariables(cfg *RunConfig, keyPair guest.KeyPair, outputPath, alpineMirror string) error {
 	fmt.Printf("[DEBUG] writeHarnessVariables: cfg.Branch=%q fixture-carry check\n", cfg.Branch)
 	yn := func(b bool) string {
 		if b {
-			return "true"
+			return ynTrue
 		}
-		return "false"
+		return ynFalse
 	}
 
 	disk1 := "/dev/vdb"
@@ -3288,6 +3300,20 @@ func writeHarnessVariables(cfg *RunConfig, keyPair guest.KeyPair, outputPath, al
 	repoOverride := ""
 	if strings.TrimSpace(cfg.FeralosRepoMirror) != "" {
 		repoOverride = fmt.Sprintf("  feralosRepoUrl: %q", cfg.FeralosRepoMirror)
+	}
+	// appendAllModaliases = the tri-state: the explicit fixture value wins;
+	// absent (NIL) = derive from EnableDebug (debug = the alias table
+	// omitted — the flood hangs the QEMU boot, run 03-16-21Z; non-debug =
+	// included, the real-hardware value).
+	appendAllYn := ynFalse
+	if !cfg.EnableDebug {
+		appendAllYn = ynTrue
+	}
+	if cfg.AppendAllModaliases != nil {
+		appendAllYn = ynFalse
+		if *cfg.AppendAllModaliases {
+			appendAllYn = ynTrue
+		}
 	}
 	content := fmt.Sprintf(`variables:
   unattended: %s
@@ -3333,7 +3359,10 @@ func writeHarnessVariables(cfg *RunConfig, keyPair guest.KeyPair, outputPath, al
   # the flatpak equivalent of the apk cache; SetupFlatpak repoints the
   # remote here
   flathubMirrorUrl: "%s"
-
+  # the owner decision 2026-12-26: the fixture value carried EXPLICITLY —
+  # the alias table flood hangs the QEMU nodebug boot (run 03-16-21Z);
+  # absent = derive from enableDebug (debug = omitted)
+  appendAllModaliases: %s
   enablePodman: %s
   enableDinit: %s
 
@@ -3370,6 +3399,7 @@ func writeHarnessVariables(cfg *RunConfig, keyPair guest.KeyPair, outputPath, al
 		yn(cfg.EnableSwap),
 		cfg.SwapSize,
 		yn(cfg.EnableDebug),
+		appendAllYn,
 		cfg.FlathubMirror,
 		yn(cfg.EnablePodman),
 		yn(cfg.EnableDinit),
