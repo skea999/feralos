@@ -194,6 +194,7 @@ type RunConfig struct {
 	EnablePodman           bool `yaml:"enablePodman"`
 	EnableDinit            bool `yaml:"enableDinit"`
 	EnableDebug            bool `yaml:"enableDebug"`
+	EnableSerialConsole    bool `yaml:"enableSerialConsole"`
 	// NIL = derive from EnableDebug at generation (debug = the alias table
 	// omitted, non-debug = included — the boot.go EnableDebug fallback).
 	AppendAllModaliases *bool `yaml:"appendAllModaliases"`
@@ -267,6 +268,7 @@ type VariablesYAML struct {
 		EnableSwap              bool     `yaml:"enableSwap"`
 		SwapSize                string   `yaml:"swapSize"`
 		EnableDebug             bool     `yaml:"enableDebug"`
+		EnableSerialConsole     bool     `yaml:"enableSerialConsole"`
 		AppendAllModaliases     *bool    `yaml:"appendAllModaliases"`
 		EnablePodman            bool     `yaml:"enablePodman"`
 		EnableDinit             bool     `yaml:"enableDinit"`
@@ -362,6 +364,7 @@ func LoadVariablesFile(cfg *RunConfig, filePath string) error {
 	cfg.EnablePodman = v.EnablePodman
 	cfg.EnableDinit = v.EnableDinit
 	cfg.EnableDebug = v.EnableDebug
+	cfg.EnableSerialConsole = v.EnableSerialConsole
 	cfg.AppendAllModaliases = v.AppendAllModaliases
 	if len(v.NixPackages) > 0 {
 		cfg.NixPackages = v.NixPackages
@@ -3461,6 +3464,13 @@ func writeHarnessVariables(cfg *RunConfig, keyPair guest.KeyPair, outputPath, al
 			content += fmt.Sprintf("    - %q\n", pkg)
 		}
 	}
+
+	// enableSerialConsole = the serial console the harness watches for
+	// the LUKS passphrase prompt, DECOUPLED from enableDebug (nodebug
+	// fixtures run debug OFF yet still need serial to boot under QEMU).
+	// Appended at the END of the yaml (the positional Sprintf never
+	// carries it — no off-by-one possible; fixtures carry it explicitly).
+	content += "  enableSerialConsole: " + yn(cfg.EnableSerialConsole) + "\n"
 
 	if err := os.WriteFile(outputPath, []byte(content), 0o600); err != nil {
 		return fmt.Errorf("write harness variables: %w", err)

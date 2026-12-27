@@ -34,6 +34,7 @@ variables:
   enableSwap: true
   swapSize: auto # auto = 2×RAM (via utils/swap), or explicit 8G / 4096M / 4096K
   enableDebug: false
+  enableSerialConsole: false       # test-only: console=ttyS0,115200 for harness boot watch + LUKS unlock
   enablePodman: false
   enableDinit: true                 # true = dinit init system, false = OpenRC
   extraPackages:
@@ -102,7 +103,8 @@ variables:
 | `enableFlatpak` | `bool` | **Default TRUE** (`ApplySecurityDefaults` — the flagship/desktop posture: the runtime + flathub remote land even with no apps; an explicit `enableFlatpak: false` wins). Implied automatically by a non-empty `extraPackagesFlatpak`. The DE lists (internal_rules `flatpakPackages`) always install the runtime when non-empty. The harness carries the fixture value EXPLICITLY in the generated yaml (an absent key would flip every harness install — minimal/server included — to the runtime). |
 | `enableSwap` | `bool` | `btrfsStandard`/`btrfsUnencrypted`/`btrfsRaid0`: enable swap (file or LUKS partitions). `btrfsStandardServer`: always true (LUKS swap). `swapSize` only matters when true. |
 | `swapSize` | `string` | `auto` (2×RAM) or explicit `8G`/`4096M`/`4096K`. Split `/2` per disk on `btrfsRaid0`. |
-| `enableDebug` | `bool` | **Test-only flag** — real hardware must stay `false` (unsafe: weakens hardening). `true`: `loglevel=7`, `dmesg_restrict=0`, permissive printk/io_uring/memfd values (via `DebugOverrides`) + `console=ttyS0,115200` appended to kernel cmdline (serial console for harness boot watch + LUKS passphrase automation). `false`: hardened values, no serial console. All harness fixtures run with `true`. |
+| `enableDebug` | `bool` | **Test-only flag** — real hardware must stay `false` (unsafe: weakens hardening). `true`: `loglevel=4`, `booster.debug`, `dmesg_restrict=0`, permissive printk/io_uring/memfd values (via `DebugOverrides`). `false`: hardened values. Does NOT control the serial console — see `enableSerialConsole`. All harness fixtures carry the fixture value explicitly (`debug` fixtures `true`, `nodebug` fixtures `false`). |
+| `enableSerialConsole` | `bool` | **Test-only flag** — real hardware keep `false`. `true`: `console=ttyS0,115200` appended to the kernel cmdline. The harness watches boot output and injects the LUKS passphrase over serial (`waitForTargetSSH`/`sendBootPassphrase`), so QEMU fixtures need it even with `enableDebug: false`. DECOUPLED from `enableDebug` (owner 2026-12-27): all harness fixtures set `true`; template `false`. |
 | `enablePodman` | `bool` | Podman rootless containers, subuid/subgid, `podman`+`cgroups` services, `btrfs` storage driver (`sed` on `storage.conf`), `iptables`+`podman-compose`+`podman-docker`+`fuse-overlayfs`. |
 | `flatpakPackages` | `[]string` | Flatpak apps (Flathub app IDs, or `remote:appID`). Set via `variables.yaml` and/or per-rule in `internal_rules.yaml` (niri: RClone Manager + Flatseal; niriWayle: Key Rack + RClone Manager + Flatseal). Triggers `flatpak` APK + `SetupFlatpak` (flathub remote + `flatpak install -y`). `xdg-user-dirs` + `/lib/modules` before apk required. |
 | `enableDinit` | `bool` | `true`: dinit init system (boot.d enablement, `/var/log/dinit/` logging, dinit-shutdown poweroff/reboot wiring). `false`: OpenRC. |

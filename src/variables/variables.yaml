@@ -58,6 +58,10 @@ variables:
   enableSwap: true
   swapSize: auto # auto = 2x RAM, or explicit like 8G / 4096M
   enableDebug: false
+  # serial console (console=ttyS0,115200) — test-only: the harness watches
+  # boot output and answers the LUKS passphrase prompt over serial. Real
+  # hardware keep false.
+  enableSerialConsole: false
   enablePodman: true
   enableDinit: true                 # true = dinit init system, false = OpenRC
 

@@ -69,8 +69,13 @@ type UserVariables struct {
 	EnableSwap    bool   `yaml:"enableSwap"`
 	SwapSize      string `yaml:"swapSize"`
 	EnableDebug   bool   `yaml:"enableDebug"`
-	EnablePodman  bool   `yaml:"enablePodman"`
-	EnableDinit   bool   `yaml:"enableDinit"`
+	// enableSerialConsole (owner 2026-12-27): console=ttyS0,115200 in the
+	// kernel cmdline, DECOUPLED from enableDebug. The harness watches boot
+	// output and injects the LUKS passphrase over serial — required on QEMU
+	// even for nodebug fixtures. Real hardware keeps it false.
+	EnableSerialConsole bool `yaml:"enableSerialConsole"`
+	EnablePodman        bool `yaml:"enablePodman"`
+	EnableDinit         bool `yaml:"enableDinit"`
 
 	// flathubMirrorUrl (harness-injected; empty = live flathub): the flatpak
 	// equivalent of the apk cache — SetupFlatpak repoints the flathub remote

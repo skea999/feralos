@@ -269,6 +269,11 @@ func askAll(reader *bufio.Scanner, conf *config.Config, order ruleEnumOrder) err
 		return err
 	}
 	u.EnableDebug = debug
+	serialConsole, err := askBool(reader, "Enable Serial Console (console=ttyS0,115200 — harness boot watch; real hardware keep false)", u.EnableSerialConsole)
+	if err != nil {
+		return err
+	}
+	u.EnableSerialConsole = serialConsole
 	podman, err := askBool(reader, "Enable Podman", u.EnablePodman)
 	if err != nil {
 		return err
@@ -557,6 +562,7 @@ func printSummary(conf *config.Config) {
 	fmt.Printf("  enableSwap:             %v\n", u.EnableSwap)
 	fmt.Printf("  swapSize:               %s\n", u.SwapSize)
 	fmt.Printf("  enableDebug:            %v\n", u.EnableDebug)
+	fmt.Printf("  enableSerialConsole:    %v\n", u.EnableSerialConsole)
 	fmt.Printf("  enablePodman:           %v\n", u.EnablePodman)
 	fmt.Printf("  enableDinit:            %v\n", u.EnableDinit)
 	fmt.Printf("  extraPackages:          %s\n", strings.Join(u.ExtraPackages, " "))

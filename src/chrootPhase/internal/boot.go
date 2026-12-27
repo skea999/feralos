@@ -25,10 +25,16 @@ func SetupBoot(conf *config.Config) error {
 	// picked up without touching the installer.
 	fmt.Println("[INFO] Writing kernel cmdline fragments...")
 	baseCmdline := strings.Join(u.KernelCmdline, " ")
-	if u.EnableDebug {
-		// Test-only: serial console lets the harness watch boot output and
-		// answer the LUKS passphrase prompt. Real hardware stays clean.
+	if u.EnableSerialConsole {
+		// Test-only (owner 2026-12-27): serial console lets the harness
+		// watch boot output and answer the LUKS passphrase prompt. It is
+		// DECOUPLED from enableDebug so nodebug fixtures still boot under
+		// the harness (the generator now carries the fixture's
+		// enableDebug: false; before this split, serial console rode
+		// enableDebug). Real hardware keeps it false.
 		baseCmdline += " console=ttyS0,115200"
+	}
+	if u.EnableDebug {
 		// Booster debug = a KERNEL CMDLINE param its initramfs reads, so it
 		// belongs in the cmdline assembly NEXT to the booster.yaml this
 		// function writes (user directive 2026-11-29): the initramfs then

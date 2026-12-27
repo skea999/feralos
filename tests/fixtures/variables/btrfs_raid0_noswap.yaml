@@ -32,6 +32,7 @@ variables:
   enableSwap: false
   swapSize: auto
   enableDebug: true
+  enableSerialConsole: true
   appendAllModaliases: false
   enablePodman: false
   enableDinit: false
