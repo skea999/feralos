@@ -11,7 +11,7 @@ antivirus split from hardening per owner 2026-12-27):
 
 | Variable | Package | What rides it |
 |---|---|---|
-| `enableBaseSecurity` | `base-security-config` | the AppArmor stack + `40-apparmor.conf` (`apparmor=1 security=apparmor`; the tokens LEFT `50-hardening.conf`) — enablement `apparmor: boot` rides the `base-security-config` packageLogic key |
+| `enableBaseSecurity` | `base-security-config r6` | the AppArmor stack + `40-apparmor.conf` (`apparmor=1 security=apparmor`; the tokens LEFT `50-hardening.conf`) + `98-apparmor-userns.conf` (`kernel.unprivileged_userns_apparmor_policy=1` — AppArmor-only sysctl, moved from hardening 2026-12-27) — enablement `apparmor: boot` rides the `base-security-config` packageLogic key |
 | `enableCompleteSecurity` | `complete-security-config` | the enterprise stack below (audit/AIDE/fail2ban/Tracee/lynis) + `audit.rules` + `aide.conf` + daily cron — enablement (`auditd/fail2ban/tracee: default`) rides the family key |
 | `enableHardening` | `hardening-config r13` | static kernel hardening (sysctls 93-99, modprobe blacklist, umask, `50-hardening.conf`) + `set-permissions` (boot) — enablement rides the `hardening-config` family key (ClamAV moved out, 2026-12-27) |
 | `enableAntivirus` | `clamav-config r3` | ClamAV stack: `clamav-daemon` + `clamav-scanner` + `clamav-db` + `freshclam` + static `clamd.conf`/`freshclam.conf` + `/etc/clamav/certs` — enablement (`clamd/freshclam: default`) rides the `clamav-config` family key |
