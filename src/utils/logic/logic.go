@@ -22,6 +22,10 @@ func ApplyRules(conf *config.Config) {
 	fmt.Println("[DEBUG] Starting dynamic rule application...")
 
 	// Always include base modules (fbcon, bridge, bonding, etc.)
+	// BaseModules = the OPTIONAL rules key (the shipped internal_rules
+	// carries NO base list: the base = the variables template/fixtures per
+	// the owner decision 2026-12-26 — the merge stays for any rules file
+	// that re-introduces a base set).
 	u.Modules = AppendUnique(u.Modules, i.BaseModules...)
 
 	if layout, ok := i.DiskLayouts[u.DiskLayout]; ok {

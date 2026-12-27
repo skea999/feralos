@@ -777,25 +777,4 @@ providePackages: []
 # Base modules always loaded via modules_force_load in booster
 # These are kernel modules without specific packages (hardware drivers, kernel features)
 # virtio* needed for QEMU target (virtio-net-pci, virtio-blk-pci)
-baseModules:
-  - r8169
-  - binfmt_misc
-  - sd_mod
-  - sr_mod
-  - ata_piix
-  - ahci
-  - nvme
-  - virtio
-  - virtio_pci
-  - virtio_net
-  - virtio_blk
-  - virtio_scsi
-  # the input/USB chain: the booster image = the LUKS passphrase keyboard
-  # at the initramfs (the kernel requests them — 'not present in the image'
-  # = no keyboard at the prompt, the boot waits forever; the nodebug boot
-  # stuck 3x/3, run 2026-12-26T03-16-21Z)
-  - xhci_pci
-  - evdev
-  - mousedev
-  - joydev
-  - iTCO_wdt
+baseModules: []

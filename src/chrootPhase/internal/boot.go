@@ -99,19 +99,25 @@ func SetupBoot(conf *config.Config) error {
 	if conf.Internal.BoosterConfig.Network.Dhcp {
 		dhcp = "on"
 	}
-	// append_all_modaliases is CONDITIONAL (user directive 2026-11-29):
-	// it ships booster.alias — the WHOLE host alias→module table — so any
-	// alias the kernel requests resolves. That is its real-hardware value
-	// (exotic controllers auto-load without an a-priori list), and it
-	// stays ON there (enableDebug=false). Under enableDebug (the harness)
-	// it is OMITTED: the hardware is known virtio, the fixture
-	// modules_force_load list already covers it, and the alias table
-	// multiplies module loads (~81/boot) whose uevent flood — printed to
-	// the serial by booster.debug — overflowed the udev monitor
-	// ("no buffer space available", run 2026-11-29T18-42-12Z boot 2).
+	// append_all_modaliases is CONDITIONAL: it ships booster.alias — the
+	// WHOLE host alias→module table — so any alias the kernel requests
+	// resolves (the real-hardware value: exotic controllers auto-load
+	// without an a-priori list).
+	// EXPLICIT knob (appendAllModaliases in variables — the owner
+	// decision 2026-12-26: the variables/template carry the value, the
+	// fixtures set it false on QEMU where the uevent flood overflows the
+	// udev monitor and hangs the boot): the explicit value wins; NIL =
+	// derive from EnableDebug (debug = omitted, non-debug = included).
 	appendAll := ""
-	if !u.EnableDebug {
+	switch {
+	case u.AppendAllModaliases != nil && *u.AppendAllModaliases:
 		appendAll = "\nappend_all_modaliases: true"
+	case u.AppendAllModaliases != nil:
+		appendAll = ""
+	default:
+		if !u.EnableDebug {
+			appendAll = "\nappend_all_modaliases: true"
+		}
 	}
 	boosterYaml := fmt.Sprintf(`compression: %s
 enable_lvm: false

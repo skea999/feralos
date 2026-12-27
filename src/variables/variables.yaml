@@ -83,3 +83,33 @@ variables:
   # attr or nixpkgs#attr; auto-enables enableNix). The rules channel pin
   # resolves the flake ref.
   extraPackagesNix: []
+
+  modules:
+    - "ahci"
+    - "sd_mod"
+    - "virtio_blk"
+    - "virtio_pci"
+    - "btrfs"
+    - "dm_crypt"
+    - "tpm_tis"
+    - "tpm_crb"
+    - "tiny_power_button"
+    - "kvm_amd"
+    - "i2c_i801"
+    - "efi_pstore"
+    - "virtio_gpu"
+    - "parport_pc"
+    - "snd_pcsp"
+    - "psmouse"
+    - "powernow_k8"
+    - "qemu_fw_cfg"
+    - "amd64_edac"
+    - "intel_agp"
+    - "pcspkr"
+    - "button"
+    - "lpc_ich"
+  # append_all_modaliases: booster loads the WHOLE host alias→module table
+  # (the real-hardware value: exotic controllers auto-load). QEMU/harness
+  # fixtures set it false — the uevent flood overflows the udev monitor and
+  # hangs the boot.
+  appendAllModaliases: true

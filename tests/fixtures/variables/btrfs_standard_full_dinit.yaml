@@ -32,6 +32,7 @@ variables:
   enableSwap: true
   swapSize: auto
   enableDebug: true
+  appendAllModaliases: false
   enablePodman: true
   enableDinit: true
   extraPackages:

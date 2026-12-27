@@ -100,8 +100,14 @@ type UserVariables struct {
 	// directive 2026-11-29): merged with the layout- and rule-provided
 	// ones (AppendUnique) and rendered into booster.yaml modules_force_load
 	// (boot.go) — force-LOADed at every initramfs boot, no --universal.
-	Modules       []string `yaml:"modules"`
-	KernelCmdline []string
+	Modules []string `yaml:"modules"`
+	// AppendAllModaliases: booster.yaml append_all_modaliases (booster
+	// loads the WHOLE host alias→module table — the real-hardware value,
+	// boot.go). NIL = derive from EnableDebug (true = omitted: the QEMU
+	// uevent flood overflows the udev monitor and hangs the boot,
+	// run 2026-11-29T18-42-12Z). The fixtures set it explicitly.
+	AppendAllModaliases *bool `yaml:"appendAllModaliases"`
+	KernelCmdline       []string
 }
 
 type InternalRules struct {
