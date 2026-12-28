@@ -758,7 +758,7 @@ packageLogic:
     # feature-gated re-apply iterates AntivirusPackages() = [clamav-config]).
     services: {"clamd": "default", "freshclam": "default"}
   clamav:
-    packages: [ "freshclam"]
+    packages: ["freshclam"]
     services: {"clamd": "default"}
   freshclam:
     services: {"freshclam": "default"}
