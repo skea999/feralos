@@ -25,14 +25,14 @@ import (
 
 type variablesYAML struct {
 	Variables struct {
-		UserName                string   `yaml:"userName"`
-		Password                string   `yaml:"password"`
-		DiskLayout              string   `yaml:"diskLayout"`
-		EnableTPM               bool     `yaml:"enableTPM"`
-		EnableSecureboot        bool     `yaml:"enableSecureboot"`
-		EnableHardening         bool     `yaml:"enableHardening"`
-		EnableAntivirus         bool     `yaml:"enableAntivirus"`
-		Firewall                struct {
+		UserName         string `yaml:"userName"`
+		Password         string `yaml:"password"`
+		DiskLayout       string `yaml:"diskLayout"`
+		EnableTPM        bool   `yaml:"enableTPM"`
+		EnableSecureboot bool   `yaml:"enableSecureboot"`
+		EnableHardening  bool   `yaml:"enableHardening"`
+		EnableAntivirus  bool   `yaml:"enableAntivirus"`
+		Firewall         struct {
 			Enable   bool `yaml:"enable"`
 			AllowSsh bool `yaml:"allowSsh"`
 		} `yaml:"Firewall"`
