@@ -13,7 +13,8 @@ func PodmanPackages(conf *config.Config) []string {
 		return nil
 	}
 	// docker is created as dummy package via internal_rules.yaml (podman: replace: docker)
-	return []string{"podman", "podman-openrc", "iptables", "podman-compose", "podman-docker", "fuse-overlayfs"}
+	// No iptables: Podman 6 / Netavark 2.1 uses nftables natively (ADR-021).
+	return []string{"podman", "podman-openrc", "podman-compose", "podman-docker", "fuse-overlayfs"}
 }
 
 // SetupPodman configures Podman rootless containers.

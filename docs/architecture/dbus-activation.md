@@ -272,7 +272,6 @@ enforces the allowlist).
 | upower | system | `org.freedesktop.UPower` (renamed from `upower`) | DONE (`c123254`; row 3 re-confirmed 2026-12-20: the daemon package `upower` on the desktop lists + the bus-named on-demand unit — the BT-battery consumer activates it via dbus on BOTH inits; a wrong row-2 boot-enable attempt reverted `d8f16c5`) |
 | NetworkManager helpers | system | `org.freedesktop.nm_dispatcher`, `org.freedesktop.nm_priv_helper` | DONE (`c123254`; daemon `networkmanager` has no activation file — unchanged) |
 | flatpak system helper | system | `org.freedesktop.Flatpak.SystemHelper` | DONE (`c123254`) |
-| firewalld | system | — | OUT OF SCOPE (verified: Alpine ships no activation file) |
 | xdg-desktop-portal | session | `org.freedesktop.portal.Desktop.user` | DONE (`be98f7f`) |
 | xdg-document-portal | session | `org.freedesktop.portal.Documents.user` | DONE (`be98f7f`) |
 | xdg-permission-store | session | `org.freedesktop.impl.portal.PermissionStore.user` | DONE (`be98f7f`) |

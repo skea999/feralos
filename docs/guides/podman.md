@@ -20,7 +20,7 @@ Podman is installed automatically when `enablePodman: true` in `variables.yaml`.
 
 ```bash
 # Install podman and dependencies (exact set from chrootPhase/features/podman.go:PodmanPackages)
-apk add podman podman-openrc iptables podman-compose podman-docker fuse-overlayfs
+apk add podman podman-openrc podman-compose podman-docker fuse-overlayfs
 # docker is a dummy package (internal_rules.yaml: podman replace docker) → docker → podman symlink
 
 # Enable services (both required — cgroups for podman)

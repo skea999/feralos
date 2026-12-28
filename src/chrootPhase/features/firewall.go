@@ -1,0 +1,56 @@
+package features
+
+import (
+	"feralos/src/utils/config"
+	"feralos/src/utils/shell"
+	"fmt"
+)
+
+// Firewall — the Firewall nested variables block (ADR-021): the nftables
+// host firewall uses Alpine's own `nftables` package and shipped
+// /etc/nftables.nft unchanged. No firewalld daemon, no iptables service.
+//
+// The package is rules-driven like every other package: packageLogic
+// `nftables` enables the `nftables` service in both inits.
+//
+// `Firewall.allowSsh` is variable-dependent, so the SSH exception is the one
+// piece written by the installer: Alpine's default ruleset drops inbound
+// traffic and has no SSH rule. The file lands in the directory Alpine's
+// /etc/nftables.nft already includes (/etc/nftables.d/*.nft).
+const firewallSSHRuleFile = "/etc/nftables.d/10-allow-ssh.nft"
+
+const firewallSSHRule = `add rule inet filter input tcp dport 22 accept comment "FeralOS: allow SSH"
+`
+
+// FirewallPackages returns the APK packages needed for the nftables firewall.
+func FirewallPackages(conf *config.Config) []string {
+	if !conf.User.Firewall.Enable {
+		return nil
+	}
+	// Alpine's nftables package ships /etc/nftables.nft and creates
+	// /etc/nftables.d/; the dinit conversion adds nftables-dinit from
+	// nftables-openrc. No firewalld, no iptables, no config package.
+	return []string{"nftables"}
+}
+
+// SetupFirewall applies the Firewall variables inside the chroot.
+// The base ruleset is Alpine-shipped; only the optional SSH exception is
+// installer-written (because it is variables-dependent).
+func SetupFirewall(conf *config.Config) error {
+	if !conf.User.Firewall.Enable {
+		fmt.Println("[INFO] Firewall disabled, skipping...")
+		return nil
+	}
+
+	if conf.User.Firewall.AllowSsh {
+		chroot := conf.Internal.ChrootDir
+		if err := shell.WriteFile(chroot, firewallSSHRuleFile, []byte(firewallSSHRule), 0644); err != nil {
+			return fmt.Errorf("failed to write firewall SSH rule: %w", err)
+		}
+		fmt.Println("[INFO] Firewall: SSH port allowed (Firewall.allowSsh=true).")
+		return nil
+	}
+
+	fmt.Println("[INFO] Firewall: SSH port NOT allowed (Firewall.allowSsh=false).")
+	return nil
+}

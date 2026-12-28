@@ -336,8 +336,9 @@ standardPackages:
   # to $PAGER with less flags), so the symlink made moor error
   # ("unexpected argument '-R'") instead of showing content.
   - less-dummy
-  # Firewall
-  - firewalld
+  # Firewall: Alpine nftables is added only by Firewall.enable
+  # (features/firewall.go); service enablement via packageLogic `nftables`
+  # (ADR-021). No firewalld, no unconditional base firewall package.
   # XDG user dirs (for flatpak portal access)
   - xdg-user-dirs
 
@@ -464,12 +465,9 @@ desktopEnvironments:
     # NOT the fish binary itself (a symlink to fish), so niri-session's
     # bash re-exec check is bypassed.
     # cava (DMS audio visualizer) NOT on Alpine v3.24 — re-add when packaged
-    # firewalld on Alpine is NFTABLES-ONLY: the APKBUILD builds
-    # --without-iptables --without-ip6tables --without-ebtables, and nftables
-    # arrives as firewalld's own hard dep. The old iptables/ip6tables/ebtables
-    # trio was ONE apk (iptables — ip6tables/ebtables are only virtual
-    # provides of it) that firewalld never uses; removed. enablePodman still
-    # installs iptables for podman's own networking (features/podman.go).
+    # Firewall = Alpine nftables (Firewall.enable, ADR-021): nftables ships
+    # /etc/nftables.nft and the input ruleset; no firewalld. Podman 6 /
+    # Netavark 2.1 uses nftables natively, so iptables is NOT installed.
     # accountsservice + udisks2 are NOT listed either: they are hard
     # requirements of ursine's Users/Disks modules (zbus
     # org.freedesktop.Accounts with zero fallback; udisksctl for
@@ -495,7 +493,7 @@ desktopEnvironments:
     # the base defaultRunlevels).
     # wayvnc = VNC server (round 37) — RustDesk flatpak REMOVED (round 43
     # cleanup philosophy: not part of the validated stack)
-    services: {"greetd": "default", "elogind": "default", "firewalld": "default", "polkit": "default", "cupsd": "default", "networkmanager": "default", "bluetooth": "default", "ursined": "default", "turnstiled": "default"}
+    services: {"greetd": "default", "elogind": "default", "polkit": "default", "cupsd": "default", "networkmanager": "default", "bluetooth": "default", "ursined": "default", "turnstiled": "default"}
     # turnstiled: PAM module talks to it over its socket at login; it spawns
     # the per-user dinit. DUAL-INIT (services.go drives both): dinit gets the
     # boot.d link (the unit ships in /etc/dinit.d/turnstiled — the enablement
@@ -555,7 +553,7 @@ desktopEnvironments:
     # upstream). NOT copied: the DMS shell packages (niri-only) and
     # seahorse/gnome-keyring (oo7 + Key Rack own secrets; seahorse conflicts
     # on org.freedesktop.secrets.service).
-    services: {"greetd": "default", "elogind": "default", "firewalld": "default", "polkit": "default", "cupsd": "default", "networkmanager": "default", "bluetooth": "default", "ursined": "default", "turnstiled": "default"}
+    services: {"greetd": "default", "elogind": "default", "polkit": "default", "cupsd": "default", "networkmanager": "default", "bluetooth": "default", "ursined": "default", "turnstiled": "default"}
     # turnstiled: same dual-init wiring as niri (see above) — PAM → per-user
     # dinit at login; enablement driven by services.go on both inits.
     # ADR-010 R1 amendment: services alone drives both inits (see niri). PPD =
@@ -597,7 +595,7 @@ desktopEnvironments:
     # upstream). NOT copied: the DMS shell packages (niri-only) and
     # seahorse/gnome-keyring (oo7 + Key Rack own secrets; seahorse conflicts
     # on org.freedesktop.secrets.service).
-    services: {"greetd": "default", "elogind": "default", "firewalld": "default", "polkit": "default", "cupsd": "default", "networkmanager": "default", "bluetooth": "default", "ursined": "default", "turnstiled": "default"}
+    services: {"greetd": "default", "elogind": "default", "polkit": "default", "cupsd": "default", "networkmanager": "default", "bluetooth": "default", "ursined": "default", "turnstiled": "default"}
     # turnstiled: same dual-init wiring as niri (see above) — PAM → per-user
     # dinit at login; enablement driven by services.go on both inits.
     # ADR-010 R1 amendment: services alone drives both inits (see niri). PPD =
@@ -762,6 +760,11 @@ packageLogic:
     services: {"clamd": "default"}
   freshclam:
     services: {"freshclam": "default"}
+  nftables:
+    # Firewall service (ADR-021): installed by Firewall.enable and enabled
+    # through the standard packageLogic path (also fires if a user adds
+    # `nftables` to extraPackages). Loads /etc/nftables.nft at boot.
+    services: {"nftables": "default"}
   vlan:
     modules: ["8021q"]
   bridge:

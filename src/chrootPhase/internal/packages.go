@@ -242,6 +242,10 @@ func SetupPackages(conf *config.Config) error {
 	// Antivirus packages (owned by features/antivirus.go)
 	allPkgs = append(allPkgs, features.AntivirusPackages(conf)...)
 
+	// Firewall packages (owned by features/firewall.go): Alpine nftables,
+	// rules + service enablement via internal_rules packageLogic.
+	allPkgs = append(allPkgs, features.FirewallPackages(conf)...)
+
 	// Feature-gated appends BYPASS logic.ApplyRules (it already iterated
 	// AllPackages in main before these existed): re-apply the rules entries
 	// for the late-added names so their services/groups/modules fire —
@@ -269,11 +273,17 @@ func SetupPackages(conf *config.Config) error {
 			logic.ApplyRule(&u, &rule)
 		}
 	}
+	for _, pkg := range features.FirewallPackages(conf) {
+		if rule, ok := conf.Internal.PackageLogic[pkg]; ok {
+			logic.ApplyRule(&u, &rule)
+		}
+	}
 
 	// Zswap modules (owned by features/zswap.go)
 	u.Modules = logic.AppendUnique(u.Modules, features.ZswapModules(conf)...)
 
-	// Podman packages (owned by features/podman.go)
+	// Podman packages (owned by features/podman.go). No iptables: Podman 6 /
+	// Netavark 2.1 uses nftables natively (ADR-021).
 	allPkgs = append(allPkgs, features.PodmanPackages(conf)...)
 
 	// Flatpak packages (owned by features/flatpak.go)

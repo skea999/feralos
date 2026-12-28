@@ -160,6 +160,7 @@ Standard core, pluggable data — installer logic never changes, storage layouts
 | `EnableCompleteSecurity` | `chrootPhase/features/completesecurity.go` | `packages.go` + `chroot_phase.go` (+ `BaselineAide` step 18) |
 | `EnableHardening` | `chrootPhase/features/hardening.go` | `packages.go` + `chroot_phase.go` |
 | `EnableAntivirus` | `chrootPhase/features/antivirus.go` | `packages.go` + `chroot_phase.go` |
+| `Firewall.enable` / `Firewall.allowSsh` | `chrootPhase/features/firewall.go` | `packages.go` + `chroot_phase.go` |
 | `EnableNix` | `chrootPhase/features/nix.go` | `packages.go` + `chroot_phase.go` |
 | `EnableZswap` | `chrootPhase/features/zswap.go` + `zswap_server.go` | `packages.go` + `chroot_phase.go` |
 | `EnableEdgeRepos` | `chrootPhase/features/edgerepos.go` | `chroot_phase.go` (step 17, chroot tail — immediately after `SetupDbusAudit`) |

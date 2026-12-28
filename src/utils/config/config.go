@@ -8,6 +8,14 @@ import (
 	"gopkg.in/yaml.v3"
 )
 
+// FirewallConfig — the nftables host firewall (ADR-021): Alpine's
+// nftables package + its shipped ruleset; no firewalld daemon and no
+// iptables service.
+type FirewallConfig struct {
+	Enable   bool `yaml:"enable"`
+	AllowSsh bool `yaml:"allowSsh"`
+}
+
 type Config struct {
 	User     UserVariables `yaml:"variables"`
 	Internal InternalRules
@@ -51,6 +59,9 @@ type UserVariables struct {
 	// Feature toggles
 	EnableSecureboot bool `yaml:"enableSecureboot"`
 	EnableTPM        bool `yaml:"enableTPM"`
+	// Firewall (ADR-021): nested block, not two enable* booleans —
+	// enable + per-service SSH exception belong to the same component.
+	Firewall FirewallConfig `yaml:"Firewall"`
 	// Security variables (ADR-014 — the 2026-11-22 split of the former
 	// always-on security stack into independent toggles; 2026-12-27
 	// amendment adds antivirus):
@@ -236,6 +247,13 @@ type DynamicPackageRules struct {
 func ApplySecurityDefaults(conf *Config) {
 	conf.User.EnableBaseSecurity = true
 	conf.User.EnableCompleteSecurity = true
+	// Firewall defaults TRUE (ADR-021): a host ships with a firewall, like
+	// every other toggle an explicit false in variables.yaml wins. AllowSsh
+	// defaults true because the shipped ruleset is useless over SSH if the
+	// port is closed. Set BEFORE the yaml decode so absent keys keep these
+	// defaults.
+	conf.User.Firewall.Enable = true
+	conf.User.Firewall.AllowSsh = true
 	// enableFlatpak defaults TRUE (owner 2026-12-12): the flagship/desktop
 	// posture — the runtime + the flathub remote land even with no apps.
 	// Set BEFORE the yaml decode so an explicit `enableFlatpak: false` in

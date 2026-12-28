@@ -224,6 +224,16 @@ func askAll(reader *bufio.Scanner, conf *config.Config, order ruleEnumOrder) err
 		return err
 	}
 	u.EnableTPM = tpm
+	firewallEnable, err := askBool(reader, "Enable Firewall (nftables)", u.Firewall.Enable)
+	if err != nil {
+		return err
+	}
+	u.Firewall.Enable = firewallEnable
+	firewallAllowSsh, err := askBool(reader, "Allow SSH (open tcp/22 when firewall enabled)", u.Firewall.AllowSsh)
+	if err != nil {
+		return err
+	}
+	u.Firewall.AllowSsh = firewallAllowSsh
 	baseSecurity, err := askBool(reader, "Enable Base Security (AppArmor)", u.EnableBaseSecurity)
 	if err != nil {
 		return err
@@ -558,6 +568,8 @@ func printSummary(conf *config.Config) {
 	fmt.Printf("  videoDriver:            %s\n", u.VideoDriver)
 	fmt.Printf("  enableSecureboot:       %v\n", u.EnableSecureboot)
 	fmt.Printf("  enableTPM:              %v\n", u.EnableTPM)
+	fmt.Printf("  firewall.enable:        %v\n", u.Firewall.Enable)
+	fmt.Printf("  firewall.allowSsh:      %v\n", u.Firewall.AllowSsh)
 	fmt.Printf("  enableBaseSecurity:     %v\n", u.EnableBaseSecurity)
 	fmt.Printf("  enableCompleteSecurity: %v\n", u.EnableCompleteSecurity)
 	fmt.Printf("  enableHardening:        %v\n", u.EnableHardening)

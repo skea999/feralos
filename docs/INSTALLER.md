@@ -96,6 +96,8 @@ main.go (installer entry, no host deps)
 |------|------|------|
 | 1 | `internal.SetupPackages` | All packages: base, rules-driven, features, DE |
 | 2 | `internal.SetupLogging` | vector + klogd setup |
+| 2b | `features.SetupBaseSecurity` + `features.SetupCompleteSecurity` | ADR-014 security variables |
+| 2c | `features.SetupFirewall` | nftables firewall + optional SSH exception (ADR-021) |
 | 3 | `internal.SetupNetwork` | interfaces, NetworkManager config |
 | 4 | `internal.SetupMisc` | keymap, ursine log dir, misc seeds |
 | 5 | `internal.SetupUsers` | users, groups, login shell |
@@ -107,7 +109,7 @@ main.go (installer entry, no host deps)
 | 11 | `features.SetupZswap` | zswap feature |
 | 12 | `internal.SetupStorage` | trim cron, snapshots, scrub schedules |
 | 13 | `features.SetupHardening` | hardening (+ debug flag) |
-| 14 | `features.SetupPodman` | podman + iptables + cgroups |
+| 14 | `features.SetupPodman` | podman + nftables-native networking + cgroups |
 | 15 | `internal.SetupBoot` | booster, UKI, boot hooks |
 | 16 | `internal.SetupDbusAudit` | **ADR-010 audit — REPORT pass** (strict): boot.d section = FINAL state, any WARN = genuine regression |
 | 17 | `features.SetupEdgeRepos` | @edge repos appended → edge packages installed → repos commented out (LAST chroot step; only firstboot compile + unmount follow) |
@@ -332,7 +334,7 @@ under OpenRC. The switch is the kernel cmdline `init=` — no point of no return
   `smooth-recovery = false` so a legitimate exit stops the unit until the next
   activation)
 - 33+ services carry `before = login.target` (Artix+Chimera universal convention)
-- Network ordering: firewalld/nftables/iptables before `pre-network.target`;
+- Network ordering: `nftables` (ADR-021) before `pre-network.target`;
   NetworkManager depends pre-network + before `network.target`; avahi/rsync depend
   networking; apparmor before `local.target` (profiles load BEFORE local services);
   fuse after `early-root-rw.target`

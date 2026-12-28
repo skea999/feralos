@@ -59,6 +59,12 @@ func Run(conf *config.Config) error {
 		return fmt.Errorf("complete security setup failed: %w", err)
 	}
 
+	// 2c. Firewall (nftables — ADR-021): package-shipped ruleset; the
+	// installer writes only the variable-dependent SSH exception.
+	if err := features.SetupFirewall(conf); err != nil {
+		return fmt.Errorf("firewall setup failed: %w", err)
+	}
+
 	// 3. Setup network
 	if err := internal.SetupNetwork(conf); err != nil {
 		return fmt.Errorf("network setup failed: %w", err)

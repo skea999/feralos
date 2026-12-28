@@ -32,6 +32,10 @@ type variablesYAML struct {
 		EnableSecureboot        bool     `yaml:"enableSecureboot"`
 		EnableHardening         bool     `yaml:"enableHardening"`
 		EnableAntivirus         bool     `yaml:"enableAntivirus"`
+		Firewall                struct {
+			Enable   bool `yaml:"enable"`
+			AllowSsh bool `yaml:"allowSsh"`
+		} `yaml:"Firewall"`
 		EnableZswap             bool     `yaml:"enableZswap"`
 		EnableNix               bool     `yaml:"enableNix"`
 		EnableDinit             bool     `yaml:"enableDinit"`

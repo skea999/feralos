@@ -129,6 +129,38 @@ func TestEnableFlatpakDefaultAndOverride(t *testing.T) {
 	}
 }
 
+// TestFirewallDefaultsAndOverride — ADR-021: nested Firewall defaults are
+// both TRUE and live in their own block; partial blocks keep the other
+// default, and explicit false values win.
+func TestFirewallDefaultsAndOverride(t *testing.T) {
+	absent := &Config{}
+	ApplySecurityDefaults(absent)
+	if err := yaml.Unmarshal([]byte(`variables: {}`), absent); err != nil {
+		t.Fatalf("decode absent: %v", err)
+	}
+	if !absent.User.Firewall.Enable || !absent.User.Firewall.AllowSsh {
+		t.Fatalf("absent Firewall block = %+v, want enable+allowSsh true", absent.User.Firewall)
+	}
+
+	partial := &Config{}
+	ApplySecurityDefaults(partial)
+	if err := yaml.Unmarshal([]byte(`variables: {Firewall: {enable: false}}`), partial); err != nil {
+		t.Fatalf("decode partial: %v", err)
+	}
+	if partial.User.Firewall.Enable || !partial.User.Firewall.AllowSsh {
+		t.Fatalf("partial Firewall block = %+v, want enable false + allowSsh true", partial.User.Firewall)
+	}
+
+	explicit := &Config{}
+	ApplySecurityDefaults(explicit)
+	if err := yaml.Unmarshal([]byte(`variables: {Firewall: {enable: true, allowSsh: false}}`), explicit); err != nil {
+		t.Fatalf("decode explicit: %v", err)
+	}
+	if !explicit.User.Firewall.Enable || explicit.User.Firewall.AllowSsh {
+		t.Fatalf("explicit Firewall block = %+v, want enable true + allowSsh false", explicit.User.Firewall)
+	}
+}
+
 func TestValidateConfigEdgePackagesNoRepoFlagRequired(t *testing.T) {
 	// extraPackagesEdge without enableEdgeRepos must NOT be a validation
 	// error anymore — applyImpliedFlags derives the flag (LoadConfig path).

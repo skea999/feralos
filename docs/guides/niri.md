@@ -20,9 +20,9 @@ Includes (from `internal_rules.yaml:desktopEnvironments.niri`):
 - Network: `networkmanager`, `networkmanager-cli`, `networkmanager-tui` (service `default`; the dinit service arrives via the OpenRC→dinit conversion), `networkmanager-wifi`, `wireless-regdb`, `wpa_supplicant` (spawned/supervised by NM), `wireguard-tools` (WireGuard via NM — see below)
 - Scanner stack: `sane`, `sane-backends`, `sane-utils`, `sane-airscan`, `simple-scan` + `qt6-qtmultimedia` (DMS optdepends), `i2c-tools`, `wtype` (DMS optdepends promoted)
 - Apps: `cosmic-edit`, `cosmic-player`, `eog`, `libreoffice`, `galculator`, `firefox`, `gnome-firmware`, `gnome-maps`, `gnome-calendar`, `khal`, `simple-scan`; support: `cups`/`cups-filters`/`avahi`, `sane`/`sane-backends`/`sane-utils`/`sane-airscan`, `adw-gtk3`, `dconf`
-- Admin: `ursine` control center (packages, services, disks, network, Bluetooth, firewall, printers, scanners setup, logs, crontab, snapshots, users, theming, Niri config) — standalone admin GUIs are intentionally not installed (`kcron`, `ksystemlog`, `gnome-disk-utility`, `firewalld-gui`); Flatseal stays (Ursine does not edit Flatpak session-bus policies)
-- System: `xdg-user-dirs` (portal access), `firewalld` service — Alpine builds firewalld **nftables-only** (`--without-iptables --without-ip6tables --without-ebtables`), so `nftables` arrives as its own hard dependency; the old `iptables`/`ip6tables`/`ebtables` entries were one unused apk and are gone (`enablePodman` still installs `iptables` for podman)
-- Services: `greetd`, `elogind`, `firewalld`, `polkit`, `cupsd`, `networkmanager` (all `default`)
+- Admin: `ursine` control center (packages, services, disks, network, Bluetooth, printers, scanners setup, logs, crontab, snapshots, users, theming, Niri config) — standalone admin GUIs are intentionally not installed (`kcron`, `ksystemlog`, `gnome-disk-utility`, `firewalld-gui`); Flatseal stays (Ursine does not edit Flatpak session-bus policies)
+- System: `xdg-user-dirs` (portal access), `nftables` firewall service (ADR-021; `Firewall.enable`) — Alpine’s shipped `/etc/nftables.nft` ruleset is used unchanged; no firewalld daemon, no iptables service (Podman/Netavark uses native nftables)
+- Services: `greetd`, `elogind`, `nftables`, `polkit`, `cupsd`, `networkmanager` (all `default`)
 - Groups: `video`, `input`, `audio`, `plugdev`, `netdev` (plugdev: NM polkit rule allows GUI connection management)
 
 > Notes: `cava` (DMS audio visualizer) not on Alpine 3.24 — re-add when packaged. `turnstile` ships via feralos-aports (Alpine stable does not have it). `matugen`/`rclone-ui` not on Alpine — DMS degrades gracefully. `render` group does not exist on Alpine (video covers DRM). No `nixPackages` — `enableNix` is an independent feature.
@@ -63,10 +63,10 @@ The feralos repo bootstrap is **unconditional** (desktop packages like `dms-shel
 
 Manual (chroot):
 ```bash
-apk add niri niri-portalsconf dms-shell quickshell greetd greetd-regreet xdg-user-dirs firewalld
+apk add niri niri-portalsconf dms-shell quickshell greetd greetd-regreet xdg-user-dirs
 rc-update add greetd default
 rc-update add elogind default
-rc-update add firewalld default
+rc-update add nftables default
 ```
 
 ## Greeter + Display Manager
@@ -142,7 +142,7 @@ NetworkManager replaces ifupdown as the niri network service (`FIX-niri-dms.md` 
 
 ## Podman Integration
 
-- Podman: `btrfs` driver via `sed` on `/etc/containers/storage.conf`, `cgroups` + `podman` services, `iptables`, `fuse-overlayfs` fallback, `podman-compose`+`podman-docker`, `docker→podman` dummy
+- Podman: `btrfs` driver via `sed` on `/etc/containers/storage.conf`, `cgroups` + `podman` services, native nftables via Netavark, `fuse-overlayfs` fallback, `podman-compose`+`podman-docker`, `docker→podman` dummy
 - Nix (only when `enableNix: true` — independent from niri): upstream default build dir (`/tmp`, exec)
 - Locale: `it` → `it_IT.UTF-8` — bare `it` crashes `conmon` `setlocale` (musl)
 
