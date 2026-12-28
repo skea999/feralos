@@ -51,7 +51,7 @@ variables:
   #   Firewall.allowSsh       add TCP/22 accept when firewall enabled
   enableSecureboot: false
   enableTPM: false
-  firewall:
+  Firewall:
     enable: true
     allowSsh: true
   enableBaseSecurity: true

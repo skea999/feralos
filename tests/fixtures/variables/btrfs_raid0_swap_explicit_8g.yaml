@@ -23,7 +23,7 @@ variables:
   defaultNetworkInterface: eth0
   enableSecureboot: false
   enableTPM: false
-  firewall:
+  Firewall:
     enable: true
     allowSsh: true
   enableHardening: false

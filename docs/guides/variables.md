@@ -26,7 +26,7 @@ variables:
   sshAuthorizedKey: ""
   enableSecureboot: false
   enableTPM: false
-  firewall:
+  Firewall:
     enable: true                    # ADR-021: nftables host firewall (default true)
     allowSsh: true                  # add TCP/22 accept when firewall enabled
   enableBaseSecurity: true         # ADR-014: AppArmor baseline (default true — see the table)
