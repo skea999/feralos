@@ -758,10 +758,7 @@ packageLogic:
     # feature-gated re-apply iterates AntivirusPackages() = [clamav-config]).
     services: {"clamd": "default", "freshclam": "default"}
   clamav:
-    # manual apk-add path for the meta package (same services as the family)
-    services: {"clamd": "default", "freshclam": "default"}
-  clamav-daemon:
-    packages: ["clamav-daemon", "freshclam"]
+    packages: [ "freshclam"]
     services: {"clamd": "default"}
   freshclam:
     services: {"freshclam": "default"}
