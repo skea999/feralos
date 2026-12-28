@@ -277,6 +277,11 @@ func dinitExpectedServices(cfg *VerifyConfig) []string {
 	if cfg.EnableAntivirus {
 		expected = append(expected, "clamd", "freshclam")
 	}
+	// firewall (ADR-021): nftables rides Firewall.enable, independent of
+	// hardening/antivirus.
+	if cfg.FirewallEnable {
+		expected = append(expected, "nftables")
+	}
 	return expected
 }
 
@@ -296,6 +301,11 @@ func openrcExpectedServices(cfg *VerifyConfig) []string {
 	// enableAntivirus, independent of hardening.
 	if cfg.EnableAntivirus {
 		expected = append(expected, "clamd", "freshclam")
+	}
+	// firewall (ADR-021): nftables rides Firewall.enable, independent of
+	// hardening/antivirus.
+	if cfg.FirewallEnable {
+		expected = append(expected, "nftables")
 	}
 	// swap service is conditional: only when swap exists (enableSwap for
 	// btrfsStandard/btrfsRaid0, always for btrfsStandardServer LUKS swap).

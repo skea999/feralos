@@ -54,6 +54,8 @@ type installContext struct {
 	EnableBaseSecurity     bool   `json:"enableBaseSecurity" yaml:"enableBaseSecurity"`
 	EnableCompleteSecurity bool   `json:"enableCompleteSecurity" yaml:"enableCompleteSecurity"`
 	EnableHardening        bool   `json:"enableHardening" yaml:"enableHardening"`
+	FirewallEnable         bool   `json:"firewallEnable" yaml:"firewallEnable"`
+	FirewallAllowSsh       bool   `json:"firewallAllowSsh" yaml:"firewallAllowSsh"`
 	EnableAntivirus        bool   `json:"enableAntivirus" yaml:"enableAntivirus"`
 	EnableFlatpak          bool   `json:"enableFlatpak" yaml:"enableFlatpak"`
 	EnableNix              bool   `json:"enableNix" yaml:"enableNix"`
@@ -64,6 +66,31 @@ type installContext struct {
 	Hostname               string `json:"hostname" yaml:"hostname"`
 	DiskLayout             string `json:"diskLayout" yaml:"diskLayout"`
 	KernelFlavor           string `json:"kernelFlavor" yaml:"kernelFlavor"`
+}
+
+// UnmarshalYAML accepts BOTH context shapes: the flat harness JSON keys
+// (`firewallEnable` / `firewallAllowSsh`) and the variables.yaml nested
+// block (`Firewall.enable` / `Firewall.allowSsh`). ADR-021 defaults are
+// true; explicit false wins.
+func (c *installContext) UnmarshalYAML(node *yaml.Node) error {
+	c.FirewallEnable = true
+	c.FirewallAllowSsh = true
+	type plain installContext
+	if err := node.Decode((*plain)(c)); err != nil {
+		return err
+	}
+	var nested struct {
+		Firewall struct {
+			Enable   bool `yaml:"enable"`
+			AllowSsh bool `yaml:"allowSsh"`
+		} `yaml:"Firewall"`
+	}
+	if err := node.Decode(&nested); err != nil {
+		return err
+	}
+	c.FirewallEnable = nested.Firewall.Enable
+	c.FirewallAllowSsh = nested.Firewall.AllowSsh
+	return nil
 }
 
 // when = the check's applicability: a map of variables.yaml VARIABLE NAMES

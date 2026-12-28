@@ -119,7 +119,7 @@ func TestWritesVerifyRunFiles(t *testing.T) {
 func TestLoadVariablesHarnessFree(t *testing.T) {
 	dir := t.TempDir()
 	path := filepath.Join(dir, "variables.yaml")
-	content := "variables:\n  desktopEnvironment: niriAshell\n  enableDinit: true\n  enableBaseSecurity: true\n  enableCompleteSecurity: true\n  enableHardening: false\n  enableAntivirus: true\n  userName: skea999\n  hostname: skea-server\n  diskLayout: btrfsStandard\n"
+	content := "variables:\n  desktopEnvironment: niriAshell\n  enableDinit: true\n  enableBaseSecurity: true\n  enableCompleteSecurity: true\n  enableHardening: false\n  enableAntivirus: true\n  Firewall:\n    enable: true\n    allowSsh: true\n  userName: skea999\n  hostname: skea-server\n  diskLayout: btrfsStandard\n"
 	if err := os.WriteFile(path, []byte(content), 0o644); err != nil {
 		t.Fatal(err)
 	}
@@ -135,5 +135,27 @@ func TestLoadVariablesHarnessFree(t *testing.T) {
 	}
 	if !cfg.EnableAntivirus {
 		t.Error("enable_antivirus: true must parse as true")
+	}
+	if !cfg.FirewallEnable {
+		t.Error("Firewall.enable: true must parse as true")
+	}
+	if !cfg.FirewallAllowSsh {
+		t.Error("Firewall.allowSsh: true must parse as true")
+	}
+}
+
+func TestLoadVariablesFirewallDisabled(t *testing.T) {
+	dir := t.TempDir()
+	path := filepath.Join(dir, "variables.yaml")
+	content := "variables:\n  desktopEnvironment: niriAshell\n  enableDinit: true\n  Firewall:\n    enable: false\n    allowSsh: false\n  userName: skea999\n  hostname: skea-server\n  diskLayout: btrfsStandard\n"
+	if err := os.WriteFile(path, []byte(content), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	cfg, err := loadVariables(path)
+	if err != nil {
+		t.Fatalf("loadVariables: %v", err)
+	}
+	if cfg.FirewallEnable || cfg.FirewallAllowSsh {
+		t.Errorf("explicit Firewall false values must win: %+v", cfg)
 	}
 }

@@ -333,7 +333,7 @@ checks:
 
   - name: log_coverage
     cmd: |
-      for f in messages auth.log daemon.log kern.log sudo.log firewalld.log wayle-session.log vector.log dmesg; do if [ -s /var/log/$f ]; then echo "$f: $(wc -l < /var/log/$f) lines"; else echo "$f: MISSING"; fi; done
+      for f in messages auth.log daemon.log kern.log sudo.log wayle-session.log vector.log dmesg; do if [ -s /var/log/$f ]; then echo "$f: $(wc -l < /var/log/$f) lines"; else echo "$f: MISSING"; fi; done
 
   # ADR-013 R1 regression guard: the sink FILES are configuration (shipped +
   # owned by vector-config's post-install), the service wrapper creates
@@ -343,7 +343,7 @@ checks:
   - name: logging_config_packages
     cmd: |
       fail=0
-      for f in messages auth.log daemon.log kern.log sudo.log firewalld.log user-session.log; do
+      for f in messages auth.log daemon.log kern.log sudo.log user-session.log; do
         if [ -e "/var/log/$f" ]; then
           o=$(stat -c %U "/var/log/$f" 2>/dev/null)
           [ "$o" = vector ] || { echo "FAIL: /var/log/$f owner $o (want vector)"; fail=1; }
@@ -561,6 +561,62 @@ checks:
         rc-update show default 2>/dev/null | grep -q freshclam || { echo "FAIL: freshclam not in default runlevel (not enabled)"; fail=1; }
       fi
       [ $fail -eq 0 ] && echo 'antivirus config packages OK (clamav-config + configs + clamd/freshclam services)'
+      exit $fail
+
+  # nftables firewall (ADR-021 — Firewall.enable): Alpine nftables package +
+  # shipped /etc/nftables.nft, service enabled via internal_rules
+  # packageLogic. Independent of hardening/antivirus.
+  - name: config_packages_firewall
+    when: {firewallEnable: true}
+    cmd: |
+      fail=0
+      apk info -e nftables >/dev/null 2>&1 || { echo "FAIL: nftables not installed"; fail=1; }
+      test -f /etc/nftables.nft || { echo "FAIL: /etc/nftables.nft missing"; fail=1; }
+      nft list ruleset 2>/dev/null | grep -q 'table inet filter' || { echo "FAIL: inet filter table not loaded"; fail=1; }
+      if [ -S /run/dinitctl ]; then
+        test -e /etc/dinit.d/boot.d/nftables || { echo "FAIL: nftables boot.d link missing (not enabled)"; fail=1; }
+      else
+        rc-update show default 2>/dev/null | grep -q nftables || { echo "FAIL: nftables not in default runlevel (not enabled)"; fail=1; }
+      fi
+      apk info -e firewalld >/dev/null 2>&1 && { echo "FAIL: firewalld installed"; fail=1; }
+      if [ -S /run/dinitctl ]; then
+        test -e /etc/dinit.d/boot.d/iptables && { echo "FAIL: iptables boot.d enabled"; fail=1; }
+      else
+        rc-update show default 2>/dev/null | grep -q '^ *iptables ' && { echo "FAIL: iptables enabled in default"; fail=1; }
+      fi
+      [ $fail -eq 0 ] && echo 'firewall config packages OK (Alpine nftables + service enablement)'
+      exit $fail
+
+  # Firewall SSH exception (ADR-021 — Firewall.allowSsh): the installer
+  # writes the variable-dependent drop-in; Alpine's shipped ruleset includes
+  # /etc/nftables.d/*.nft.
+  - name: firewall_ssh_rule
+    when: {firewallEnable: true, firewallAllowSsh: true}
+    cmd: |
+      fail=0
+      test -f /etc/nftables.d/10-allow-ssh.nft || { echo "FAIL: SSH drop-in missing"; fail=1; }
+      grep -q 'tcp dport 22 accept' /etc/nftables.d/10-allow-ssh.nft 2>/dev/null || { echo "FAIL: SSH accept rule missing"; fail=1; }
+      nft list ruleset 2>/dev/null | grep -q 'tcp dport 22 accept' || { echo "FAIL: SSH accept rule not loaded"; fail=1; }
+      [ $fail -eq 0 ] && echo 'firewall SSH exception OK (drop-in + loaded rule)'
+      exit $fail
+
+  # Firewall disabled (Firewall.enable false): no FeralOS firewall service
+  # enablement. `iptables`/`nftables` CLI packages may still exist as
+  # dependency/tool packages; they must not be enabled as firewall services.
+  - name: firewall_disabled
+    when: {firewallEnable: false}
+    cmd: |
+      fail=0
+      apk info -e firewalld >/dev/null 2>&1 && { echo "FAIL: firewalld installed"; fail=1; }
+      apk info -e nftables-config >/dev/null 2>&1 && { echo "FAIL: nftables-config installed"; fail=1; }
+      if [ -S /run/dinitctl ]; then
+        test -e /etc/dinit.d/boot.d/nftables && { echo "FAIL: nftables boot.d enabled"; fail=1; }
+        test -e /etc/dinit.d/boot.d/iptables && { echo "FAIL: iptables boot.d enabled"; fail=1; }
+      else
+        rc-update show default 2>/dev/null | grep -q nftables && { echo "FAIL: nftables enabled in default"; fail=1; }
+        rc-update show default 2>/dev/null | grep -q '^ *iptables ' && { echo "FAIL: iptables enabled in default"; fail=1; }
+      fi
+      [ $fail -eq 0 ] && echo 'firewall disabled OK (no firewall service enablement)'
       exit $fail
 
   # ADR-013 wave A: the static configs are apk-owned now — assert the

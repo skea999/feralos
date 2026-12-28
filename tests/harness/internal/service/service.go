@@ -197,6 +197,9 @@ type RunConfig struct {
 	EnableDinit            bool `yaml:"enableDinit"`
 	EnableDebug            bool `yaml:"enableDebug"`
 	EnableSerialConsole    bool `yaml:"enableSerialConsole"`
+	// Firewall nested block (ADR-021): Alpine nftables + optional SSH rule.
+	FirewallEnable   bool `json:"firewallEnable"`
+	FirewallAllowSsh bool `json:"firewallAllowSsh"`
 	// NIL = derive from EnableDebug at generation (debug = the alias table
 	// omitted, non-debug = included — the boot.go EnableDebug fallback).
 	AppendAllModaliases *bool `yaml:"appendAllModaliases"`
@@ -262,24 +265,28 @@ type VariablesYAML struct {
 		MemoryMB                int      `yaml:"memoryMB"`
 		Cpus                    int      `yaml:"cpus"`
 		EnableTPM               bool     `yaml:"enableTPM"`
-		EnableBaseSecurity      bool     `yaml:"enableBaseSecurity"`
-		EnableCompleteSecurity  bool     `yaml:"enableCompleteSecurity"`
-		EnableHardening         bool     `yaml:"enableHardening"`
-		EnableAntivirus         bool     `yaml:"enableAntivirus"`
-		EnableZswap             bool     `yaml:"enableZswap"`
-		EnableNix               bool     `yaml:"enableNix"`
-		EnableSwap              bool     `yaml:"enableSwap"`
-		SwapSize                string   `yaml:"swapSize"`
-		EnableDebug             bool     `yaml:"enableDebug"`
-		EnableSerialConsole     bool     `yaml:"enableSerialConsole"`
-		AppendAllModaliases     *bool    `yaml:"appendAllModaliases"`
-		EnablePodman            bool     `yaml:"enablePodman"`
-		EnableDinit             bool     `yaml:"enableDinit"`
-		ExtraPackages           []string `yaml:"extraPackages"`
-		ExtraPackagesEdge       []string `yaml:"extraPackagesEdge"`
-		Modules                 []string `yaml:"modules"`
-		NixPackages             []string `yaml:"nixPackages"`
-		FlatpakPackages         []string `yaml:"flatpakPackages"`
+		Firewall                struct {
+			Enable   bool `yaml:"enable"`
+			AllowSsh bool `yaml:"allowSsh"`
+		} `yaml:"Firewall"`
+		EnableBaseSecurity     bool     `yaml:"enableBaseSecurity"`
+		EnableCompleteSecurity bool     `yaml:"enableCompleteSecurity"`
+		EnableHardening        bool     `yaml:"enableHardening"`
+		EnableAntivirus        bool     `yaml:"enableAntivirus"`
+		EnableZswap            bool     `yaml:"enableZswap"`
+		EnableNix              bool     `yaml:"enableNix"`
+		EnableSwap             bool     `yaml:"enableSwap"`
+		SwapSize               string   `yaml:"swapSize"`
+		EnableDebug            bool     `yaml:"enableDebug"`
+		EnableSerialConsole    bool     `yaml:"enableSerialConsole"`
+		AppendAllModaliases    *bool    `yaml:"appendAllModaliases"`
+		EnablePodman           bool     `yaml:"enablePodman"`
+		EnableDinit            bool     `yaml:"enableDinit"`
+		ExtraPackages          []string `yaml:"extraPackages"`
+		ExtraPackagesEdge      []string `yaml:"extraPackagesEdge"`
+		Modules                []string `yaml:"modules"`
+		NixPackages            []string `yaml:"nixPackages"`
+		FlatpakPackages        []string `yaml:"flatpakPackages"`
 	} `yaml:"variables"`
 }
 
@@ -299,6 +306,10 @@ func LoadVariablesFile(cfg *RunConfig, filePath string) error {
 	// explicit values (including false) always win.
 	vars.Variables.EnableBaseSecurity = true
 	vars.Variables.EnableCompleteSecurity = true
+	// Firewall defaults true too (ADR-021): absent `Firewall:` block keeps
+	// the host firewall + SSH rule; explicit values (including false) win.
+	vars.Variables.Firewall.Enable = true
+	vars.Variables.Firewall.AllowSsh = true
 	if err := yaml.Unmarshal(data, &vars); err != nil {
 		return fmt.Errorf("parse variables file: %w", err)
 	}
@@ -357,6 +368,8 @@ func LoadVariablesFile(cfg *RunConfig, filePath string) error {
 	cfg.EnableSecureboot = v.EnableSecureboot
 	cfg.EnableTPM = v.EnableTPM
 	// ADR-014 security variables
+	cfg.FirewallEnable = v.Firewall.Enable
+	cfg.FirewallAllowSsh = v.Firewall.AllowSsh
 	cfg.EnableBaseSecurity = v.EnableBaseSecurity
 	cfg.EnableCompleteSecurity = v.EnableCompleteSecurity
 	cfg.EnableHardening = v.EnableHardening
@@ -450,11 +463,14 @@ type VerifyConfig struct {
 	EnableCompleteSecurity bool
 	EnableHardening        bool
 	EnableAntivirus        bool
-	SwapSize               string
-	DiskLayout             string
-	NixPackages            []string
-	FlatpakPackages        []string
-	Timeout                time.Duration
+	// ADR-021 firewall nested block
+	FirewallEnable   bool
+	FirewallAllowSsh bool
+	SwapSize         string
+	DiskLayout       string
+	NixPackages      []string
+	FlatpakPackages  []string
+	Timeout          time.Duration
 }
 
 type VerifyResult struct {
@@ -1582,6 +1598,8 @@ func (service *Service) bootAndVerifyTarget(ctx context.Context, cfg *RunConfig,
 		EnableCompleteSecurity: cfg.EnableCompleteSecurity,
 		EnableHardening:        cfg.EnableHardening,
 		EnableAntivirus:        cfg.EnableAntivirus,
+		FirewallEnable:         cfg.FirewallEnable,
+		FirewallAllowSsh:       cfg.FirewallAllowSsh,
 		SwapSize:               cfg.SwapSize,
 		DiskLayout:             cfg.DiskLayout,
 		NixPackages:            cfg.NixPackages,
@@ -1683,6 +1701,8 @@ func (service *Service) Verify(ctx context.Context, cfg *VerifyConfig) (VerifyRe
 			cfg.EnableCompleteSecurity = rc.EnableCompleteSecurity
 			cfg.EnableHardening = rc.EnableHardening
 			cfg.EnableAntivirus = rc.EnableAntivirus
+			cfg.FirewallEnable = rc.FirewallEnable
+			cfg.FirewallAllowSsh = rc.FirewallAllowSsh
 			switchSource = "runDir " + cfg.RunDir
 		}
 	}
@@ -1729,8 +1749,8 @@ func (service *Service) Verify(ctx context.Context, cfg *VerifyConfig) (VerifyRe
 	// It must never live in the checks map: every map entry is EXECUTED on
 	// the target with pass = rc 0 (the bare prose died as
 	// `sh: security: not found`, exit 127 — run 2026-12-06T23-19-30Z).
-	if cfg.RunDir != "" || cfg.EnableBaseSecurity || cfg.EnableCompleteSecurity || cfg.EnableHardening || cfg.EnableAntivirus {
-		result.Checks["security_switches"] = CheckResult{Pass: true, Detail: fmt.Sprintf("security switches from %s: base=%t complete=%t hardening=%t antivirus=%t", switchSource, cfg.EnableBaseSecurity, cfg.EnableCompleteSecurity, cfg.EnableHardening, cfg.EnableAntivirus)}
+	if cfg.RunDir != "" || cfg.EnableBaseSecurity || cfg.EnableCompleteSecurity || cfg.EnableHardening || cfg.EnableAntivirus || cfg.FirewallEnable || cfg.FirewallAllowSsh {
+		result.Checks["security_switches"] = CheckResult{Pass: true, Detail: fmt.Sprintf("security switches from %s: base=%t complete=%t hardening=%t antivirus=%t firewall=%t allowSsh=%t", switchSource, cfg.EnableBaseSecurity, cfg.EnableCompleteSecurity, cfg.EnableHardening, cfg.EnableAntivirus, cfg.FirewallEnable, cfg.FirewallAllowSsh)}
 	} else {
 		result.Checks["security_switches"] = CheckResult{Pass: false, Detail: "switches NOT provided (no runDir): the security-stack checks are SKIPPED — this verify says nothing about AppArmor/auditd/AIDE/fail2ban/Tracee/ClamAV"}
 		result.Success = false
@@ -1884,6 +1904,8 @@ tail -5 /var/log/greetd-session.log 2>/dev/null | cut -c1-160
 					"enableBaseSecurity":     cfg.EnableBaseSecurity,
 					"enableCompleteSecurity": cfg.EnableCompleteSecurity,
 					"enableHardening":        cfg.EnableHardening,
+					"firewallEnable":         cfg.FirewallEnable,
+					"firewallAllowSsh":       cfg.FirewallAllowSsh,
 					"enableAntivirus":        cfg.EnableAntivirus,
 					"enableFlatpak":          cfg.EnableFlatpak,
 					"enableNix":              cfg.EnableNix,
@@ -3483,6 +3505,12 @@ func writeHarnessVariables(cfg *RunConfig, keyPair guest.KeyPair, outputPath, al
 	// from enableHardening), fixture-driven, appended at the END for the
 	// same no-positional-shift reason.
 	content += "  enableAntivirus: " + yn(cfg.EnableAntivirus) + "\n"
+	// Firewall nested block (ADR-021): Alpine nftables + optional SSH rule.
+	// Appended at the END for the same no-positional-shift reason; YAML keys
+	// are case-sensitive and match the installer's `Firewall:` block.
+	content += "  Firewall:\n"
+	content += "    enable: " + yn(cfg.FirewallEnable) + "\n"
+	content += "    allowSsh: " + yn(cfg.FirewallAllowSsh) + "\n"
 
 	if err := os.WriteFile(outputPath, []byte(content), 0o600); err != nil {
 		return fmt.Errorf("write harness variables: %w", err)
