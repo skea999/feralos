@@ -8,6 +8,12 @@ All notable changes to FeralOS will be documented in this file.
 
 ## [Unreleased]
 
+### Round 2026-12-29 — `enableBaseSecurity` renamed to `enableApparmor` (ADR-022)
+- **Rename (no compat, ADR-006)**: the ADR-014 toggle `enableBaseSecurity` is now `enableApparmor` — the name says WHAT it is (AppArmor), not a security level. `base-security-config` → `apparmor-config 0.1.0-r0` (fresh package, old dir deleted), trigger renamed, packageLogic key `apparmor-config: services: {"apparmor": "boot"}` unchanged in effect, owner file `features/basesecurity.go` → `features/apparmor.go`, Go API `ApparmorPackages`/`SetupApparmor`, field `User.EnableApparmor`. Wizard prompt "Enable AppArmor".
+- **Harness/selftest**: check `config_packages_base_security` → `config_packages_apparmor`; harness `VerifyConfig`/MCP arg/fixtures (44 files) renamed 1:1; the selftest binary REBUILT after the `checks.yaml` rename (go:embed — a stale binary runs stale assertions, proven by the Dock round). Semantics unchanged: default true; installs the AppArmor stack + `40-apparmor.conf` (`apparmor=1 security=apparmor`, UKI rebuild trigger) + `98-apparmor-userns.conf`; `apparmor` service at `boot`.
+- **Firewall NOT touched**: `firewall.enable`/`firewall.allowSsh` already comply with the naming rules (camelCase keys, snake_case files) — verified during the rename.
+- **Docs**: ADR-022 (the rename), ADR-014 amendment note, `security_stack.md`, `package-configs.md`, `feature_confinement.md`, `variables.md`, `INSTALLER.md`, AGENTS.md, harness sweep doc.
+
 ### Round 2026-12-29 — nftables firewall: nested `firewall` variables replace firewalld/iptables
 - **Architecture (ADR-021)**: the host firewall is standard Alpine `nftables` (`firewall.enable`, default true). The Alpine package's shipped `/etc/nftables.nft` is used unchanged; the `nftables` service is enabled through standard `internal_rules` packageLogic (`services: {"nftables": "default"}`) on both inits. `firewalld-dinit` and the unused `plasma-firewall-dinit` supervisor are deleted; no firewalld daemon, no firewall D-Bus API.
 - **Variables**: nested `firewall.enable` / `firewall.allowSsh`, both default true and prefilled by `ApplySecurityDefaults` + harness `LoadVariablesFile`. `firewall.allowSsh=true` makes `features/firewall.go` write `/etc/nftables.d/10-allow-ssh.nft` (`tcp dport 22 accept`), which Alpine's shipped ruleset includes. `false` leaves Alpine's inbound-drop policy active (SSH blocked by design).

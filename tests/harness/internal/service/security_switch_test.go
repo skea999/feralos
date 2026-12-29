@@ -17,7 +17,7 @@ import (
 // securityCombo = one (base, complete, hardening, antivirus, firewall)
 // combination.
 type securityCombo struct {
-	base      bool
+	apparmor  bool
 	complete  bool
 	harden    bool
 	antivirus bool
@@ -25,7 +25,7 @@ type securityCombo struct {
 }
 
 func (c securityCombo) name() string {
-	return "base=" + onOff(c.base) + " complete=" + onOff(c.complete) + " hardening=" + onOff(c.harden) + " antivirus=" + onOff(c.antivirus) + " firewall=" + onOff(c.firewall)
+	return "apparmor=" + onOff(c.apparmor) + " complete=" + onOff(c.complete) + " hardening=" + onOff(c.harden) + " antivirus=" + onOff(c.antivirus) + " firewall=" + onOff(c.firewall)
 }
 
 func onOff(b bool) string {
@@ -41,7 +41,7 @@ func cfgFor(c securityCombo) *VerifyConfig {
 		DesktopEnvironment:     "niriAshell",
 		DiskLayout:             "btrfsStandard",
 		EnableSwap:             true,
-		EnableBaseSecurity:     c.base,
+		EnableApparmor:         c.apparmor,
 		EnableCompleteSecurity: c.complete,
 		EnableHardening:        c.harden,
 		EnableAntivirus:        c.antivirus,
@@ -219,7 +219,7 @@ func TestSecurityStackChecksInSelftest(t *testing.T) {
 		"tracee_running", "tracee_log",
 		"aide_baseline", "aide_cron", "lynis_present",
 		"config_packages_complete_security", "security_log_posture",
-		"config_packages_base_security",
+		"config_packages_apparmor",
 		"config_packages_hardening",
 		"config_packages_antivirus",
 		"clamd_service", "freshclam_service",
@@ -241,7 +241,7 @@ func TestMissingSecurityKeysDefault(t *testing.T) {
 		DesktopEnvironment: "niriAshell",
 		DiskLayout:         "btrfsStandard",
 		EnableSwap:         true,
-		// EnableBaseSecurity, EnableCompleteSecurity, EnableHardening
+		// EnableApparmor, EnableCompleteSecurity, EnableHardening
 		// = NOT SET = zero values (false)
 	}
 	got := dinitExpectedServices(cfg)
@@ -292,9 +292,9 @@ func TestMissingSecurityKeysConfigFile(t *testing.T) {
 	if err := LoadVariablesFile(cfg, path); err != nil {
 		t.Fatalf("LoadVariablesFile: %v", err)
 	}
-	if !cfg.EnableBaseSecurity || !cfg.EnableCompleteSecurity || cfg.EnableHardening || cfg.EnableAntivirus || !cfg.FirewallEnable || !cfg.FirewallAllowSsh {
-		t.Errorf("missing keys: base=%v complete=%v hardening=%v antivirus=%v firewall=%v allowSsh=%v, want base on, complete on, hardening off, antivirus off, firewall on, allowSsh on (ADR-014 + ADR-021 defaults)",
-			cfg.EnableBaseSecurity, cfg.EnableCompleteSecurity, cfg.EnableHardening, cfg.EnableAntivirus, cfg.FirewallEnable, cfg.FirewallAllowSsh)
+	if !cfg.EnableApparmor || !cfg.EnableCompleteSecurity || cfg.EnableHardening || cfg.EnableAntivirus || !cfg.FirewallEnable || !cfg.FirewallAllowSsh {
+		t.Errorf("missing keys: apparmor=%v complete=%v hardening=%v antivirus=%v firewall=%v allowSsh=%v, want apparmor on, complete on, hardening off, antivirus off, firewall on, allowSsh on (ADR-014 + ADR-021 defaults)",
+			cfg.EnableApparmor, cfg.EnableCompleteSecurity, cfg.EnableHardening, cfg.EnableAntivirus, cfg.FirewallEnable, cfg.FirewallAllowSsh)
 	}
 	// the same file through the runtime VerifyConfig conversion (the
 	// field set the verifier builds in cmd/skea_harness): the enterprise
@@ -304,7 +304,7 @@ func TestMissingSecurityKeysConfigFile(t *testing.T) {
 		DesktopEnvironment:     cfg.DesktopEnvironment,
 		DiskLayout:             cfg.DiskLayout,
 		EnableSwap:             cfg.EnableSwap,
-		EnableBaseSecurity:     cfg.EnableBaseSecurity,
+		EnableApparmor:         cfg.EnableApparmor,
 		EnableCompleteSecurity: cfg.EnableCompleteSecurity,
 		EnableHardening:        cfg.EnableHardening,
 		EnableAntivirus:        cfg.EnableAntivirus,
@@ -335,7 +335,7 @@ func TestMissingSecurityKeysConfigFile(t *testing.T) {
 	// the security-stack checks = the selftest entries gated by the when:
 	// conditions (the builder retired) — here = the NAMES exist; the config
 	// file gating = the dinitExpectedServices asserts above
-	for _, key := range []string{"auditd_service", "fail2ban_service", "tracee_running", "aide_baseline", "config_packages_complete_security", "config_packages_base_security", "security_log_posture"} {
+	for _, key := range []string{"auditd_service", "fail2ban_service", "tracee_running", "aide_baseline", "config_packages_complete_security", "config_packages_apparmor", "security_log_posture"} {
 		if !selftestCheckNames(t)[key] {
 			t.Errorf("missing keys: check %s must be in checks.yaml (complete on)", key)
 		}

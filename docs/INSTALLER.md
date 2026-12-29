@@ -96,7 +96,7 @@ main.go (installer entry, no host deps)
 |------|------|------|
 | 1 | `internal.SetupPackages` | All packages: base, rules-driven, features, DE |
 | 2 | `internal.SetupLogging` | vector + klogd setup |
-| 2b | `features.SetupBaseSecurity` + `features.SetupCompleteSecurity` | ADR-014 security variables |
+| 2b | `features.SetupApparmor` + `features.SetupCompleteSecurity` | ADR-014 security variables |
 | 2c | `features.SetupFirewall` | nftables firewall + optional SSH exception (ADR-021) |
 | 3 | `internal.SetupNetwork` | interfaces, NetworkManager config |
 | 4 | `internal.SetupMisc` | keymap, ursine log dir, misc seeds |
@@ -217,7 +217,7 @@ Runs AFTER chrootPhase completes (needs kernel cmdline from chroot).
    - Configure Nix directories and permissions
 
 7. **Apply Hardening** (`hardening.go`)
-   - Configure sysctl parameters (AppArmor left the family with ADR-014: it rides `enableBaseSecurity`)
+   - Configure sysctl parameters (AppArmor left the family with ADR-014: it rides `enableApparmor`)
    - Set permissions on sensitive files
    - Apply security policies
 

@@ -1,7 +1,7 @@
 package features
 
 // security_gates_test.go — the ADR-014 security feature gates (issue #12:
-// basesecurity.go and completesecurity.go had no test file). The gates are
+// apparmor.go (ex basesecurity.go) and completesecurity.go had no test file). The gates are
 // pure functions over conf.User.Enable*Security — a table over on/off pins
 // the single-package lists and the skip path of the Setup INFO trails.
 
@@ -17,7 +17,7 @@ func TestSecurityGatePackages(t *testing.T) {
 		flag  func(*config.Config) []string
 		onPkg string
 	}{
-		{"base", BaseSecurityPackages, "base-security-config"},
+		{"apparmor", ApparmorPackages, "apparmor-config"},
 		{"complete", CompleteSecurityPackages, "complete-security-config"},
 		{"hardening", HardeningPackages, "hardening-config"},
 		{"antivirus", AntivirusPackages, "clamav-config"},
@@ -31,8 +31,8 @@ func TestSecurityGatePackages(t *testing.T) {
 		// on: exactly the ONE meta-package (the family rides its deps)
 		conf2 := &config.Config{}
 		switch c.name {
-		case "base":
-			conf2.User.EnableBaseSecurity = true
+		case "apparmor":
+			conf2.User.EnableApparmor = true
 		case "complete":
 			conf2.User.EnableCompleteSecurity = true
 		case "hardening":
@@ -50,8 +50,8 @@ func TestSecurityGatePackages(t *testing.T) {
 func TestSecurityGateSetupSkips(t *testing.T) {
 	// Setup* with the flag off = the skip INFO trail, no error, no chroot work
 	conf := &config.Config{}
-	if err := SetupBaseSecurity(conf); err != nil {
-		t.Errorf("SetupBaseSecurity off: %v", err)
+	if err := SetupApparmor(conf); err != nil {
+		t.Errorf("SetupApparmor off: %v", err)
 	}
 	if err := SetupCompleteSecurity(conf); err != nil {
 		t.Errorf("SetupCompleteSecurity off: %v", err)

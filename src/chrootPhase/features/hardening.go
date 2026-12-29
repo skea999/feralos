@@ -13,7 +13,7 @@ func HardeningPackages(conf *config.Config) []string {
 	// ONE package: hardening-config pulls the family as apk dependencies
 	// (the static kernel hardening + the set-permissions posture). ADR-013
 	// R2. AppArmor is NOT part of this family (ADR-014): it rides
-	// base-security-config. ClamAV is NOT part of this family (owner
+	// apparmor-config. ClamAV is NOT part of this family (owner
 	// 2026-12-27): it rides clamav-config via enableAntivirus.
 	return []string{"hardening-config"}
 }

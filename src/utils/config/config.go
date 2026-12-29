@@ -65,11 +65,11 @@ type UserVariables struct {
 	// Security variables (ADR-014 — the 2026-11-22 split of the former
 	// always-on security stack into independent toggles; 2026-12-27
 	// amendment adds antivirus):
-	// baseSecurity = AppArmor baseline; completeSecurity = enterprise
+	// enableApparmor = the AppArmor baseline; completeSecurity = enterprise
 	// stack (auditd/AIDE/fail2ban/Tracee/lynis); hardening = static kernel
 	// hardening + set-permissions; antivirus = ClamAV stack
 	// (clamd/freshclam, default false — independent of hardening).
-	EnableBaseSecurity     bool `yaml:"enableBaseSecurity"`
+	EnableApparmor         bool `yaml:"enableApparmor"`
 	EnableCompleteSecurity bool `yaml:"enableCompleteSecurity"`
 	EnableHardening        bool `yaml:"enableHardening"`
 	EnableAntivirus        bool `yaml:"enableAntivirus"`
@@ -245,7 +245,7 @@ type DynamicPackageRules struct {
 // explicit false) always win. Hardening keeps its zero value (the
 // documented default = off).
 func ApplySecurityDefaults(conf *Config) {
-	conf.User.EnableBaseSecurity = true
+	conf.User.EnableApparmor = true
 	conf.User.EnableCompleteSecurity = true
 	// Firewall defaults TRUE (ADR-021): a host ships with a firewall, like
 	// every other toggle an explicit false in variables.yaml wins. AllowSsh

@@ -1,6 +1,6 @@
 # ADR-014: Security Variables — baseSecurity / completeSecurity / hardening
 
-- **Status**: Accepted
+- **Status**: Accepted — AMENDED 2026-12-29 (ADR-022): `baseSecurity` renamed `apparmor` (`enableApparmor`, package `apparmor-config`, file `apparmor.go`); the split itself is unchanged
 - **Date**: 2026-11-22
 - **References**: `docs/architecture/security_stack.md`, `docs/architecture/package-configs.md`, `docs/architecture/feature_confinement.md`, `docs/guides/variables.md`, ADR-012, ADR-013
 

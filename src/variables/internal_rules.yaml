@@ -260,7 +260,7 @@ standardPackages:
   # lynis — ADR-012) is GONE from standardPackages: it rides the
   # enableCompleteSecurity variable via features/completesecurity.go and
   # complete-security-config (family deps + the static configs). AppArmor
-  # rides enableBaseSecurity via base-security-config. ClamAV rides
+  # rides enableApparmor via apparmor-config. ClamAV rides
   # enableAntivirus via clamav-config (features/antivirus.go — owner
   # 2026-12-27 split from enableHardening). Nothing security-related
   # is always-on anymore — only infra (klogd, vector, dbus-audit).
@@ -728,13 +728,13 @@ packageLogic:
   # complete-security-config (enableCompleteSecurity), so its enablement
   # rides the FAMILY key — the standalone audit/fail2ban/tracee keys below
   # exist ONLY for manual apk-add installs (they never fire from the
-  # installer path). Same for apparmor via base-security-config
-  # (enableBaseSecurity), clamd/freshclam via clamav-config
+  # installer path). Same for apparmor via apparmor-config
+  # (enableApparmor), clamd/freshclam via clamav-config
   # (enableAntivirus — owner 2026-12-27 split), and set-permissions via
   # hardening-config (enableHardening).
   complete-security-config:
     services: {"auditd": "default", "fail2ban": "default", "tracee": "default"}
-  base-security-config:
+  apparmor-config:
     services: {"apparmor": "boot"}
   audit:
     services: {"auditd": "default"}

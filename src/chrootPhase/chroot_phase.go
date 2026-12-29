@@ -48,11 +48,11 @@ func Run(conf *config.Config) error {
 
 	// 2. Logging: package-shipped (vector-config + vector-dinit, ADR-013).
 
-	// 2b. Security variables (ADR-014): baseSecurity (AppArmor baseline),
+	// 2b. Security variables (ADR-014): apparmor (the enableApparmor baseline,
 	// completeSecurity (enterprise stack) — the static configs are
 	// package-shipped (ADR-013); packages + service enablement are
 	// rules-driven
-	if err := features.SetupBaseSecurity(conf); err != nil {
+	if err := features.SetupApparmor(conf); err != nil {
 		return fmt.Errorf("base security setup failed: %w", err)
 	}
 	if err := features.SetupCompleteSecurity(conf); err != nil {

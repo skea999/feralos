@@ -234,11 +234,11 @@ func askAll(reader *bufio.Scanner, conf *config.Config, order ruleEnumOrder) err
 		return err
 	}
 	u.Firewall.AllowSsh = firewallAllowSsh
-	baseSecurity, err := askBool(reader, "Enable Base Security (AppArmor)", u.EnableBaseSecurity)
+	apparmor, err := askBool(reader, "Enable AppArmor", u.EnableApparmor)
 	if err != nil {
 		return err
 	}
-	u.EnableBaseSecurity = baseSecurity
+	u.EnableApparmor = apparmor
 	completeSecurity, err := askBool(reader, "Enable Complete Security (enterprise stack: auditd/AIDE/fail2ban/Tracee/lynis)", u.EnableCompleteSecurity)
 	if err != nil {
 		return err
@@ -570,7 +570,7 @@ func printSummary(conf *config.Config) {
 	fmt.Printf("  enableTPM:              %v\n", u.EnableTPM)
 	fmt.Printf("  firewall.enable:        %v\n", u.Firewall.Enable)
 	fmt.Printf("  firewall.allowSsh:      %v\n", u.Firewall.AllowSsh)
-	fmt.Printf("  enableBaseSecurity:     %v\n", u.EnableBaseSecurity)
+	fmt.Printf("  enableApparmor:         %v\n", u.EnableApparmor)
 	fmt.Printf("  enableCompleteSecurity: %v\n", u.EnableCompleteSecurity)
 	fmt.Printf("  enableHardening:        %v\n", u.EnableHardening)
 	fmt.Printf("  enableAntivirus:        %v\n", u.EnableAntivirus)

@@ -230,10 +230,10 @@ func SetupPackages(conf *config.Config) error {
 	allPkgs = append(allPkgs, features.NixPackages(conf)...)
 
 	// Security-variable packages (ADR-014, each owned by its features/ file):
-	// baseSecurity (AppArmor), completeSecurity (enterprise stack), hardening
+	// apparmor (enableApparmor), completeSecurity (enterprise stack), hardening
 	// (static kernel hardening + set-permissions), antivirus (ClamAV stack —
 	// owner 2026-12-27 split)
-	allPkgs = append(allPkgs, features.BaseSecurityPackages(conf)...)
+	allPkgs = append(allPkgs, features.ApparmorPackages(conf)...)
 	allPkgs = append(allPkgs, features.CompleteSecurityPackages(conf)...)
 
 	// Hardening packages (owned by features/hardening.go)
@@ -251,9 +251,9 @@ func SetupPackages(conf *config.Config) error {
 	// for the late-added names so their services/groups/modules fire —
 	// without this, the family enablement never happens (harness
 	// 2026-11-15T16-07-11Z: zero boot.d links, jail-less daemons). ADR-014:
-	// base-security-config + complete-security-config follow the same
+	// apparmor-config + complete-security-config follow the same
 	// family-key pattern (dep-installed packages have no reachable key).
-	for _, pkg := range features.BaseSecurityPackages(conf) {
+	for _, pkg := range features.ApparmorPackages(conf) {
 		if rule, ok := conf.Internal.PackageLogic[pkg]; ok {
 			logic.ApplyRule(&u, &rule)
 		}

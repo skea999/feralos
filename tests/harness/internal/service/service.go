@@ -189,7 +189,7 @@ type RunConfig struct {
 	EnableSecureboot bool
 	// ADR-014 security variables (the 2026-11-22 split; antivirus split
 	// 2026-12-27 — independent, default false)
-	EnableBaseSecurity     bool
+	EnableApparmor         bool
 	EnableCompleteSecurity bool
 	EnableHardening        bool
 	EnableAntivirus        bool
@@ -269,7 +269,7 @@ type VariablesYAML struct {
 			Enable   bool `yaml:"enable"`
 			AllowSsh bool `yaml:"allowSsh"`
 		} `yaml:"firewall"`
-		EnableBaseSecurity     bool     `yaml:"enableBaseSecurity"`
+		EnableApparmor         bool     `yaml:"enableApparmor"`
 		EnableCompleteSecurity bool     `yaml:"enableCompleteSecurity"`
 		EnableHardening        bool     `yaml:"enableHardening"`
 		EnableAntivirus        bool     `yaml:"enableAntivirus"`
@@ -304,7 +304,7 @@ func LoadVariablesFile(cfg *RunConfig, filePath string) error {
 	// expectations are gated on the same switches the installer uses to
 	// install the stack. yaml.Unmarshal leaves absent keys untouched, so
 	// explicit values (including false) always win.
-	vars.Variables.EnableBaseSecurity = true
+	vars.Variables.EnableApparmor = true
 	vars.Variables.EnableCompleteSecurity = true
 	// Firewall defaults true too (ADR-021): absent `firewall:` block keeps
 	// the host firewall + SSH rule; explicit values (including false) win.
@@ -370,7 +370,7 @@ func LoadVariablesFile(cfg *RunConfig, filePath string) error {
 	// ADR-014 security variables
 	cfg.FirewallEnable = v.Firewall.Enable
 	cfg.FirewallAllowSsh = v.Firewall.AllowSsh
-	cfg.EnableBaseSecurity = v.EnableBaseSecurity
+	cfg.EnableApparmor = v.EnableApparmor
 	cfg.EnableCompleteSecurity = v.EnableCompleteSecurity
 	cfg.EnableHardening = v.EnableHardening
 	cfg.EnableAntivirus = v.EnableAntivirus
@@ -459,7 +459,7 @@ type VerifyConfig struct {
 	EnableDebug        bool
 	EnableNix          bool
 	// ADR-014 security variables
-	EnableBaseSecurity     bool
+	EnableApparmor         bool
 	EnableCompleteSecurity bool
 	EnableHardening        bool
 	EnableAntivirus        bool
@@ -1594,7 +1594,7 @@ func (service *Service) bootAndVerifyTarget(ctx context.Context, cfg *RunConfig,
 		Unattended:             cfg.Unattended,
 		EnableDebug:            cfg.EnableDebug,
 		EnableNix:              cfg.EnableNix,
-		EnableBaseSecurity:     cfg.EnableBaseSecurity,
+		EnableApparmor:         cfg.EnableApparmor,
 		EnableCompleteSecurity: cfg.EnableCompleteSecurity,
 		EnableHardening:        cfg.EnableHardening,
 		EnableAntivirus:        cfg.EnableAntivirus,
@@ -1697,7 +1697,7 @@ func (service *Service) Verify(ctx context.Context, cfg *VerifyConfig) (VerifyRe
 	if cfg.RunDir != "" {
 		var rc RunConfig
 		if err := LoadVariablesFile(&rc, filepath.Join(cfg.RunDir, "variables.yaml")); err == nil {
-			cfg.EnableBaseSecurity = rc.EnableBaseSecurity
+			cfg.EnableApparmor = rc.EnableApparmor
 			cfg.EnableCompleteSecurity = rc.EnableCompleteSecurity
 			cfg.EnableHardening = rc.EnableHardening
 			cfg.EnableAntivirus = rc.EnableAntivirus
@@ -1749,8 +1749,8 @@ func (service *Service) Verify(ctx context.Context, cfg *VerifyConfig) (VerifyRe
 	// It must never live in the checks map: every map entry is EXECUTED on
 	// the target with pass = rc 0 (the bare prose died as
 	// `sh: security: not found`, exit 127 — run 2026-12-06T23-19-30Z).
-	if cfg.RunDir != "" || cfg.EnableBaseSecurity || cfg.EnableCompleteSecurity || cfg.EnableHardening || cfg.EnableAntivirus || cfg.FirewallEnable || cfg.FirewallAllowSsh {
-		result.Checks["security_switches"] = CheckResult{Pass: true, Detail: fmt.Sprintf("security switches from %s: base=%t complete=%t hardening=%t antivirus=%t firewall=%t allowSsh=%t", switchSource, cfg.EnableBaseSecurity, cfg.EnableCompleteSecurity, cfg.EnableHardening, cfg.EnableAntivirus, cfg.FirewallEnable, cfg.FirewallAllowSsh)}
+	if cfg.RunDir != "" || cfg.EnableApparmor || cfg.EnableCompleteSecurity || cfg.EnableHardening || cfg.EnableAntivirus || cfg.FirewallEnable || cfg.FirewallAllowSsh {
+		result.Checks["security_switches"] = CheckResult{Pass: true, Detail: fmt.Sprintf("security switches from %s: apparmor=%t complete=%t hardening=%t antivirus=%t firewall=%t allowSsh=%t", switchSource, cfg.EnableApparmor, cfg.EnableCompleteSecurity, cfg.EnableHardening, cfg.EnableAntivirus, cfg.FirewallEnable, cfg.FirewallAllowSsh)}
 	} else {
 		result.Checks["security_switches"] = CheckResult{Pass: false, Detail: "switches NOT provided (no runDir): the security-stack checks are SKIPPED — this verify says nothing about AppArmor/auditd/AIDE/fail2ban/Tracee/ClamAV"}
 		result.Success = false
@@ -1901,7 +1901,7 @@ tail -5 /var/log/greetd-session.log 2>/dev/null | cut -c1-160
 				ctx := map[string]any{
 					"desktopEnvironment":     cfg.DesktopEnvironment,
 					"enableDinit":            cfg.EnableDinit,
-					"enableBaseSecurity":     cfg.EnableBaseSecurity,
+					"enableApparmor":         cfg.EnableApparmor,
 					"enableCompleteSecurity": cfg.EnableCompleteSecurity,
 					"enableHardening":        cfg.EnableHardening,
 					"firewallEnable":         cfg.FirewallEnable,
@@ -2590,10 +2590,10 @@ tail -5 /var/log/greetd-session.log 2>/dev/null | cut -c1-160
 		// warning (informational — retries exhausted, continues). Also
 		// mdadm "error opening /dev/md?" (no pre-existing RAID), mkfs.btrfs
 		// usage-help example lines (contain "error" in the example text).
-		allowRe := regexp.MustCompile(`(?i)(0 errors|no errors|errors: 0|0 failed|no failed|failed: 0|zero errors|libgpg-error|liberror-perl|error trace:|start-stop-daemon: no matching processes found|fsck\.vfat: No such file or directory|fsck: /dev/fb0: No such file or directory|Check FAT filesystem on DEVICE for errors|early-sysctl command failed|\[FAILED\] early-sysctl|install command '/bin/false'|mount /run/netns.*Invalid argument|mount\(/dev/dm-|dpkg was interrupted|dpkg --configure -a|failed, retrying in|apt does not have a stable CLI|error opening /dev/md|E\.g\.: dev1|LABEL=EFIVDB|errors=remount-ro|failover|^loading module [a-z0-9_]+|^udev event \{|Driver 'pcspkr' is already registered|\.ko: no such file or directory|sysctl:.*net[./]ipv6|Unmounting [^ ]+ failed because we are using it|/nix/store/[^ ]*-error|commitpartial|bwrap.*pivot_root|To enable access to XDG directories|abseil-cpp-strerror|fail2ban|Clamd was NOT notified|installation is OUTDATED|DNS: transient error \(try again later\)|^\[stdout\] [0-9]+ error; [0-9.]+ MiB in [0-9]+ packages)`)
+		allowRe := regexp.MustCompile(`(?i)(0 errors|no errors|errors: 0|0 failed|no failed|failed: 0|zero errors|libgpg-error|liberror-perl|error trace:|start-stop-daemon: no matching processes found|fsck\.vfat: No such file or directory|fsck: /dev/fb0: No such file or directory|Check FAT filesystem on DEVICE for errors|early-sysctl command failed|\[FAILED\] early-sysctl|install command '/bin/false'|mount /run/netns.*Invalid argument|mount\(/dev/dm-|dpkg was interrupted|dpkg --configure -a|failed, retrying in|apt does not have a stable CLI|error opening /dev/md|E\.g\.: dev1|LABEL=EFIVDB|errors=remount-ro|failover|^loading module [a-z0-9_]+|^udev event \{|Driver 'pcspkr' is already registered|\.ko: no such file or directory|sysctl:.*net[./]ipv6|Unmounting [^ ]+ failed because we are using it|/nix/store/[^ ]*-error|commitpartial|bwrap.*pivot_root|To enable access to XDG directories|abseil-cpp-strerror|fail2ban|Clamd was NOT notified|installation is OUTDATED|DNS: transient error \(try again later\)|^\[stdout\] [0-9]+ errors?; [0-9.]+ MiB in [0-9]+ packages)`)
 		// BTRFS-specific errors: only for btrfs layouts (btrfsStandard, btrfsStandardServer, btrfsRaid0, btrfsUnencrypted)
 		if strings.Contains(cfg.DiskLayout, "btrfs") {
-			allowRe = regexp.MustCompile(`(?i)(0 errors|no errors|errors: 0|0 failed|no failed|failed: 0|zero errors|libgpg-error|liberror-perl|error trace:|start-stop-daemon: no matching processes found|fsck\.vfat: No such file or directory|fsck: /dev/fb0: No such file or directory|Check FAT filesystem on DEVICE for errors|early-sysctl command failed|\[FAILED\] early-sysctl|install command '/bin/false'|mount /run/netns.*Invalid argument|booster: mount\(/dev/dm-|dpkg was interrupted|dpkg --configure -a|failed, retrying in|apt does not have a stable CLI|error opening /dev/md|E\.g\.: dev1|LABEL=EFIVDB|errors=remount-ro|failover|^loading module [a-z0-9_]+|^udev event \{|mount\(/dev/dm-|\.ko: no such file or directory|Driver 'pcspkr' is already registered|sysctl:.*net[./]ipv6|Unmounting [^ ]+ failed because we are using it|/nix/store/[^ ]*-error|commitpartial|bwrap.*pivot_root|To enable access to XDG directories|BTRFS error.*is missing|BTRFS error.*failed to read the system array|BTRFS error.*open_ctree failed|BTRFS Transaction aborted|forced readonly|abseil-cpp-strerror|fail2ban|Clamd was NOT notified|installation is OUTDATED|DNS: transient error \(try again later\)|^\[stdout\] [0-9]+ error; [0-9.]+ MiB in [0-9]+ packages)`)
+			allowRe = regexp.MustCompile(`(?i)(0 errors|no errors|errors: 0|0 failed|no failed|failed: 0|zero errors|libgpg-error|liberror-perl|error trace:|start-stop-daemon: no matching processes found|fsck\.vfat: No such file or directory|fsck: /dev/fb0: No such file or directory|Check FAT filesystem on DEVICE for errors|early-sysctl command failed|\[FAILED\] early-sysctl|install command '/bin/false'|mount /run/netns.*Invalid argument|booster: mount\(/dev/dm-|dpkg was interrupted|dpkg --configure -a|failed, retrying in|apt does not have a stable CLI|error opening /dev/md|E\.g\.: dev1|LABEL=EFIVDB|errors=remount-ro|failover|^loading module [a-z0-9_]+|^udev event \{|mount\(/dev/dm-|\.ko: no such file or directory|Driver 'pcspkr' is already registered|sysctl:.*net[./]ipv6|Unmounting [^ ]+ failed because we are using it|/nix/store/[^ ]*-error|commitpartial|bwrap.*pivot_root|To enable access to XDG directories|BTRFS error.*is missing|BTRFS error.*failed to read the system array|BTRFS error.*open_ctree failed|BTRFS Transaction aborted|forced readonly|abseil-cpp-strerror|fail2ban|Clamd was NOT notified|installation is OUTDATED|DNS: transient error \(try again later\)|^\[stdout\] [0-9]+ errors?; [0-9.]+ MiB in [0-9]+ packages)`)
 		}
 		var problems []string
 		for _, logName := range []string{"target-serial.log", "installer.log"} {
@@ -3376,7 +3376,7 @@ func writeHarnessVariables(cfg *RunConfig, keyPair guest.KeyPair, outputPath, al
 
   enableSecureboot: %s
   enableTPM: %s
-  enableBaseSecurity: %s
+  enableApparmor: %s
   enableCompleteSecurity: %s
   enableHardening: %s
   enableZswap: %s
@@ -3422,7 +3422,7 @@ func writeHarnessVariables(cfg *RunConfig, keyPair guest.KeyPair, outputPath, al
 		sshKey,
 		yn(cfg.EnableSecureboot),
 		yn(cfg.EnableTPM),
-		yn(cfg.EnableBaseSecurity),
+		yn(cfg.EnableApparmor),
 		yn(cfg.EnableCompleteSecurity),
 		yn(cfg.EnableHardening),
 		yn(cfg.EnableZswap),

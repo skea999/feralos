@@ -27,7 +27,7 @@ variables:
     allowSsh: true
   enableHardening: true
   enableAntivirus: true
-  enableBaseSecurity: false
+  enableApparmor: false
   enableCompleteSecurity: true
   enableZswap: true
   enableNix: true

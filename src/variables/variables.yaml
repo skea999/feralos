@@ -39,7 +39,7 @@ variables:
 
   # Feature Toggles
   # Security variables (ADR-014 — three INDEPENDENT toggles):
-  #   enableBaseSecurity      AppArmor baseline (MAC + LSM cmdline fragment)
+  #   enableApparmor          AppArmor baseline (MAC + LSM cmdline fragment)
   #   enableCompleteSecurity  enterprise stack: auditd, AIDE, fail2ban,
   #                           Tracee, lynis (heavy — Tracee ~500MB RAM)
   #   enableHardening         static kernel hardening + set-permissions
@@ -54,7 +54,7 @@ variables:
   firewall:
     enable: true
     allowSsh: true
-  enableBaseSecurity: true
+  enableApparmor: true
   enableCompleteSecurity: true
   enableHardening: false
   enableAntivirus: false

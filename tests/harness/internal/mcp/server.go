@@ -189,7 +189,7 @@ func (server *Server) handleToolCall(ctx context.Context, req *request) *respons
 			// switches false and the install shipped without it, while the
 			// documented default (ADR-014) = base on, complete on.
 			// Defaults = the documented default; an explicit false wins.
-			EnableBaseSecurity:     boolArg(params.Arguments, "enableBaseSecurity", true),
+			EnableApparmor:         boolArg(params.Arguments, "enableApparmor", true),
 			EnableCompleteSecurity: boolArg(params.Arguments, "enableCompleteSecurity", true),
 			EnableHardening:        boolArg(params.Arguments, "enableHardening", false),
 			EnableAntivirus:        boolArg(params.Arguments, "enableAntivirus", false),

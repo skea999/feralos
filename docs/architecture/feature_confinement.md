@@ -33,7 +33,7 @@ Violation = feature logic leaked outside owner.
 | `EnableSecureboot` | `utils/firstboot/secureboot.go` | `main.go` |
 | `EnableTPM` | `utils/firstboot/tpm.go` | `main.go` |
 | `EnablePodman` | `chrootPhase/features/podman.go` | `packages.go` + `chroot_phase.go` |
-| `EnableBaseSecurity` | `chrootPhase/features/basesecurity.go` | `packages.go` + `chroot_phase.go` |
+| `EnableApparmor` | `chrootPhase/features/apparmor.go` (renamed from basesecurity.go, ADR-022) | `packages.go` + `chroot_phase.go` |
 | `EnableCompleteSecurity` | `chrootPhase/features/completesecurity.go` | `packages.go` + `chroot_phase.go` (+ `BaselineAide` step 18) |
 | `EnableHardening` | `chrootPhase/features/hardening.go` | `packages.go` + `chroot_phase.go` |
 | `EnableAntivirus` | `chrootPhase/features/antivirus.go` | `packages.go` + `chroot_phase.go` |
@@ -46,7 +46,7 @@ Violation = feature logic leaked outside owner.
 | `DesktopEnvironment` | `chrootPhase/desktops/desktops.go` | `chroot_phase.go` |
 
 **Security-variables note (ADR-014, 2026-11-22 — three INDEPENDENT owner files)**:
-- `BaseSecurityPackages()` = `[base-security-config]` — the AppArmor stack + the LSM cmdline fragment (`40-apparmor.conf`); enablement rides the `base-security-config` packageLogic key. `SetupBaseSecurity()` is a no-op INFO (everything packaged).
+- `ApparmorPackages()` = `[apparmor-config]` — the AppArmor stack + the LSM cmdline fragment (`40-apparmor.conf`); enablement rides the `apparmor-config` packageLogic key. `SetupApparmor()` is a no-op INFO (everything packaged).
 - `CompleteSecurityPackages()` = `[complete-security-config]` — the enterprise stack (audit/AIDE/fail2ban/Tracee/lynis) + the static configs (audit.rules, aide.conf + cron); enablement rides the family key. `BaselineAide` (step 18, final-FS baseline) stays here — NOT packageable. `internal/security_stack.go` DELETED.
 - `HardeningPackages()` = `[hardening-config]` — the static kernel hardening (sysctls 93-99, modprobe blacklist, umask, `50-hardening.conf`) + `set-permissions` (posture, ENABLED at boot — D2 decision); enablement rides the `hardening-config` packageLogic key. AppArmor is NOT in this family anymore; ClamAV is NOT in this family anymore (owner 2026-12-27 split).
 - `AntivirusPackages()` = `[clamav-config]` — the ClamAV stack (clamav-daemon/scanner/db/freshclam + static clamd/freshclam configs + certs dir); enablement (`clamd/freshclam: default`) rides the `clamav-config` packageLogic key. `SetupAntivirus()` is a no-op INFO (everything packaged). Independent of `enableHardening` (default false).
