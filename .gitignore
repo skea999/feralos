@@ -50,6 +50,10 @@ tests/artifacts/**/*
 !tests/artifacts/**/
 !tests/artifacts/**/.gitkeep
 !tests/artifacts/feralos_create_config/.gitkeep
+# nested upstream clones (abuild source checkouts) — never commit, not even
+# as gitlinks: a gitlink escapes tests/artifacts/**/* because git treats a
+# nested repo as a single entry
+tests/artifacts/harness/cache/upstream/
 
 # Local working artifacts (generated assets, candidates)
 /artifacts/
