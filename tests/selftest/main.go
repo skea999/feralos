@@ -51,7 +51,7 @@ var checksYAML []byte
 type installContext struct {
 	DesktopEnvironment     string `json:"desktopEnvironment" yaml:"desktopEnvironment"`
 	EnableDinit            bool   `json:"enableDinit" yaml:"enableDinit"`
-	EnableApparmor        bool   `json:"enableApparmor" yaml:"enableApparmor"`
+	EnableApparmor         bool   `json:"enableApparmor" yaml:"enableApparmor"`
 	EnableCompleteSecurity bool   `json:"enableCompleteSecurity" yaml:"enableCompleteSecurity"`
 	EnableHardening        bool   `json:"enableHardening" yaml:"enableHardening"`
 	FirewallEnable         bool   `json:"firewallEnable" yaml:"firewallEnable"`
