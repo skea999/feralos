@@ -498,13 +498,13 @@ checks:
       [ $fail -eq 0 ] && echo 'security log posture OK (tracee scoped + --log warn, fail2ban WARNING, auditd lean)'
       exit $fail
 
-  # base-security-config (ADR-014): the AppArmor family + the LSM
+  # apparmor-config (ADR-014, renamed ADR-022): the AppArmor family + the LSM
   # cmdline fragment (moved OUT of the hardening fragment).
   - name: config_packages_apparmor
     when: {enableApparmor: true}
     cmd: |
       fail=0
-      apk info -e base-security-config >/dev/null 2>&1 || { echo "FAIL: base-security-config not installed"; fail=1; }
+      apk info -e apparmor-config >/dev/null 2>&1 || { echo "FAIL: apparmor-config not installed"; fail=1; }
       grep -q 'apparmor=1' /etc/kernel/cmdline 2>/dev/null || { echo "FAIL: apparmor=1 missing from cmdline"; fail=1; }
       if [ -S /run/dinitctl ]; then
         test -e /etc/dinit.d/boot.d/apparmor || { echo "FAIL: apparmor boot.d link missing"; fail=1; }
@@ -516,7 +516,7 @@ checks:
 
   # hardening-config (ADR-013 wave A) is hardening-gated like its
   # service family: sysctl drop-ins + module blacklist. AppArmor is
-  # NOT here anymore (ADR-014 — it rides base-security-config).
+  # NOT here anymore (ADR-014 — it rides apparmor-config).
   - name: config_packages_hardening
     when: {enableHardening: true}
     cmd: |
