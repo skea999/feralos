@@ -47,7 +47,7 @@ type UserVariables struct {
 	// the user path the DE lists do not cover). Flatpak entries: bare
 	// app-ID or "remote:app-ID" (default remote = flathub). Nix entries:
 	// bare attr or "nixpkgs#attr" (the rules channel pin resolves the
-	// flake ref). Both imply their feature flag (ApplyImpliedFlags — the
+	// flake ref). Both imply their feature flag (applyImpliedFlags — the
 	// extraPackagesEdge pattern).
 	ExtraPackagesFlatpak []string `yaml:"extraPackagesFlatpak"`
 	ExtraPackagesNix     []string `yaml:"extraPackagesNix"`
@@ -272,7 +272,7 @@ func LoadConfig(userPath string) (*Config, error) {
 		return nil, err
 	}
 
-	ApplyImpliedFlags(conf)
+	applyImpliedFlags(conf)
 
 	if err := LoadInternalRules(conf); err != nil {
 		return nil, err
@@ -432,14 +432,12 @@ func validateInternalRules(i *InternalRules) error {
 	return nil
 }
 
-// ApplyImpliedFlags derives feature flags from the values that require them,
-// (exported for the harness tests — owner rule 2026-12-29: installer tests
-// live in the harness).
+// applyImpliedFlags derives feature flags from the values that require them,
 // so a single YAML field is enough (no error asking for a second one).
 // extraPackagesEdge installs from the @edge tagged repos — those only exist
 // when enableEdgeRepos wrote them into /etc/apk/repositories, so the package
 // list implies the flag.
-func ApplyImpliedFlags(conf *Config) {
+func applyImpliedFlags(conf *Config) {
 	u := &conf.User
 	if len(u.ExtraPackagesEdge) > 0 && !u.EnableEdgeRepos {
 		u.EnableEdgeRepos = true

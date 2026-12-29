@@ -26,34 +26,6 @@ const retryBackoff = 3 * time.Second
 // around 10 minutes even in slow QEMU); tests override this var.
 var commandTimeout = 30 * time.Minute
 
-// SetCommandTimeout overrides the command timeout and returns the previous
-// value. Exported for the harness tests (owner rule 2026-12-29: installer
-// tests live in the harness — the timeout knob must be reachable there).
-// Production paths never call it: the 30m default applies everywhere else.
-func SetCommandTimeout(d time.Duration) time.Duration {
-	old := commandTimeout
-	commandTimeout = d
-	return old
-}
-
-// SetStdinReader replaces the interactive ask-loop reader (stdinReader) and
-// returns the previous one. Exported for the harness tests (owner rule
-// 2026-12-29: installer tests live in the harness — the input seam must be
-// reachable there).
-func SetStdinReader(r *bufio.Reader) *bufio.Reader {
-	old := stdinReader
-	stdinReader = r
-	return old
-}
-
-// SetOsExit swaps the single-abort-point hook (osExit) and returns the
-// previous one. Exported for the harness tests (owner rule 2026-12-29).
-func SetOsExit(fn func(int)) func(int) {
-	old := osExit
-	osExit = fn
-	return old
-}
-
 // osExit is the process-exit hook (P2-1): the library keeps a single abort
 // point and tests override this var to capture the call instead of killing
 // the test process. Production behavior is identical (os.Exit(1)).

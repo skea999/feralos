@@ -1,19 +1,6 @@
-package installer
-
-// Ported from src/firstBoot/tpm/main_test.go (package main — not importable).
-// The three pure helpers were promoted to exported utils/firstboot
-// (RepoDirBase, FilterCmdlineComments, ShellSingleQuote). The YAML key
-// subset guard reads the PRIVATE tpm InstallConfig struct via go/parser
-// (source-level check: every yaml key the tpm binary reads must exist in
-// the lib writer's struct — subset-of is the drift guard).
+package main
 
 import (
-	"go/ast"
-	"go/parser"
-	"go/token"
-	"reflect"
-	"strconv"
-	"strings"
 	"testing"
 
 	"gopkg.in/yaml.v3"
@@ -40,50 +27,20 @@ func yamlKeys(t *testing.T, v any) map[string]bool {
 	return out
 }
 
-// tpmInstallConfigYAMLKeys parses src/firstBoot/tpm/main.go and returns
-// the yaml tags of its private InstallConfig struct.
-func tpmInstallConfigYAMLKeys(t *testing.T) map[string]bool {
-	t.Helper()
-	fset := token.NewFileSet()
-	f, err := parser.ParseFile(fset, "../../../../src/firstBoot/tpm/main.go", nil, 0)
-	if err != nil {
-		t.Fatalf("parse tpm main.go: %v", err)
+// fixtureInstallConfig returns a fully populated private struct: zero-value
+// slices could otherwise hide key drift (a dropped field never serializes).
+func fixtureInstallConfig() InstallConfig {
+	return InstallConfig{
+		DiskLayout:    "btrfsStandard",
+		Disks:         []string{"/dev/sda"},
+		LuksUUIDs:     []string{"1a2b3c4d-5e6f-7a8b-9c0d-1e2f3a4b5c6d"},
+		UserName:      "skea999",
+		Hostname:      "feral-host",
+		Mirror:        "https://dl-cdn.alpinelinux.org/alpine",
+		Branch:        "v3.24",
+		KernelPackage: "linux-lts",
+		KernelFlavor:  "lts",
 	}
-	out := map[string]bool{}
-	for _, decl := range f.Decls {
-		gd, ok := decl.(*ast.GenDecl)
-		if !ok || gd.Tok != token.TYPE {
-			continue
-		}
-		for _, spec := range gd.Specs {
-			ts, ok := spec.(*ast.TypeSpec)
-			if !ok || ts.Name.Name != "InstallConfig" {
-				continue
-			}
-			st, ok := ts.Type.(*ast.StructType)
-			if !ok {
-				t.Fatalf("tpm InstallConfig is not a struct")
-			}
-			for _, field := range st.Fields.List {
-				if field.Tag == nil {
-					continue
-				}
-				raw, err := strconv.Unquote(field.Tag.Value)
-				if err != nil {
-					t.Fatalf("unquote tag: %v", err)
-				}
-				tag := reflect.StructTag(raw).Get("yaml")
-				key := strings.Split(tag, ",")[0]
-				if key != "" && key != "-" {
-					out[key] = true
-				}
-			}
-		}
-	}
-	if len(out) == 0 {
-		t.Fatal("tpm InstallConfig struct or its yaml tags not found in main.go")
-	}
-	return out
 }
 
 // TestInstallConfigYAMLKeysMatchLib pins the private struct against the
@@ -99,7 +56,7 @@ func TestInstallConfigYAMLKeysMatchLib(t *testing.T) {
 		LuksUUIDs:     []string{"1a2b3c4d-5e6f-7a8b-9c0d-1e2f3a4b5c6d"},
 		UserName:      "skea999",
 		Hostname:      "feral-host",
-		Mirror:        "https://dl-cdn.alpinelinux.org/alpine",
+		Mirror:        "x",
 		Branch:        "v3.24",
 		KernelPackage: "linux-lts",
 		KernelFlavor:  "lts",
@@ -108,11 +65,21 @@ func TestInstallConfigYAMLKeysMatchLib(t *testing.T) {
 	if len(libKeys) == 0 {
 		t.Fatal("lib InstallConfig serialized no keys — struct emptied?")
 	}
-	ownKeys := tpmInstallConfigYAMLKeys(t)
+	ownKeys := yamlKeys(t, fixtureInstallConfig())
 	for k := range ownKeys {
 		if !libKeys[k] {
 			t.Errorf("tpm InstallConfig yaml key %q not written by the lib InstallConfig (wire drift) — lib set: %v", k, libKeys)
 		}
+	}
+
+	// Wire compat: a config written by the lib must parse without error.
+	data, err := yaml.Marshal(firstboot.InstallConfig{})
+	if err != nil {
+		t.Fatalf("marshal lib: %v", err)
+	}
+	var back InstallConfig
+	if err := yaml.Unmarshal(data, &back); err != nil {
+		t.Errorf("lib-written config unparseable by tpm InstallConfig: %v", err)
 	}
 }
 
@@ -170,8 +137,8 @@ func TestFilterCmdlineComments(t *testing.T) {
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			if got := firstboot.FilterCmdlineComments(tt.content); got != tt.want {
-				t.Errorf("FilterCmdlineComments(%q) = %q, want %q", tt.content, got, tt.want)
+			if got := filterCmdlineComments(tt.content); got != tt.want {
+				t.Errorf("filterCmdlineComments(%q) = %q, want %q", tt.content, got, tt.want)
 			}
 		})
 	}
@@ -182,11 +149,11 @@ func TestFilterCmdlineComments(t *testing.T) {
 // efi-mkuki sees stays identical to the old direct `-c '%s'` form), an
 // embedded single quote survives via the `'\”` escape.
 func TestShellSingleQuote(t *testing.T) {
-	if got := firstboot.ShellSingleQuote("quiet rw"); got != "'quiet rw'" {
-		t.Errorf("ShellSingleQuote(plain) = %q, want %q", got, "'quiet rw'")
+	if got := shellSingleQuote("quiet rw"); got != "'quiet rw'" {
+		t.Errorf("shellSingleQuote(plain) = %q, want %q", got, "'quiet rw'")
 	}
-	if got := firstboot.ShellSingleQuote("a'b"); got != `'a'\''b'` {
-		t.Errorf("ShellSingleQuote(embedded quote) = %q, want %q", got, `'a'\''b'`)
+	if got := shellSingleQuote("a'b"); got != `'a'\''b'` {
+		t.Errorf("shellSingleQuote(embedded quote) = %q, want %q", got, `'a'\''b'`)
 	}
 }
 
@@ -199,16 +166,16 @@ func TestRepoDirBase(t *testing.T) {
 		"https://dl-cdn.alpinelinux.org/alpine/v3.24/main",
 		"https://dl-cdn.alpinelinux.org/alpine/v3.24/community",
 	} {
-		base, ok := firstboot.RepoDirBase(repo)
+		base, ok := repoDirBase(repo)
 		if !ok {
-			t.Errorf("RepoDirBase(%q): unexpected not-ok", repo)
+			t.Errorf("repoDirBase(%q): unexpected not-ok", repo)
 			continue
 		}
 		if base != "https://dl-cdn.alpinelinux.org/alpine" {
-			t.Errorf("RepoDirBase(%q) base = %q", repo, base)
+			t.Errorf("repoDirBase(%q) base = %q", repo, base)
 		}
 	}
-	if _, ok := firstboot.RepoDirBase("http:"); ok {
+	if _, ok := repoDirBase("http:"); ok {
 		t.Error("degenerate url must report not-ok")
 	}
 }

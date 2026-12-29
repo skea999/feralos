@@ -115,7 +115,8 @@ cd tests/harness
 ./skea_harness run -f tests/fixtures/variables/btrfs_standard_swap_explicit_8g.yaml
 ls tests/fixtures/variables/  # 30 fixtures, full variables.yaml template mirror (all scenarios)
 
-# Run tests — installer logic lives in the harness (Testing Rule: src/ has NO *_test.go)
+# Run tests — harness (own module) + selftest + the separate programs' tests in src
+cd src && go test ./...
 cd tests/harness && go test ./...
 ```
 
@@ -149,9 +150,9 @@ Standard core, pluggable data — installer logic never changes, storage layouts
 
 ## Testing Rule
 
-**Installer source (`src/`) carries NO `*_test.go` — every installer test lives in `tests/harness/internal/installer/`** (harness module imports `feralos/src` test-only via `replace feralos/src => ../../src`). Ported tests use exported API only: white-box needs = export the minimal helper/knob (PascalCase, doc-commented as harness-test surface) or promote pure helpers to an exported `utils/*` package (`firstboot.RepoDirBase`, `misc.Deduplicate`); package-`main` struct wire shape = `go/parser` source check. Live behavior = harness/selftest checks (`checks.yaml`).
+**The harness is a SEPARATE program: own `go.mod`, NEVER imports the installer (`feralos/src`) — it implements its own logic.** Installer core keeps NO `*_test.go`; live coverage = harness/selftest checks (`checks.yaml`). Config input validation in the installer = load-time only (`utils/config`, validated before proceeding — owner-approved). **firstBoot programs (`src/firstBoot/*`) and create_config (`src/utils/createConfig`) are separate programs: they keep their own tests in place**; firstBoot tests are ALSO replicated in the harness (`tests/harness/internal/firstboot/`, autonomous — no import; struct wire shape via `go/parser`). Installer, firstBoot, create_config and harness each build with their own `go build` (harness = its own module).
 
-→ Details: `docs/guides/development.md#testing-rule`, `tests/harness/internal/installer/`
+→ Details: `docs/guides/development.md#testing-rule`, `tests/harness/internal/firstboot/`
 
 ## Activatable Feature Confinement
 
