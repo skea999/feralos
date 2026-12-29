@@ -579,6 +579,10 @@ checks:
       grep -q 'firewall_log:' /etc/vector/vector.yaml || { echo "FAIL: vector firewall sink missing"; fail=1; }
       test -f /var/log/firewall.log || { echo "FAIL: /var/log/firewall.log missing"; fail=1; }
       stat -c '%U:%G' /var/log/firewall.log 2>/dev/null | grep -q '^vector:vector$' || { echo "FAIL: firewall.log owner not vector:vector"; fail=1; }
+      apk info -e log-notify >/dev/null 2>&1 || { echo "FAIL: log-notify not installed"; fail=1; }
+      grep -q 'path = "/var/log/firewall.log"' /etc/log-notify/log-notify.toml || { echo "FAIL: log-notify firewall source missing"; fail=1; }
+      apk info -e log-notify >/dev/null 2>&1 || { echo "FAIL: log-notify not installed"; fail=1; }
+      grep -q 'path = "/var/log/firewall.log"' /etc/log-notify/log-notify.toml || { echo "FAIL: log-notify firewall source missing"; fail=1; }
       if [ -S /run/dinitctl ]; then
         test -e /etc/dinit.d/boot.d/nftables || { echo "FAIL: nftables boot.d link missing (not enabled)"; fail=1; }
       else
