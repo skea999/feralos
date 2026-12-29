@@ -114,6 +114,17 @@ Exceptions: `firstBoot/*` (standalone), `utils/shell` (impl). Ref: `src/utils/sh
 
 No backward compat. Breaking changes allowed without fallback (e.g., `internal_rules.yaml` schema). Installer runs once, always fresh. Ref: `AGENTS.md#Compatibility`, `docs/adr/README.md` ADR-006.
 
+## Testing Rule
+
+**Installer source (`src/`) carries NO `*_test.go` — every installer test lives in the harness (`tests/harness/internal/installer/`).** The harness module imports the installer module test-only (`require feralos/src` + `replace feralos/src => ../../src` in `tests/harness/go.mod`).
+
+- Ported tests call the installer through its **exported** API. When a test needs an internal seam (unexported helper, timeout/input knob, pure function), **export the minimal helper/knob** (PascalCase per Go) with a doc comment naming it as harness-test surface — never add a `_test.go` back under `src/`.
+- For package `main` (e.g. `firstBoot/tpm`) or `internal/` packages the harness cannot import: promote the tested pure helpers to an exported `utils/*` package (precedents: `firstboot.RepoDirBase`, `firstboot.FilterCmdlineComments`, `misc.MapFirmwareToPackages`, `misc.Deduplicate`) — or, for a private struct's YAML wire shape, parse the source with `go/parser` in the harness test.
+- Live behavior stays covered by harness/selftest checks (`tests/selftest/checks.yaml`); the Go tests in `tests/harness/internal/installer/` cover the pure logic.
+- Module hygiene: after importing another installer package, run `go mod tidy` in `tests/harness` (e.g. the `createConfig` port pulled `golang.org/x/term` into the harness `go.sum`).
+
+Ref: `tests/harness/internal/installer/`, `AGENTS.md#Testing Rule`.
+
 ## Build / Test / Lint
 
 ```bash
@@ -130,9 +141,9 @@ cd src && go build -o ../feralos_secureboot ./firstBoot/secureboot/
 cd src && go build -o ../feralos_tpm ./firstBoot/tpm/
 cd tests/harness && go build -o skea_harness ./cmd/skea_harness/
 
-# test
-cd src && go test ./...
+# test — installer logic lives in the harness (Testing Rule: src/ has NO *_test.go)
 cd tests/harness && go test ./...
+cd tests/selftest && go test ./...
 
 # harness (QEMU) — see docs/harness/README.md
 cd tests/harness

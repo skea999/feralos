@@ -1,6 +1,14 @@
-package misc
+package installer
 
-import "testing"
+// Ported from src/utils/misc/setdisk_test.go — the installer module is
+// imported test-only (owner rule 2026-12-29: no unit tests in installer
+// source; every installer test lives in the harness).
+
+import (
+	"testing"
+
+	"feralos/src/utils/misc"
+)
 
 // GetPartitionSpacer (setdisk.go) decides the efibootmgr --disk partition
 // separator: NVMe devices need the "p" (nvme0n1p1), SATA/SCSI/SD
@@ -23,7 +31,7 @@ func TestGetPartitionSpacer(t *testing.T) {
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			if got := GetPartitionSpacer(tt.disk); got != tt.want {
+			if got := misc.GetPartitionSpacer(tt.disk); got != tt.want {
 				t.Errorf("GetPartitionSpacer(%q) = %q, want %q", tt.disk, got, tt.want)
 			}
 		})

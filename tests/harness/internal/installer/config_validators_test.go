@@ -1,6 +1,10 @@
-package config
+package installer
+
+// Ported from src/utils/config/validators_test.go.
 
 import (
+	"feralos/src/utils/config"
+
 	"strings"
 	"testing"
 )
@@ -23,9 +27,9 @@ func TestValidateDisks(t *testing.T) {
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			err := ValidateDisks(tt.disks)
+			err := config.ValidateDisks(tt.disks)
 			if (err != nil) != tt.wantErr {
-				t.Errorf("ValidateDisks(%v) error = %v, wantErr %v", tt.disks, err, tt.wantErr)
+				t.Errorf("config.ValidateDisks(%v) error = %v, wantErr %v", tt.disks, err, tt.wantErr)
 			}
 		})
 	}
@@ -46,9 +50,9 @@ func TestValidateUserName(t *testing.T) {
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			err := ValidateUserName(tt.value)
+			err := config.ValidateUserName(tt.value)
 			if (err != nil) != tt.wantErr {
-				t.Errorf("ValidateUserName(%q) error = %v, wantErr %v", tt.value, err, tt.wantErr)
+				t.Errorf("config.ValidateUserName(%q) error = %v, wantErr %v", tt.value, err, tt.wantErr)
 			}
 		})
 	}
@@ -67,9 +71,9 @@ func TestValidateHostname(t *testing.T) {
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			err := ValidateHostname(tt.value)
+			err := config.ValidateHostname(tt.value)
 			if (err != nil) != tt.wantErr {
-				t.Errorf("ValidateHostname(%q) error = %v, wantErr %v", tt.value, err, tt.wantErr)
+				t.Errorf("config.ValidateHostname(%q) error = %v, wantErr %v", tt.value, err, tt.wantErr)
 			}
 		})
 	}
@@ -85,15 +89,15 @@ func TestValidatePassword(t *testing.T) {
 		{"valid short", "Alpine.1", false},
 		{"too short", "abc12", true},
 		{"empty", "", true},
-		{"exactly min", strings.Repeat("a", MinPasswordLen), false},
+		{"exactly min", strings.Repeat("a", config.MinPasswordLen), false},
 		{"shell meta", "abcdef123456`", true},
 		{"unicode ok", "pässwörd-länge", false},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			err := ValidatePassword(tt.value)
+			err := config.ValidatePassword(tt.value)
 			if (err != nil) != tt.wantErr {
-				t.Errorf("ValidatePassword(%q) error = %v, wantErr %v", tt.value, err, tt.wantErr)
+				t.Errorf("config.ValidatePassword(%q) error = %v, wantErr %v", tt.value, err, tt.wantErr)
 			}
 		})
 	}
@@ -101,11 +105,11 @@ func TestValidatePassword(t *testing.T) {
 
 func TestValidateLuksPassword(t *testing.T) {
 	// Empty is allowed (falls back to login password)
-	if err := ValidateLuksPassword(""); err != nil {
-		t.Errorf("ValidateLuksPassword(\"\") = %v, want nil", err)
+	if err := config.ValidateLuksPassword(""); err != nil {
+		t.Errorf("config.ValidateLuksPassword(\"\") = %v, want nil", err)
 	}
-	if err := ValidateLuksPassword("abc;rm"); err == nil {
-		t.Errorf("ValidateLuksPassword(shell meta) = nil, want error")
+	if err := config.ValidateLuksPassword("abc;rm"); err == nil {
+		t.Errorf("config.ValidateLuksPassword(shell meta) = nil, want error")
 	}
 }
 
@@ -123,9 +127,9 @@ func TestValidateMirror(t *testing.T) {
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			err := ValidateMirror(tt.value)
+			err := config.ValidateMirror(tt.value)
 			if (err != nil) != tt.wantErr {
-				t.Errorf("ValidateMirror(%q) error = %v, wantErr %v", tt.value, err, tt.wantErr)
+				t.Errorf("config.ValidateMirror(%q) error = %v, wantErr %v", tt.value, err, tt.wantErr)
 			}
 		})
 	}
@@ -133,25 +137,25 @@ func TestValidateMirror(t *testing.T) {
 
 func TestValidateExtraPackages(t *testing.T) {
 	valid := []string{"incus-feature", "qemu-system-x86_64", "btrfs-progs"}
-	if err := ValidateExtraPackages(valid); err != nil {
-		t.Errorf("ValidateExtraPackages(%v) = %v, want nil", valid, err)
+	if err := config.ValidateExtraPackages(valid); err != nil {
+		t.Errorf("config.ValidateExtraPackages(%v) = %v, want nil", valid, err)
 	}
 	invalid := []string{"pkg", "bad;pkg"}
-	if err := ValidateExtraPackages(invalid); err == nil {
-		t.Errorf("ValidateExtraPackages(%v) = nil, want error", invalid)
+	if err := config.ValidateExtraPackages(invalid); err == nil {
+		t.Errorf("config.ValidateExtraPackages(%v) = nil, want error", invalid)
 	}
 }
 
 func TestValidateEnum(t *testing.T) {
 	allowed := []string{"none", "kde", "niri", "cosmic"}
-	if err := ValidateEnum("de", "niri", allowed); err != nil {
-		t.Errorf("ValidateEnum(niri) = %v, want nil", err)
+	if err := config.ValidateEnum("de", "niri", allowed); err != nil {
+		t.Errorf("config.ValidateEnum(niri) = %v, want nil", err)
 	}
-	if err := ValidateEnum("de", "gnome", allowed); err == nil {
-		t.Errorf("ValidateEnum(gnome) = nil, want error")
+	if err := config.ValidateEnum("de", "gnome", allowed); err == nil {
+		t.Errorf("config.ValidateEnum(gnome) = nil, want error")
 	}
-	if err := ValidateEnum("de", "", allowed); err == nil {
-		t.Errorf("ValidateEnum(empty) = nil, want error")
+	if err := config.ValidateEnum("de", "", allowed); err == nil {
+		t.Errorf("config.ValidateEnum(empty) = nil, want error")
 	}
 }
 
@@ -173,9 +177,9 @@ func TestValidateSwapSize(t *testing.T) {
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			err := ValidateSwapSize(tt.value)
+			err := config.ValidateSwapSize(tt.value)
 			if (err != nil) != tt.wantErr {
-				t.Errorf("ValidateSwapSize(%q) error = %v, wantErr %v", tt.value, err, tt.wantErr)
+				t.Errorf("config.ValidateSwapSize(%q) error = %v, wantErr %v", tt.value, err, tt.wantErr)
 			}
 		})
 	}
@@ -198,9 +202,9 @@ func TestValidateDisksForLayout(t *testing.T) {
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			err := ValidateDisksForLayout(tt.layout, tt.disks)
+			err := config.ValidateDisksForLayout(tt.layout, tt.disks)
 			if (err != nil) != tt.wantErr {
-				t.Errorf("ValidateDisksForLayout(%q, %v) error = %v, wantErr %v", tt.layout, tt.disks, err, tt.wantErr)
+				t.Errorf("config.ValidateDisksForLayout(%q, %v) error = %v, wantErr %v", tt.layout, tt.disks, err, tt.wantErr)
 			}
 		})
 	}
@@ -208,37 +212,37 @@ func TestValidateDisksForLayout(t *testing.T) {
 
 func TestValidateSSHKey(t *testing.T) {
 	key := "ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAI... user@host"
-	if err := ValidateSSHKey(key); err != nil {
-		t.Errorf("ValidateSSHKey(valid) = %v, want nil", err)
+	if err := config.ValidateSSHKey(key); err != nil {
+		t.Errorf("config.ValidateSSHKey(valid) = %v, want nil", err)
 	}
-	if err := ValidateSSHKey("ssh-ed25519 AAA... $(rm -rf)"); err == nil {
-		t.Errorf("ValidateSSHKey(shell meta) = nil, want error")
+	if err := config.ValidateSSHKey("ssh-ed25519 AAA... $(rm -rf)"); err == nil {
+		t.Errorf("config.ValidateSSHKey(shell meta) = nil, want error")
 	}
 }
 
 func TestValidateBranchArchInterface(t *testing.T) {
-	if err := ValidateBranch("latest-stable"); err != nil {
-		t.Errorf("ValidateBranch(latest-stable) = %v", err)
+	if err := config.ValidateBranch("latest-stable"); err != nil {
+		t.Errorf("config.ValidateBranch(latest-stable) = %v", err)
 	}
-	if err := ValidateBranch("edge"); err != nil {
-		t.Errorf("ValidateBranch(edge) = %v", err)
+	if err := config.ValidateBranch("edge"); err != nil {
+		t.Errorf("config.ValidateBranch(edge) = %v", err)
 	}
-	if err := ValidateBranch("3.22"); err != nil {
-		t.Errorf("ValidateBranch(3.22) = %v", err)
+	if err := config.ValidateBranch("3.22"); err != nil {
+		t.Errorf("config.ValidateBranch(3.22) = %v", err)
 	}
-	if err := ValidateBranch("bad branch"); err == nil {
-		t.Errorf("ValidateBranch(space) = nil, want error")
+	if err := config.ValidateBranch("bad branch"); err == nil {
+		t.Errorf("config.ValidateBranch(space) = nil, want error")
 	}
-	if err := ValidateArch("x86_64"); err != nil {
-		t.Errorf("ValidateArch(x86_64) = %v", err)
+	if err := config.ValidateArch("x86_64"); err != nil {
+		t.Errorf("config.ValidateArch(x86_64) = %v", err)
 	}
-	if err := ValidateInterface("eth0"); err != nil {
-		t.Errorf("ValidateInterface(eth0) = %v", err)
+	if err := config.ValidateInterface("eth0"); err != nil {
+		t.Errorf("config.ValidateInterface(eth0) = %v", err)
 	}
-	if err := ValidateInterface("enp3s0"); err != nil {
-		t.Errorf("ValidateInterface(enp3s0) = %v", err)
+	if err := config.ValidateInterface("enp3s0"); err != nil {
+		t.Errorf("config.ValidateInterface(enp3s0) = %v", err)
 	}
-	if err := ValidateInterface("eth 0"); err == nil {
-		t.Errorf("ValidateInterface(space) = nil, want error")
+	if err := config.ValidateInterface("eth 0"); err == nil {
+		t.Errorf("config.ValidateInterface(space) = nil, want error")
 	}
 }

@@ -1,4 +1,10 @@
-package createConfig
+package installer
+
+// Ported from src/utils/createConfig/create_values_test.go. The wizard
+// helpers were exported (owner rule 2026-12-29: installer tests live in
+// the harness — AskValid/AskDisks/AskBool/AskConfirm/AskSecret/EnumOptions/
+// EnumKeysInOrder/MaskDefault/TruncDefault/ReadLine/ParseRuleEnumOrder/
+// ReadInternalRulesBytes/ErrInputClosed).
 
 import (
 	"bufio"
@@ -10,6 +16,8 @@ import (
 	"slices"
 	"strings"
 	"testing"
+
+	"feralos/src/utils/createConfig"
 	"unicode/utf8"
 
 	"feralos/src/utils/config"
@@ -74,14 +82,14 @@ func TestAskValid(t *testing.T) {
 		{name: "empty keeps default (validate nil)", input: "\n", current: "cur", validate: nil, want: "cur"},
 		{name: "empty keeps default (validated)", input: "\n", current: "ok", validate: okOnly, want: "ok"},
 		{name: "input trimmed", input: "  ok  \n", current: "", validate: okOnly, want: "ok"},
-		{name: "EOF closes chain", input: "", current: "", validate: okOnly, want: "", wantErr: errInputClosed},
+		{name: "EOF closes chain", input: "", current: "", validate: okOnly, want: "", wantErr: createConfig.ErrInputClosed},
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
 			var got string
 			var err error
 			out := captureStdout(t, func() {
-				got, err = askValid(newTestScanner(t, tc.input), "Username", tc.current, tc.options, tc.validate)
+				got, err = createConfig.AskValid(newTestScanner(t, tc.input), "Username", tc.current, tc.options, tc.validate)
 			})
 			if !errors.Is(err, tc.wantErr) {
 				t.Fatalf("err = %v, want %v", err, tc.wantErr)
@@ -100,7 +108,7 @@ func TestAskValid(t *testing.T) {
 func TestAskValidShowsOptions(t *testing.T) {
 	var got string
 	out := captureStdout(t, func() {
-		got, _ = askValid(newTestScanner(t, "ok\n"), "Choice", "a", []string{"a", "b"}, okOnly)
+		got, _ = createConfig.AskValid(newTestScanner(t, "ok\n"), "Choice", "a", []string{"a", "b"}, okOnly)
 	})
 	if got != "ok" {
 		t.Fatalf("got %q, want %q", got, "ok")
@@ -113,7 +121,7 @@ func TestAskValidShowsOptions(t *testing.T) {
 func TestAskValidRealValidators(t *testing.T) {
 	var got string
 	captureStdout(t, func() {
-		got, _ = askValid(newTestScanner(t, "SKEIN\nskein\n"), "Username", "", nil, config.ValidateUserName)
+		got, _ = createConfig.AskValid(newTestScanner(t, "SKEIN\nskein\n"), "Username", "", nil, config.ValidateUserName)
 	})
 	if got != "skein" {
 		t.Fatalf("got %q, want %q (real validator chain)", got, "skein")
@@ -171,7 +179,7 @@ func TestAskDisks(t *testing.T) {
 			input:   "",
 			layout:  "btrfsStandard",
 			current: nil,
-			wantErr: errInputClosed,
+			wantErr: createConfig.ErrInputClosed,
 		},
 	}
 	for _, tc := range cases {
@@ -179,7 +187,7 @@ func TestAskDisks(t *testing.T) {
 			var got []string
 			var err error
 			out := captureStdout(t, func() {
-				got, err = askDisks(newTestScanner(t, tc.input), tc.layout, tc.current)
+				got, err = createConfig.AskDisks(newTestScanner(t, tc.input), tc.layout, tc.current)
 			})
 			if !errors.Is(err, tc.wantErr) {
 				t.Fatalf("err = %v, want %v", err, tc.wantErr)
@@ -217,14 +225,14 @@ func TestAskBool(t *testing.T) {
 		{name: "empty keeps current", input: "\n", current: true, want: true},
 		{name: "empty keeps current false", input: "\n", current: false, want: false},
 		{name: "invalid then valid", input: "junk\ny\n", current: false, want: true},
-		{name: "EOF", input: "", current: false, want: false, wantErr: errInputClosed},
+		{name: "EOF", input: "", current: false, want: false, wantErr: createConfig.ErrInputClosed},
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
 			var got bool
 			var err error
 			out := captureStdout(t, func() {
-				got, err = askBool(newTestScanner(t, tc.input), "Toggle", tc.current)
+				got, err = createConfig.AskBool(newTestScanner(t, tc.input), "Toggle", tc.current)
 			})
 			if !errors.Is(err, tc.wantErr) {
 				t.Fatalf("err = %v, want %v", err, tc.wantErr)
@@ -252,14 +260,14 @@ func TestAskConfirm(t *testing.T) {
 		{name: "n", input: "n\n", want: false},
 		{name: "NO", input: "NO\n", want: false},
 		{name: "invalid then no", input: "maybe\nno\n", want: false},
-		{name: "EOF", input: "", want: false, wantErr: errInputClosed},
+		{name: "EOF", input: "", want: false, wantErr: createConfig.ErrInputClosed},
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
 			var got bool
 			var err error
 			out := captureStdout(t, func() {
-				got, err = askConfirm(newTestScanner(t, tc.input))
+				got, err = createConfig.AskConfirm(newTestScanner(t, tc.input))
 			})
 			if !errors.Is(err, tc.wantErr) {
 				t.Fatalf("err = %v, want %v", err, tc.wantErr)
@@ -323,15 +331,15 @@ func TestAskSecret(t *testing.T) {
 		},
 		{name: "allowEmpty skips confirmation", input: "\n", allowEmpty: true, validate: longEnough, want: ""},
 		{name: "empty denied without allowEmpty", input: "\nshort1\nshort1\n", validate: longEnough, want: "short1"},
-		{name: "EOF at entry", input: "", validate: longEnough, wantErr: errInputClosed},
-		{name: "EOF at confirmation", input: "secret1\n", validate: longEnough, wantErr: errInputClosed},
+		{name: "EOF at entry", input: "", validate: longEnough, wantErr: createConfig.ErrInputClosed},
+		{name: "EOF at confirmation", input: "secret1\n", validate: longEnough, wantErr: createConfig.ErrInputClosed},
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
 			var got string
 			var err error
 			out := captureStdout(t, func() {
-				got, err = askSecret(newTestScanner(t, tc.input), "User Password", tc.allowEmpty, tc.validate)
+				got, err = createConfig.AskSecret(newTestScanner(t, tc.input), "User Password", tc.allowEmpty, tc.validate)
 			})
 			if !errors.Is(err, tc.wantErr) {
 				t.Fatalf("err = %v, want %v", err, tc.wantErr)
@@ -351,7 +359,7 @@ func TestAskSecret(t *testing.T) {
 func TestAskSecretRealValidators(t *testing.T) {
 	var got string
 	captureStdout(t, func() {
-		got, _ = askSecret(newTestScanner(t, "hunter2b\nhunter2b\n"), "User Password", false, config.ValidatePassword)
+		got, _ = createConfig.AskSecret(newTestScanner(t, "hunter2b\nhunter2b\n"), "User Password", false, config.ValidatePassword)
 	})
 	if got != "hunter2b" {
 		t.Fatalf("got %q, want %q (real config.ValidatePassword)", got, "hunter2b")
@@ -360,7 +368,7 @@ func TestAskSecretRealValidators(t *testing.T) {
 
 func TestEnumOptions(t *testing.T) {
 	m := map[string]int{"b": 1, "a": 2, "c": 3}
-	opts := enumOptions(m)
+	opts := createConfig.EnumOptions(m)
 	if len(opts) != 3 {
 		t.Fatalf("len = %d, want 3", len(opts))
 	}
@@ -373,54 +381,54 @@ func TestEnumOptions(t *testing.T) {
 			t.Fatalf("missing key %q in %v", k, opts)
 		}
 	}
-	if got := enumOptions(map[string]string{}); len(got) != 0 {
+	if got := createConfig.EnumOptions(map[string]string{}); len(got) != 0 {
 		t.Fatalf("empty map gave %v", got)
 	}
 }
 
 func TestMaskDefault(t *testing.T) {
-	if got := maskDefault(""); got != "(empty)" {
+	if got := createConfig.MaskDefault(""); got != "(empty)" {
 		t.Fatalf("got %q, want %q", got, "(empty)")
 	}
-	if got := maskDefault("abc"); got != "***" {
+	if got := createConfig.MaskDefault(shortPassword); got != "***" {
 		t.Fatalf("got %q, want ***", got)
 	}
-	if got := maskDefault("héllo"); got != "*****" {
+	if got := createConfig.MaskDefault("héllo"); got != "*****" {
 		t.Fatalf("multibyte padding got %q, want ***** (rune count)", got)
 	}
 }
 
 func TestTruncDefault(t *testing.T) {
-	short := "abc"
-	if got := truncDefault(short); got != short {
+	short := shortPassword
+	if got := createConfig.TruncDefault(short); got != short {
 		t.Fatalf("short value changed: %q", got)
 	}
 	w40 := strings.Repeat("a", 40)
-	if got := truncDefault(w40); got != w40 {
+	if got := createConfig.TruncDefault(w40); got != w40 {
 		t.Fatalf("40 bytes kept verbatim failed: %q", got)
 	}
 	long := strings.Repeat("a", 41)
 	want := strings.Repeat("a", 37) + "..."
-	if got := truncDefault(long); got != want {
+	if got := createConfig.TruncDefault(long); got != want {
 		t.Fatalf("got %q, want %q", got, want)
 	}
 }
 
 func TestReadLine(t *testing.T) {
 	sc := newTestScanner(t, "  spaced line  \nplain\n")
-	first, err := readLine(sc)
+	first, err := createConfig.ReadLine(sc)
 	if err != nil {
 		t.Fatalf("unexpected err: %v", err)
 	}
 	if first != "spaced line" {
 		t.Fatalf("trim failed: %q", first)
 	}
-	second, err := readLine(sc)
+	second, err := createConfig.ReadLine(sc)
 	if err != nil || second != "plain" {
 		t.Fatalf("second = (%q, %v)", second, err)
 	}
-	if _, err := readLine(sc); !errors.Is(err, errInputClosed) {
-		t.Fatalf("EOF err = %v, want errInputClosed", err)
+	if _, err := createConfig.ReadLine(sc); !errors.Is(err, createConfig.ErrInputClosed) {
+		t.Fatalf("EOF err = %v, want createConfig.ErrInputClosed", err)
 	}
 }
 
@@ -446,18 +454,18 @@ func TestParseRuleEnumOrder(t *testing.T) {
 	doc.WriteString("desktopEnvironments:\n  zeta: {packages: []}\n  alpha: {packages: []}\n  middle: {packages: []}\n")
 	doc.WriteString("videoDrivers:\n  foam: {packages: []}\n  edge: {packages: []}\n  emu: {packages: []}\n")
 
-	out := parseRuleEnumOrder([]byte(doc.String()))
-	if got, want := out.desktopEnvironments, []string{"zeta", "alpha", "middle"}; !slices.Equal(got, want) {
+	out := createConfig.ParseRuleEnumOrder([]byte(doc.String()))
+	if got, want := out.DesktopEnvironments, []string{"zeta", "alpha", "middle"}; !slices.Equal(got, want) {
 		t.Fatalf("desktopEnvironments = %v, want %v (file order)", got, want)
 	}
-	if got, want := out.videoDrivers, []string{"foam", "edge", "emu"}; !slices.Equal(got, want) {
+	if got, want := out.VideoDrivers, []string{"foam", "edge", "emu"}; !slices.Equal(got, want) {
 		t.Fatalf("videoDrivers = %v, want %v (file order)", got, want)
 	}
 	wantDisk := diskKeys[:]
 	// Repeat: a map-iteration regression is nondeterministic — asserting
 	// the exact 40-key sequence twice in a row defeats it deterministically.
 	for round := 0; round < 2; round++ {
-		got := out.diskLayouts
+		got := out.DiskLayouts
 		if !slices.Equal(got, wantDisk) {
 			t.Fatalf("diskLayouts round %d = %v..., want file order %v...",
 				round, got[:3], wantDisk[:3])
@@ -465,13 +473,13 @@ func TestParseRuleEnumOrder(t *testing.T) {
 	}
 
 	// Odd shapes degrade to empty — never an error, never a prompt crash.
-	if empty := parseRuleEnumOrder([]byte("")); !slices.Equal(empty.desktopEnvironments, nil) {
+	if empty := createConfig.ParseRuleEnumOrder([]byte("")); !slices.Equal(empty.DesktopEnvironments, nil) {
 		t.Fatalf("empty doc gave %v", empty)
 	}
-	if empty := parseRuleEnumOrder([]byte("- scalar\n")); !slices.Equal(empty.diskLayouts, nil) {
+	if empty := createConfig.ParseRuleEnumOrder([]byte("- scalar\n")); !slices.Equal(empty.DiskLayouts, nil) {
 		t.Fatalf("scalar doc gave %v", empty)
 	}
-	if empty := parseRuleEnumOrder(nil); empty.desktopEnvironments != nil || empty.diskLayouts != nil || empty.videoDrivers != nil {
+	if empty := createConfig.ParseRuleEnumOrder(nil); empty.DesktopEnvironments != nil || empty.DiskLayouts != nil || empty.VideoDrivers != nil {
 		t.Fatalf("nil data gave %v", empty)
 	}
 }
@@ -494,7 +502,7 @@ func TestReadInternalRulesBytesFallbackLogs(t *testing.T) {
 
 	var got []byte
 	out := captureStdout(t, func() {
-		got = readInternalRulesBytes()
+		got = createConfig.ReadInternalRulesBytes()
 	})
 	if got != nil {
 		t.Errorf("rules read under a rules-less cwd returned %d bytes, want nil", len(got))
@@ -509,13 +517,13 @@ func TestEnumKeysInOrder(t *testing.T) {
 	m := map[string]string{"b": "1", "a": "2", "c": "3", "d": "4", "zeta": "5", "alpha": "6", "middle": "7", "omega": "8"}
 	inOrder := []string{"zeta", "alpha", "middle", "omega", "d", "c", "b", "a"}
 
-	if got, want := enumKeysInOrder(m, inOrder), inOrder; !slices.Equal(got, want) {
+	if got, want := createConfig.EnumKeysInOrder(m, inOrder), inOrder; !slices.Equal(got, want) {
 		t.Fatalf("got %v, want %v (file order)", got, want)
 	}
 	// Order entries not in the map are skipped (no phantom keys emitted);
 	// the safety net keeps the remaining REAL keys so options are never
 	// silently dropped (the file-order prefix is preserved).
-	partial := enumKeysInOrder(m, []string{"gone", "zeta", "phantom", "b"})
+	partial := createConfig.EnumKeysInOrder(m, []string{"gone", "zeta", "phantom", "b"})
 	if len(partial) != len(m) {
 		t.Fatalf("safety net lost keys: %v", partial)
 	}
@@ -528,7 +536,7 @@ func TestEnumKeysInOrder(t *testing.T) {
 		}
 	}
 	// No order info at all: unordered fallback must still carry every key.
-	got := enumKeysInOrder(m, nil)
+	got := createConfig.EnumKeysInOrder(m, nil)
 	if len(got) != len(m) {
 		t.Fatalf("fallback len = %d, want %d", len(got), len(m))
 	}
@@ -537,7 +545,7 @@ func TestEnumKeysInOrder(t *testing.T) {
 			t.Fatalf("fallback missing key %q in %v", k, got)
 		}
 	}
-	if got := enumKeysInOrder(map[string]string{}, []string{"x"}); len(got) != 0 {
+	if got := createConfig.EnumKeysInOrder(map[string]string{}, []string{"x"}); len(got) != 0 {
 		t.Fatalf("empty map gave %v", got)
 	}
 }
@@ -546,18 +554,18 @@ func TestTruncDefaultMultibyte(t *testing.T) {
 	// Multibyte value longer than 40 runes must truncate rune-wise: the
 	// output is valid UTF-8 and short (no mojibake replacement glyphs).
 	long := strings.Repeat("é", 41)
-	got := truncDefault(long)
+	got := createConfig.TruncDefault(long)
 	if !utf8.ValidString(got) {
 		t.Fatalf("invalid UTF-8 produced: %q", got)
 	}
 	if want := strings.Repeat("é", 37) + "..."; got != want {
 		t.Fatalf("got %q, want %q (37 runes + \"...\")", got, want)
 	}
-	if got := truncDefault("é"); got != "é" {
+	if got := createConfig.TruncDefault("é"); got != "é" {
 		t.Fatalf("short multibyte changed: %q", got)
 	}
 	near := strings.Repeat("é", 40)
-	if got := truncDefault(near); got != near {
+	if got := createConfig.TruncDefault(near); got != near {
 		t.Fatalf("40-rune value truncated: %q", got)
 	}
 }

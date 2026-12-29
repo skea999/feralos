@@ -1,9 +1,13 @@
-package logic
+package installer
+
+// Ported from src/utils/logic/logic_test.go.
 
 import (
 	"reflect"
 	"sort"
 	"testing"
+
+	"feralos/src/utils/logic"
 
 	"feralos/src/utils/config"
 )
@@ -31,7 +35,7 @@ func TestAppendUnique(t *testing.T) {
 
 	t.Run("appends missing items", func(t *testing.T) {
 		t.Parallel()
-		got := AppendUnique([]string{"a"}, "b", "c")
+		got := logic.AppendUnique([]string{"a"}, "b", "c")
 		want := []string{"a", "b", "c"}
 		if !reflect.DeepEqual(got, want) {
 			t.Errorf("got %v, want %v", got, want)
@@ -40,7 +44,7 @@ func TestAppendUnique(t *testing.T) {
 
 	t.Run("skips empty items", func(t *testing.T) {
 		t.Parallel()
-		got := AppendUnique([]string{"a"}, "", "b", "")
+		got := logic.AppendUnique([]string{"a"}, "", "b", "")
 		want := []string{"a", "b"}
 		if !reflect.DeepEqual(got, want) {
 			t.Errorf("got %v, want %v", got, want)
@@ -49,7 +53,7 @@ func TestAppendUnique(t *testing.T) {
 
 	t.Run("all items empty leaves slice unchanged", func(t *testing.T) {
 		t.Parallel()
-		got := AppendUnique([]string{"a"}, "", "")
+		got := logic.AppendUnique([]string{"a"}, "", "")
 		want := []string{"a"}
 		if !reflect.DeepEqual(got, want) {
 			t.Errorf("got %v, want %v", got, want)
@@ -58,7 +62,7 @@ func TestAppendUnique(t *testing.T) {
 
 	t.Run("duplicate item kept once", func(t *testing.T) {
 		t.Parallel()
-		got := AppendUnique([]string{"a", "b"}, "b", "c", "a")
+		got := logic.AppendUnique([]string{"a", "b"}, "b", "c", "a")
 		want := []string{"a", "b", "c"}
 		if !reflect.DeepEqual(got, want) {
 			t.Errorf("got %v, want %v", got, want)
@@ -67,7 +71,7 @@ func TestAppendUnique(t *testing.T) {
 
 	t.Run("repeated item within one call kept once", func(t *testing.T) {
 		t.Parallel()
-		got := AppendUnique(nil, "x", "x", "x")
+		got := logic.AppendUnique(nil, "x", "x", "x")
 		want := []string{"x"}
 		if !reflect.DeepEqual(got, want) {
 			t.Errorf("got %v, want %v", got, want)
@@ -76,7 +80,7 @@ func TestAppendUnique(t *testing.T) {
 
 	t.Run("nil slice accepts items", func(t *testing.T) {
 		t.Parallel()
-		got := AppendUnique(nil, "a", "b")
+		got := logic.AppendUnique(nil, "a", "b")
 		want := []string{"a", "b"}
 		if !reflect.DeepEqual(got, want) {
 			t.Errorf("got %v, want %v", got, want)
@@ -86,7 +90,7 @@ func TestAppendUnique(t *testing.T) {
 	t.Run("nothing new returns equivalent content", func(t *testing.T) {
 		t.Parallel()
 		in := []string{"a", "b"}
-		got := AppendUnique(in, "a", "b")
+		got := logic.AppendUnique(in, "a", "b")
 		if !reflect.DeepEqual(got, []string{"a", "b"}) {
 			t.Errorf("got %v, want unchanged content", got)
 		}
@@ -105,7 +109,7 @@ func TestApplyRule(t *testing.T) {
 			Modules:         []string{"mod-base"},
 			KernelCmdline:   []string{"quiet"},
 		}
-		ApplyRule(u, &config.DynamicPackageRules{
+		logic.ApplyRule(u, &config.DynamicPackageRules{
 			Packages:        []string{"base", "pkg-new"},
 			NixPackages:     []string{"nix-base", "nix-new"},
 			FlatpakPackages: []string{"flat-base", "flat-new"},
@@ -135,7 +139,7 @@ func TestApplyRule(t *testing.T) {
 			Runlevels:      map[string][]string{},
 			RunlevelsDinit: map[string][]string{},
 		}
-		ApplyRule(u, &config.DynamicPackageRules{
+		logic.ApplyRule(u, &config.DynamicPackageRules{
 			Services: map[string]string{"sshd": "default"},
 		})
 		if got, want := u.Runlevels["default"], []string{"sshd"}; !reflect.DeepEqual(got, want) {
@@ -150,7 +154,7 @@ func TestApplyRule(t *testing.T) {
 		u := &config.UserVariables{
 			Runlevels: map[string][]string{"default": {"existing"}},
 		}
-		ApplyRule(u, &config.DynamicPackageRules{
+		logic.ApplyRule(u, &config.DynamicPackageRules{
 			Services: map[string]string{"sshd": "default", "duplicate": "default"},
 		})
 		svc := u.Runlevels["default"]
@@ -165,10 +169,10 @@ func TestApplyRule(t *testing.T) {
 			Runlevels:      map[string][]string{},
 			RunlevelsDinit: map[string][]string{},
 		}
-		ApplyRule(u, &config.DynamicPackageRules{
+		logic.ApplyRule(u, &config.DynamicPackageRules{
 			Services: map[string]string{"sshd": "default"},
 		})
-		ApplyRule(u, &config.DynamicPackageRules{
+		logic.ApplyRule(u, &config.DynamicPackageRules{
 			Services: map[string]string{"sshd": "default"},
 		})
 		if got, want := u.Runlevels["default"], []string{"sshd"}; !reflect.DeepEqual(got, want) {
@@ -180,7 +184,7 @@ func TestApplyRule(t *testing.T) {
 		u := &config.UserVariables{
 			RunlevelsDinit: map[string][]string{},
 		}
-		ApplyRule(u, &config.DynamicPackageRules{
+		logic.ApplyRule(u, &config.DynamicPackageRules{
 			DinitServices: map[string]string{"org.freedesktop.UDisks2": "default"},
 		})
 		if got, want := u.RunlevelsDinit["default"], []string{"org.freedesktop.UDisks2"}; !reflect.DeepEqual(got, want) {
@@ -193,7 +197,7 @@ func TestApplyRule(t *testing.T) {
 			Runlevels:      map[string][]string{},
 			RunlevelsDinit: map[string][]string{},
 		}
-		ApplyRule(u, &config.DynamicPackageRules{
+		logic.ApplyRule(u, &config.DynamicPackageRules{
 			Services:      map[string]string{"sshd": "default"},
 			DinitServices: map[string]string{"org.freedesktop.UDisks2": "default"},
 		})
@@ -263,7 +267,7 @@ func newRulesConf() *config.Config {
 func TestApplyRules(t *testing.T) {
 	t.Run("applies layout, desktop and gpu rule bodies", func(t *testing.T) {
 		conf := newRulesConf()
-		ApplyRules(conf)
+		logic.ApplyRules(conf)
 		u := &conf.User
 
 		check := func(label string, got, want []string) {
@@ -293,7 +297,7 @@ func TestApplyRules(t *testing.T) {
 		u.DiskLayout = unknownKey + "-layout"
 		u.DesktopEnvironment = unknownKey + "-de"
 		u.VideoDriver = unknownKey
-		ApplyRules(conf)
+		logic.ApplyRules(conf)
 
 		// No rule bodies applied: only the always-merged surfaces carry data.
 		wantPkgs := []string{"std-pkg-a", "std-pkg-b"}
@@ -322,9 +326,9 @@ func TestApplyRules(t *testing.T) {
 		conf.User.DiskLayout = "empty-layout"
 		conf.User.DesktopEnvironment = "empty-de"
 		conf.User.VideoDriver = unknownKey // no GPU rule either
-		conf.User.AllPackages = AppendUnique(conf.User.AllPackages, "empty-pkg")
+		conf.User.AllPackages = logic.AppendUnique(conf.User.AllPackages, "empty-pkg")
 
-		ApplyRules(conf)
+		logic.ApplyRules(conf)
 		u := &conf.User
 		// Category rules fire before the standard merge: the seeded
 		// empty-pkg leads, the (empty-bodied) rules mutate nothing.
@@ -355,9 +359,9 @@ func TestApplyRules(t *testing.T) {
 	t.Run("packageLogic cascade reaches transitive packages once", func(t *testing.T) {
 		conf := newRulesConf()
 		u := &conf.User
-		u.AllPackages = []string{"pkg-with-rule"} // seeded: ApplyRules appends, does not reset
+		u.AllPackages = []string{"pkg-with-rule"} // seeded: logic.ApplyRules appends, does not reset
 
-		ApplyRules(conf)
+		logic.ApplyRules(conf)
 
 		// Order: pre-seed → layout-pkg → de-pkg → standard → cascade
 		// (pkg-with-rule processed in the fixed-point loop).
@@ -385,7 +389,7 @@ func TestApplyRules(t *testing.T) {
 		u.ExtraPackages = []string{"pkg-with-rule"}
 		u.AllPackages = []string{"pkg-with-rule", "pkg-with-rule"}
 
-		ApplyRules(conf)
+		logic.ApplyRules(conf)
 
 		if !reflect.DeepEqual(u.AllPackages,
 			[]string{"pkg-with-rule", "pkg-with-rule", "layout-pkg", "de-pkg", "std-pkg-a", "std-pkg-b", "pkg-child"}) {
@@ -401,7 +405,7 @@ func TestApplyRules(t *testing.T) {
 		u := &conf.User
 		u.ExtraPackages = []string{"std-pkg-b", "extra-1"}
 
-		ApplyRules(conf)
+		logic.ApplyRules(conf)
 
 		wantPkgs := []string{"layout-pkg", "de-pkg", "std-pkg-a", "std-pkg-b", "extra-1"}
 		if !reflect.DeepEqual(u.AllPackages, wantPkgs) {
@@ -411,7 +415,7 @@ func TestApplyRules(t *testing.T) {
 
 	t.Run("base modules always merged before rule modules", func(t *testing.T) {
 		conf := newRulesConf()
-		ApplyRules(conf)
+		logic.ApplyRules(conf)
 		if got := conf.User.Modules; len(got) < 2 || got[0] != "fbcon" || got[1] != "bridge" {
 			t.Errorf("Modules: base modules must lead; got %v", got)
 		}
@@ -429,10 +433,10 @@ func TestApplyRulesNilRunlevelMaps(t *testing.T) {
 		conf.User.Runlevels = nil
 		conf.User.RunlevelsDinit = nil
 
-		ApplyRules(conf) // must not panic
+		logic.ApplyRules(conf) // must not panic
 
 		if conf.User.Runlevels == nil || conf.User.RunlevelsDinit == nil {
-			t.Fatalf("Runlevels/RunlevelsDinit still nil after ApplyRules (nil-map guard missing)")
+			t.Fatalf("Runlevels/RunlevelsDinit still nil after logic.ApplyRules (nil-map guard missing)")
 		}
 	})
 
@@ -441,7 +445,7 @@ func TestApplyRulesNilRunlevelMaps(t *testing.T) {
 		conf.User.Runlevels = nil
 		conf.User.RunlevelsDinit = nil
 
-		ApplyRules(conf)
+		logic.ApplyRules(conf)
 
 		if got, want := conf.User.Runlevels["default"], []string{"sshd"}; !reflect.DeepEqual(got, want) {
 			t.Errorf("Runlevels[default]: got %v, want %v (layout rule body lost)", got, want)
@@ -463,7 +467,7 @@ func TestApplyRulesUnknownLayoutKeepsEmptyRunlevels(t *testing.T) {
 	u.DesktopEnvironment = unknownKey + "-de"
 	u.VideoDriver = unknownKey
 
-	ApplyRules(conf)
+	logic.ApplyRules(conf)
 
 	if _, ok := u.Runlevels["default"]; ok {
 		t.Errorf("Runlevels[default] created without any rule firing: %v", u.Runlevels)
@@ -477,7 +481,7 @@ func TestNameserversOverride(t *testing.T) {
 	t.Run("empty variables = the rules default applies unchanged", func(t *testing.T) {
 		conf := newRulesConf()
 		want := append([]string(nil), conf.Internal.ResolvNameservers...)
-		ApplyRules(conf)
+		logic.ApplyRules(conf)
 		if !reflect.DeepEqual(conf.Internal.ResolvNameservers, want) {
 			t.Errorf("default nameservers changed: got %v, want %v", conf.Internal.ResolvNameservers, want)
 		}
@@ -485,7 +489,7 @@ func TestNameserversOverride(t *testing.T) {
 	t.Run("non-empty variables REPLACES the rules list", func(t *testing.T) {
 		conf := newRulesConf()
 		conf.User.Nameservers = []string{"1.1.1.1", "8.8.8.8"}
-		ApplyRules(conf)
+		logic.ApplyRules(conf)
 		if !reflect.DeepEqual(conf.Internal.ResolvNameservers, []string{"1.1.1.1", "8.8.8.8"}) {
 			t.Errorf("override not applied: %v", conf.Internal.ResolvNameservers)
 		}

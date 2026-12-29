@@ -1,4 +1,8 @@
-package shell
+package installer
+
+// Ported from src/utils/shell/execute_test.go. External package: the two
+// white-box seams are now exported harness knobs — shell.SetCommandTimeout,
+// shell.SetStdinReader, shell.SetOsExit.
 
 import (
 	"bufio"
@@ -9,6 +13,8 @@ import (
 	"strings"
 	"testing"
 	"time"
+
+	"feralos/src/utils/shell"
 )
 
 // Environment knobs driving the failure-handling branches (constants to keep
@@ -53,10 +59,9 @@ func captureOutput(t *testing.T) func() string {
 // and returns the underlying reader (for "nothing consumed" assertions).
 func setTestStdin(t *testing.T, input string) *strings.Reader {
 	t.Helper()
-	old := stdinReader
 	inputReader := strings.NewReader(input)
-	stdinReader = bufio.NewReader(inputReader)
-	t.Cleanup(func() { stdinReader = old })
+	old := shell.SetStdinReader(bufio.NewReader(inputReader))
+	t.Cleanup(func() { shell.SetStdinReader(old) })
 	return inputReader
 }
 
@@ -96,26 +101,25 @@ func timeoutCounter(t *testing.T) (cmd string, attempts func() int) {
 // test duration.
 func setShortTimeout(t *testing.T) {
 	t.Helper()
-	old := commandTimeout
-	commandTimeout = 100 * time.Millisecond
-	t.Cleanup(func() { commandTimeout = old })
+	old := shell.SetCommandTimeout(100 * time.Millisecond)
+	t.Cleanup(func() { shell.SetCommandTimeout(old) })
 }
 
 func TestExecuteCmdSuccess(t *testing.T) {
 	snapshot := captureOutput(t)
-	out, err := ExecuteCmd("", "true")
+	out, err := shell.ExecuteCmd("", "true")
 	if err != nil {
-		t.Fatalf("ExecuteCmd(true) = %v, want nil", err)
+		t.Fatalf("shell.ExecuteCmd(true) = %v, want nil", err)
 	}
 	if out != "" {
-		t.Errorf("ExecuteCmd(true) stdout = %q, want empty", out)
+		t.Errorf("shell.ExecuteCmd(true) stdout = %q, want empty", out)
 	}
-	out, err = ExecuteCmd("", "echo hello")
+	out, err = shell.ExecuteCmd("", "echo hello")
 	if err != nil {
-		t.Fatalf("ExecuteCmd(echo hello) = %v, want nil", err)
+		t.Fatalf("shell.ExecuteCmd(echo hello) = %v, want nil", err)
 	}
 	if out != "hello\n" {
-		t.Errorf("ExecuteCmd(echo hello) stdout = %q, want %q", out, "hello\n")
+		t.Errorf("shell.ExecuteCmd(echo hello) stdout = %q, want %q", out, "hello\n")
 	}
 	if got := snapshot(); !strings.Contains(got, "CMD: echo hello") {
 		t.Errorf("log output missing command line, got: %s", got)
@@ -125,21 +129,21 @@ func TestExecuteCmdSuccess(t *testing.T) {
 func TestExecuteCmdRetryThenError(t *testing.T) {
 	t.Setenv(envIgnoreErrors, "")
 	t.Setenv(envNonInteractive, "")
-	// No env short-circuit applies: after MaxRetries failed attempts the
+	// No env short-circuit applies: after shell.MaxRetries failed attempts the
 	// code reaches the interactive ask loop — answer [i]gnore like a user.
 	stdin := setTestStdin(t, "i\n")
 	snapshot := captureOutput(t)
 	cmd, attempts := retryCounter(t)
 
-	out, err := ExecuteCmd("", cmd)
+	out, err := shell.ExecuteCmd("", cmd)
 	if err != nil {
 		t.Fatalf("interactive ignore after retries = %v, want nil", err)
 	}
 	if out != "" {
 		t.Errorf("stdout = %q, want empty", out)
 	}
-	if n := attempts(); n != MaxRetries {
-		t.Errorf("attempts = %d, want %d (MaxRetries honored)", n, MaxRetries)
+	if n := attempts(); n != shell.MaxRetries {
+		t.Errorf("attempts = %d, want %d (shell.MaxRetries honored)", n, shell.MaxRetries)
 	}
 	log := snapshot()
 	if !strings.Contains(log, "[RETRY]") {
@@ -155,9 +159,9 @@ func TestExecuteCmdRetryThenError(t *testing.T) {
 
 func TestExecuteCmdArgsStdout(t *testing.T) {
 	snapshot := captureOutput(t)
-	out, err := ExecuteCmdArgs("", "/bin/echo", "hello")
+	out, err := shell.ExecuteCmdArgs("", "/bin/echo", "hello")
 	if err != nil {
-		t.Fatalf("ExecuteCmdArgs(echo hello) = %v, want nil", err)
+		t.Fatalf("shell.ExecuteCmdArgs(echo hello) = %v, want nil", err)
 	}
 	if out != "hello\n" {
 		t.Errorf("ExecuteCmdArgs stdout = %q, want %q", out, "hello\n")
@@ -173,15 +177,15 @@ func TestExecuteCmdIgnoreErrors(t *testing.T) {
 	snapshot := captureOutput(t)
 	cmd, attempts := retryCounter(t)
 
-	out, err := ExecuteCmd("", cmd)
+	out, err := shell.ExecuteCmd("", cmd)
 	if err != nil {
 		t.Fatalf("ExecuteCmd with ignoreErrors = %v, want nil (ignore path)", err)
 	}
 	if out != "" {
 		t.Errorf("stdout = %q, want empty", out)
 	}
-	if n := attempts(); n != MaxRetries {
-		t.Errorf("attempts = %d, want %d (retries still happen before ignore)", n, MaxRetries)
+	if n := attempts(); n != shell.MaxRetries {
+		t.Errorf("attempts = %d, want %d (retries still happen before ignore)", n, shell.MaxRetries)
 	}
 	if got := snapshot(); !strings.Contains(got, "[IGNORED]") {
 		t.Errorf("log output missing ignore marker, got: %s", got)
@@ -195,15 +199,15 @@ func TestExecuteCmdNonInteractiveAbort(t *testing.T) {
 	snapshot := captureOutput(t)
 	cmd, attempts := retryCounter(t)
 
-	_, err := ExecuteCmd("", cmd)
+	_, err := shell.ExecuteCmd("", cmd)
 	if err == nil {
 		t.Fatal("ExecuteCmd in non-interactive mode (default decision) = nil, want error")
 	}
-	if !strings.Contains(err.Error(), fmt.Sprintf("after %d attempts", MaxRetries)) {
+	if !strings.Contains(err.Error(), fmt.Sprintf("after %d attempts", shell.MaxRetries)) {
 		t.Errorf("error %q missing attempt count", err)
 	}
-	if n := attempts(); n != MaxRetries {
-		t.Errorf("attempts = %d, want %d", n, MaxRetries)
+	if n := attempts(); n != shell.MaxRetries {
+		t.Errorf("attempts = %d, want %d", n, shell.MaxRetries)
 	}
 	if remaining := stdin.Len(); remaining == 0 {
 		t.Error("stdin was consumed — non-interactive path must not read stdin")
@@ -223,11 +227,11 @@ func TestExecuteCmdNonInteractiveFailsLoud(t *testing.T) {
 	captureOutput(t)
 	cmd, attempts := retryCounter(t)
 
-	if _, err := ExecuteCmd("", cmd); err == nil {
+	if _, err := shell.ExecuteCmd("", cmd); err == nil {
 		t.Fatal("ExecuteCmd non-interactive without ignoreErrors = nil, want the abort error")
 	}
-	if n := attempts(); n != MaxRetries {
-		t.Errorf("attempts = %d, want %d", n, MaxRetries)
+	if n := attempts(); n != shell.MaxRetries {
+		t.Errorf("attempts = %d, want %d", n, shell.MaxRetries)
 	}
 }
 
@@ -237,17 +241,17 @@ func TestExecuteCmdAllowFail(t *testing.T) {
 	captureOutput(t)
 
 	// allowFail returns on the FIRST failure — no retries, nil error.
-	out, err := ExecuteCmdWithAllowFail("", "echo out; exit 5", true, false)
+	out, err := shell.ExecuteCmdWithAllowFail("", "echo out; exit 5", true, false)
 	if err != nil {
-		t.Fatalf("ExecuteCmdWithAllowFail(allowFail) = %v, want nil", err)
+		t.Fatalf("shell.ExecuteCmdWithAllowFail(allowFail) = %v, want nil", err)
 	}
 	if out != "out\n" {
 		t.Errorf("stdout = %q, want %q", out, "out\n")
 	}
 
-	out, err = ExecuteCmdArgsWithAllowFail("", "/bin/sh", []string{"-c", "echo out; exit 5"}, true, false)
+	out, err = shell.ExecuteCmdArgsWithAllowFail("", "/bin/sh", []string{"-c", "echo out; exit 5"}, true, false)
 	if err != nil {
-		t.Fatalf("ExecuteCmdArgsWithAllowFail(allowFail) = %v, want nil", err)
+		t.Fatalf("shell.ExecuteCmdArgsWithAllowFail(allowFail) = %v, want nil", err)
 	}
 	if out != "out\n" {
 		t.Errorf("stdout = %q, want %q", out, "out\n")
@@ -261,7 +265,7 @@ func TestInteractiveInvalidThenIgnore(t *testing.T) {
 	captureOutput(t)
 	cmd, _ := retryCounter(t)
 
-	if _, err := ExecuteCmd("", cmd); err != nil {
+	if _, err := shell.ExecuteCmd("", cmd); err != nil {
 		t.Fatalf("interactive invalid-then-ignore = %v, want nil", err)
 	}
 }
@@ -275,23 +279,23 @@ func TestChrootBranchAllowFail(t *testing.T) {
 	t.Setenv(envNonInteractive, "")
 	captureOutput(t)
 
-	if _, err := ExecuteCmdWithAllowFail("/nonexistent-feralos-test-chroot", "true", true, false); err != nil {
+	if _, err := shell.ExecuteCmdWithAllowFail("/nonexistent-feralos-test-chroot", "true", true, false); err != nil {
 		t.Fatalf("chroot branch with allowFail = %v, want nil", err)
 	}
-	if _, err := ExecuteCmdArgsWithAllowFail("/nonexistent-feralos-test-chroot", "/bin/true", nil, true, false); err != nil {
+	if _, err := shell.ExecuteCmdArgsWithAllowFail("/nonexistent-feralos-test-chroot", "/bin/true", nil, true, false); err != nil {
 		t.Fatalf("chroot args branch with allowFail = %v, want nil", err)
 	}
 }
 
 func TestSetCaller(t *testing.T) {
 	snapshot := captureOutput(t)
-	SetCaller("testpkg")
-	defer SetCaller("")
-	if GetCaller() != "testpkg" {
-		t.Errorf("GetCaller() = %q, want %q", GetCaller(), "testpkg")
+	shell.SetCaller("testpkg")
+	defer shell.SetCaller("")
+	if shell.GetCaller() != "testpkg" {
+		t.Errorf("shell.GetCaller() = %q, want %q", shell.GetCaller(), "testpkg")
 	}
-	if _, err := ExecuteCmd("", "true"); err != nil {
-		t.Fatalf("ExecuteCmd(true) = %v, want nil", err)
+	if _, err := shell.ExecuteCmd("", "true"); err != nil {
+		t.Fatalf("shell.ExecuteCmd(true) = %v, want nil", err)
 	}
 	if got := snapshot(); !strings.Contains(got, "[testpkg]") {
 		t.Errorf("log output missing caller prefix, got: %s", got)
@@ -308,15 +312,14 @@ func TestExecuteCmdStopAbortsViaHook(t *testing.T) {
 	snapshot := captureOutput(t)
 	cmd, _ := retryCounter(t)
 
-	oldExit := osExit
 	exitCode := -1
 	aborted := false
-	osExit = func(code int) {
+	oldExit := shell.SetOsExit(func(code int) {
 		exitCode = code
 		aborted = true
 		panic("osExit-under-test")
-	}
-	t.Cleanup(func() { osExit = oldExit })
+	})
+	t.Cleanup(func() { shell.SetOsExit(oldExit) })
 
 	func() {
 		defer func() {
@@ -324,7 +327,7 @@ func TestExecuteCmdStopAbortsViaHook(t *testing.T) {
 				t.Error("osExit hook did not abort the flow (no panic propagated)")
 			}
 		}()
-		_, _ = ExecuteCmd("", cmd)
+		_, _ = shell.ExecuteCmd("", cmd)
 	}()
 
 	if !aborted {
@@ -349,18 +352,18 @@ func TestExecuteCmdTimeoutRetryThenError(t *testing.T) {
 	snapshot := captureOutput(t)
 	cmd, attempts := timeoutCounter(t)
 
-	_, err := ExecuteCmd("", cmd)
+	_, err := shell.ExecuteCmd("", cmd)
 	if err == nil {
-		t.Fatal("ExecuteCmd(hanging, non-interactive abort) = nil, want error")
+		t.Fatal("shell.ExecuteCmd(hanging, non-interactive abort) = nil, want error")
 	}
 	if !strings.Contains(err.Error(), "command timed out after 100ms") {
 		t.Errorf("error %q missing timeout wrap", err)
 	}
-	if !strings.Contains(err.Error(), fmt.Sprintf("after %d attempts", MaxRetries)) {
+	if !strings.Contains(err.Error(), fmt.Sprintf("after %d attempts", shell.MaxRetries)) {
 		t.Errorf("error %q missing attempt count", err)
 	}
-	if n := attempts(); n != MaxRetries {
-		t.Errorf("attempts = %d, want %d (timeout flows through the retry path)", n, MaxRetries)
+	if n := attempts(); n != shell.MaxRetries {
+		t.Errorf("attempts = %d, want %d (timeout flows through the retry path)", n, shell.MaxRetries)
 	}
 	if got := snapshot(); !strings.Contains(got, "[RETRY]") {
 		t.Errorf("log output missing retry notice, got: %s", got)
@@ -376,9 +379,9 @@ func TestExecuteCmdTimeoutAllowFail(t *testing.T) {
 	captureOutput(t)
 	cmd, attempts := timeoutCounter(t)
 
-	out, err := ExecuteCmdWithAllowFail("", cmd, true, false)
+	out, err := shell.ExecuteCmdWithAllowFail("", cmd, true, false)
 	if err != nil {
-		t.Fatalf("ExecuteCmdWithAllowFail(timeout) = %v, want nil (allowFail swallows the kill)", err)
+		t.Fatalf("shell.ExecuteCmdWithAllowFail(timeout) = %v, want nil (allowFail swallows the kill)", err)
 	}
 	if out != "" {
 		t.Errorf("stdout = %q, want empty", out)
@@ -397,15 +400,15 @@ func TestExecuteCmdTimeoutIgnoreErrors(t *testing.T) {
 	snapshot := captureOutput(t)
 	cmd, attempts := timeoutCounter(t)
 
-	out, err := ExecuteCmd("", cmd)
+	out, err := shell.ExecuteCmd("", cmd)
 	if err != nil {
-		t.Fatalf("ExecuteCmd(timeout, ignoreErrors) = %v, want nil (ignore path)", err)
+		t.Fatalf("shell.ExecuteCmd(timeout, ignoreErrors) = %v, want nil (ignore path)", err)
 	}
 	if out != "" {
 		t.Errorf("stdout = %q, want empty", out)
 	}
-	if n := attempts(); n != MaxRetries {
-		t.Errorf("attempts = %d, want %d", n, MaxRetries)
+	if n := attempts(); n != shell.MaxRetries {
+		t.Errorf("attempts = %d, want %d", n, shell.MaxRetries)
 	}
 	log := snapshot()
 	if !strings.Contains(log, "[IGNORED]") {
@@ -425,9 +428,9 @@ func TestExecuteCmdArgsTimeout(t *testing.T) {
 	captureOutput(t)
 
 	attemptsFile := filepath.Join(t.TempDir(), "attempts")
-	_, err := ExecuteCmdArgs("", "/bin/sh", "-c", fmt.Sprintf("printf 'x\\n' >> %q; exec sleep 5", attemptsFile))
+	_, err := shell.ExecuteCmdArgs("", "/bin/sh", "-c", fmt.Sprintf("printf 'x\\n' >> %q; exec sleep 5", attemptsFile))
 	if err == nil {
-		t.Fatal("ExecuteCmdArgs(hanging) = nil, want error")
+		t.Fatal("shell.ExecuteCmdArgs(hanging) = nil, want error")
 	}
 	if !strings.Contains(err.Error(), "command timed out after 100ms") {
 		t.Errorf("error %q missing timeout wrap", err)
@@ -436,7 +439,7 @@ func TestExecuteCmdArgsTimeout(t *testing.T) {
 	if readErr != nil {
 		t.Fatalf("read attempts file: %v", readErr)
 	}
-	if n := strings.Count(string(data), "x"); n != MaxRetries {
-		t.Errorf("attempts = %d, want %d", n, MaxRetries)
+	if n := strings.Count(string(data), "x"); n != shell.MaxRetries {
+		t.Errorf("attempts = %d, want %d", n, shell.MaxRetries)
 	}
 }

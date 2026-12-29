@@ -1,13 +1,23 @@
-package shell
+package installer
+
+// Ported from src/utils/shell/silent_test.go. Two white-box references are
+// adapted for the external test package: maxSilentStderr stays an
+// unexported const (mirrored here as 500 with the same bound contract) and
+// the commandTimeout mutation goes through the exported
+// shell.SetCommandTimeout knob.
 
 import (
 	"strings"
 	"testing"
 	"time"
+
+	"feralos/src/utils/shell"
 )
 
+const maxSilentStderr = 500 // mirrors the unexported const in utils/shell/silent.go
+
 func TestExecSilentSuccess(t *testing.T) {
-	out, err := ExecSilent("", "echo out")
+	out, err := shell.ExecSilent("", "echo out")
 	if err != nil {
 		t.Fatalf("ExecSilent(echo out) = %v, want nil", err)
 	}
@@ -17,7 +27,7 @@ func TestExecSilentSuccess(t *testing.T) {
 }
 
 func TestExecSilentTrimsStderr(t *testing.T) {
-	_, err := ExecSilent("", "echo '  boom  ' >&2; exit 1")
+	_, err := shell.ExecSilent("", "echo '  boom  ' >&2; exit 1")
 	if err == nil {
 		t.Fatal("ExecSilent(failing) = nil error, want error")
 	}
@@ -33,7 +43,7 @@ func TestExecSilentStderrBounded(t *testing.T) {
 	big := strings.Repeat("a", 600)
 	// Failure with oversized stderr AND stdout: the error carries the
 	// trimmed stderr bounded to maxSilentStderr, stdout still returned.
-	out, err := ExecSilent("", "printf '%s\\n' '"+big+"' >&2; echo OUT; exit 1")
+	out, err := shell.ExecSilent("", "printf '%s\\n' '"+big+"' >&2; echo OUT; exit 1")
 	if err == nil {
 		t.Fatal("ExecSilent(failing) = nil error, want error")
 	}
@@ -49,7 +59,7 @@ func TestExecSilentStderrBounded(t *testing.T) {
 }
 
 func TestExecSilentNoStderr(t *testing.T) {
-	out, err := ExecSilent("", "exit 7")
+	out, err := shell.ExecSilent("", "exit 7")
 	if err == nil {
 		t.Fatal("ExecSilent(exit 7) = nil error, want error")
 	}
@@ -65,7 +75,7 @@ func TestExecSilentNoStderr(t *testing.T) {
 // metachars in the arguments are passed through literally (argv separation)
 // and a failing command carries the same trimmed/bounded stderr snippet.
 func TestExecSilentArgs(t *testing.T) {
-	out, err := ExecSilentArgs("", "/bin/echo", "a;b", "c>d", "one arg")
+	out, err := shell.ExecSilentArgs("", "/bin/echo", "a;b", "c>d", "one arg")
 	if err != nil {
 		t.Fatalf("ExecSilentArgs(echo) = %v, want nil", err)
 	}
@@ -73,7 +83,7 @@ func TestExecSilentArgs(t *testing.T) {
 		t.Errorf("ExecSilentArgs stdout = %q, want %q (metachars literal)", out, "a;b c>d one arg")
 	}
 
-	_, err = ExecSilentArgs("", "/bin/false")
+	_, err = shell.ExecSilentArgs("", "/bin/false")
 	if err == nil {
 		t.Fatal("ExecSilentArgs(failing) = nil error, want error")
 	}
@@ -88,7 +98,7 @@ func TestExecSilentArgs(t *testing.T) {
 func TestExecSilentArgsStderrBounded(t *testing.T) {
 	big := strings.Repeat("b", 600)
 	prog := "BEGIN{ print n > \"/dev/stderr\"; print \"ARGOUT\"; exit 1 }"
-	out, err := ExecSilentArgs("", "awk", "-v", "n="+big, prog)
+	out, err := shell.ExecSilentArgs("", "awk", "-v", "n="+big, prog)
 	if err == nil {
 		t.Fatal("ExecSilentArgs(failing) = nil error, want error")
 	}
@@ -106,11 +116,10 @@ func TestExecSilentArgsStderrBounded(t *testing.T) {
 // TestExecSilentTimeout covers P1-2 for the silent path: ExecSilent is bounded
 // by the same command timeout and the error mentions the timeout.
 func TestExecSilentTimeout(t *testing.T) {
-	old := commandTimeout
-	commandTimeout = 100 * time.Millisecond
-	t.Cleanup(func() { commandTimeout = old })
+	old := shell.SetCommandTimeout(100 * time.Millisecond)
+	t.Cleanup(func() { shell.SetCommandTimeout(old) })
 
-	out, err := ExecSilent("", "echo out; exec sleep 5")
+	out, err := shell.ExecSilent("", "echo out; exec sleep 5")
 	if err == nil {
 		t.Fatal("ExecSilent(hanging) = nil error, want timeout error")
 	}

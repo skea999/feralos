@@ -1,6 +1,10 @@
-package config
+package installer
+
+// Ported from src/utils/config/rules_guard_test.go.
 
 import (
+	"feralos/src/utils/config"
+
 	"os"
 	"path/filepath"
 	"regexp"
@@ -54,10 +58,10 @@ var supervisionPkgRe = regexp.MustCompile(`"[A-Za-z0-9_+.@<>-]*-dinit"`)
 func TestInternalRulesCarryNoSupervisionPackages(t *testing.T) {
 	chdirSrc(t)
 
-	// Same resolver as LoadInternalRules (single probe-list source).
-	path, err := FindInternalRulesPath()
+	// Same resolver as config.LoadInternalRules (single probe-list source).
+	path, err := config.FindInternalRulesPath()
 	if err != nil {
-		t.Fatalf("FindInternalRulesPath: %v", err)
+		t.Fatalf("config.FindInternalRulesPath: %v", err)
 	}
 	data, err := os.ReadFile(path)
 	if err != nil {
@@ -92,9 +96,9 @@ func TestInternalRulesCarryNoSupervisionPackages(t *testing.T) {
 func TestRulesCarryRequiredTunables(t *testing.T) {
 	chdirSrc(t)
 
-	conf := &Config{}
-	if err := LoadInternalRules(conf); err != nil {
-		t.Fatalf("LoadInternalRules: %v", err)
+	conf := &config.Config{}
+	if err := config.LoadInternalRules(conf); err != nil {
+		t.Fatalf("config.LoadInternalRules: %v", err)
 	}
 	i := conf.Internal
 
@@ -160,7 +164,7 @@ func TestRulesCarryRequiredTunables(t *testing.T) {
 	}
 }
 
-// TestDiskLayoutsPinned pins the diskLayouts ↔ DiskCountForLayout pairing:
+// TestDiskLayoutsPinned pins the diskLayouts ↔ config.DiskCountForLayout pairing:
 // the rules file keys and the validator's switch were hand-synced with no
 // test — a layout added to one side only would either orphan rules entries
 // (never applied) or hit the unknown-layout runtime error. Both directions
@@ -168,9 +172,9 @@ func TestRulesCarryRequiredTunables(t *testing.T) {
 func TestDiskLayoutsPinned(t *testing.T) {
 	chdirSrc(t)
 
-	conf := &Config{}
-	if err := LoadInternalRules(conf); err != nil {
-		t.Fatalf("LoadInternalRules: %v", err)
+	conf := &config.Config{}
+	if err := config.LoadInternalRules(conf); err != nil {
+		t.Fatalf("config.LoadInternalRules: %v", err)
 	}
 	rulesLayouts := conf.Internal.DiskLayouts
 
@@ -178,9 +182,9 @@ func TestDiskLayoutsPinned(t *testing.T) {
 
 	// rules → validator: every diskLayouts key must be a known layout
 	for name := range rulesLayouts {
-		count, err := DiskCountForLayout(name)
+		count, err := config.DiskCountForLayout(name)
 		if err != nil {
-			t.Errorf("diskLayouts key %q is not handled by DiskCountForLayout (orphaned rules entry)", name)
+			t.Errorf("diskLayouts key %q is not handled by config.DiskCountForLayout (orphaned rules entry)", name)
 			continue
 		}
 		if count <= 0 {
@@ -191,13 +195,13 @@ func TestDiskLayoutsPinned(t *testing.T) {
 	// validator → rules: every handled layout must have a rules entry
 	for _, name := range validatorLayouts {
 		if _, ok := rulesLayouts[name]; !ok {
-			t.Errorf("DiskCountForLayout handles %q but diskLayouts has no entry for it", name)
+			t.Errorf("config.DiskCountForLayout handles %q but diskLayouts has no entry for it", name)
 		}
 	}
 
 	// exact set: no extra rules keys beyond the validator's set
 	if len(rulesLayouts) != len(validatorLayouts) {
-		t.Errorf("diskLayouts has %d keys, DiskCountForLayout handles %d layouts — the sets drifted",
+		t.Errorf("diskLayouts has %d keys, config.DiskCountForLayout handles %d layouts — the sets drifted",
 			len(rulesLayouts), len(validatorLayouts))
 	}
 }
@@ -240,9 +244,9 @@ var chimeraCoveredServices = []string{
 func TestDinitSkipServicesCoverChimera(t *testing.T) {
 	chdirSrc(t)
 
-	conf := &Config{}
-	if err := LoadInternalRules(conf); err != nil {
-		t.Fatalf("LoadInternalRules: %v", err)
+	conf := &config.Config{}
+	if err := config.LoadInternalRules(conf); err != nil {
+		t.Fatalf("config.LoadInternalRules: %v", err)
 	}
 	skip := make(map[string]bool, len(conf.Internal.DinitSkipServices))
 	for _, s := range conf.Internal.DinitSkipServices {

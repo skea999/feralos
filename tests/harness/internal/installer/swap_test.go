@@ -1,6 +1,14 @@
-package swap
+package installer
 
-import "testing"
+// Ported from src/utils/swap/swap_test.go — the last case calls the
+// EXPORTED ResolveSwapSizeMiB (the unexported parseSwapSizeMiB helper is
+// reachable through it for explicit sizes: only "auto" reads /proc/meminfo).
+
+import (
+	"testing"
+
+	"feralos/src/utils/swap"
+)
 
 func TestParseSwapSizeMiB(t *testing.T) {
 	tests := []struct {
@@ -36,7 +44,7 @@ func TestParseSwapSizeMiB(t *testing.T) {
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			got, err := ResolveSwapSizeMiB(tt.input)
+			got, err := swap.ResolveSwapSizeMiB(tt.input)
 			if tt.wantErr {
 				if err == nil {
 					t.Fatalf("expected error for %q, got %d", tt.input, got)
@@ -61,7 +69,7 @@ func TestParseSwapSizeMiB(t *testing.T) {
 }
 
 func TestResolveSwapSizeMiBExplicit(t *testing.T) {
-	// Direct parse tests without /proc/meminfo
+	// Direct parse tests without /proc/meminfo (explicit sizes never read it)
 	cases := map[string]int{
 		"8G":    8192,
 		"4G":    4096,
@@ -70,7 +78,7 @@ func TestResolveSwapSizeMiBExplicit(t *testing.T) {
 		"2048M": 2048,
 	}
 	for in, want := range cases {
-		got, err := parseSwapSizeMiB(in)
+		got, err := swap.ResolveSwapSizeMiB(in)
 		if err != nil {
 			t.Fatalf("%q err %v", in, err)
 		}

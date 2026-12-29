@@ -14,13 +14,13 @@ import (
 	"golang.org/x/term"
 )
 
-// errInputClosed marks stdin EOF/close. It is the only error the wizard
-// chain propagates: readLine produces it, every intermediate ask* function
+// ErrInputClosed marks stdin EOF/close. It is the only error the wizard
+// chain propagates: ReadLine produces it, every intermediate ask* function
 // returns it unchanged, and the CLI mains (installer + createValues) turn
 // it into the fatal-abort message + exit 1 AFTER PromptForConfig returns
 // it — os.Exit belongs to the CLI layer only (in-library exits broke the
 // exit chain; the printed message is byte-identical).
-var errInputClosed = errors.New("input closed")
+var ErrInputClosed = errors.New("input closed")
 
 // PromptForConfig runs the interactive configuration wizard.
 //
@@ -31,7 +31,7 @@ var errInputClosed = errors.New("input closed")
 //     whole loop with the previous answers as new defaults.
 //
 // Skips entirely when unattended is set in the YAML file.
-// Stdin EOF/close surfaces as errInputClosed (the ONLY error the wizard
+// Stdin EOF/close surfaces as ErrInputClosed (the ONLY error the wizard
 // chain can produce): BOTH mains print the fatal-abort message and exit 1
 // on any non-nil return — no os.Exit inside the library, the ask* chain
 // stays exit-free and scanner-testable.
@@ -53,14 +53,14 @@ func PromptForConfig(conf *config.Config) error {
 	// decision): Go map iteration is nondeterministic, so the file is
 	// re-walked as yaml.Node once, before the restart loop (order read
 	// once, reused on every summary restart).
-	order := parseRuleEnumOrder(readInternalRulesBytes())
+	order := ParseRuleEnumOrder(ReadInternalRulesBytes())
 
 	for {
 		if err := askAll(reader, conf, order); err != nil {
 			return err
 		}
 		printSummary(conf)
-		proceed, err := askConfirm(reader)
+		proceed, err := AskConfirm(reader)
 		if err != nil {
 			return err
 		}
@@ -82,14 +82,14 @@ func PromptForConfig(conf *config.Config) error {
 // validator/options pair, so the helper forces a closure per field for
 // zero net line savings and hides the read→validate→assign sequence the
 // explicit form states once per field.
-func askAll(reader *bufio.Scanner, conf *config.Config, order ruleEnumOrder) error {
+func askAll(reader *bufio.Scanner, conf *config.Config, order RuleEnumOrder) error {
 	u := &conf.User
-	layoutOptions := enumKeysInOrder(conf.Internal.DiskLayouts, order.diskLayouts)
-	deOptions := append(enumKeysInOrder(conf.Internal.DesktopEnvironments, order.desktopEnvironments), "none")
-	videoOptions := append(enumKeysInOrder(conf.Internal.VideoDrivers, order.videoDrivers), "none")
+	layoutOptions := EnumKeysInOrder(conf.Internal.DiskLayouts, order.DiskLayouts)
+	deOptions := append(EnumKeysInOrder(conf.Internal.DesktopEnvironments, order.DesktopEnvironments), "none")
+	videoOptions := append(EnumKeysInOrder(conf.Internal.VideoDrivers, order.VideoDrivers), "none")
 
 	fmt.Println("\n--- General ---")
-	unattended, err := askBool(reader, "Unattended (installer skips wizard)", u.Unattended)
+	unattended, err := AskBool(reader, "Unattended (installer skips wizard)", u.Unattended)
 	if err != nil {
 		return err
 	}
@@ -99,7 +99,7 @@ func askAll(reader *bufio.Scanner, conf *config.Config, order ruleEnumOrder) err
 	// fail-loud (an error aborts). unattended skips PROMPTS, this one
 	// decides ERRORS — the wizard never asked it (user report: the
 	// template carried it but the generated file lost it).
-	ignoreErrors, err := askBool(reader, "Ignore Errors (best-effort install on failures, false = fail loud)", u.IgnoreErrors)
+	ignoreErrors, err := AskBool(reader, "Ignore Errors (best-effort install on failures, false = fail loud)", u.IgnoreErrors)
 	if err != nil {
 		return err
 	}
@@ -107,7 +107,7 @@ func askAll(reader *bufio.Scanner, conf *config.Config, order ruleEnumOrder) err
 	// the template order: enableEdgeRepos = the THIRD key (right after the
 	// two error flags) — asked here so the wizard mirrors variables.yaml
 	// 1:1 (the user directive: ask everything, same order).
-	edgeRepos, err := askBool(reader, "Enable Edge Repositories (transaction-local, for extraPackagesEdge)", u.EnableEdgeRepos)
+	edgeRepos, err := AskBool(reader, "Enable Edge Repositories (transaction-local, for extraPackagesEdge)", u.EnableEdgeRepos)
 	if err != nil {
 		return err
 	}
@@ -120,26 +120,26 @@ func askAll(reader *bufio.Scanner, conf *config.Config, order ruleEnumOrder) err
 		return err
 	}
 	u.DiskLayout = diskLayout
-	disks, err := askDisks(reader, u.DiskLayout, u.Disks)
+	disks, err := AskDisks(reader, u.DiskLayout, u.Disks)
 	if err != nil {
 		return err
 	}
 	u.Disks = disks
 
 	fmt.Println("\n--- User and Security ---")
-	userName, err := askValid(reader, "Username", u.UserName, nil, config.ValidateUserName)
+	userName, err := AskValid(reader, "Username", u.UserName, nil, config.ValidateUserName)
 	if err != nil {
 		return err
 	}
 	u.UserName = userName
 	fmt.Println("(password: minimum " + fmt.Sprint(config.MinPasswordLen) + " characters)")
-	password, err := askSecret(reader, "User Password", false, config.ValidatePassword)
+	password, err := AskSecret(reader, "User Password", false, config.ValidatePassword)
 	if err != nil {
 		return err
 	}
 	u.Password = password
 	fmt.Println("(empty = reuse the user password)")
-	luksPassword, err := askSecret(reader, "LUKS Passphrase", true, config.ValidateLuksPassword)
+	luksPassword, err := AskSecret(reader, "LUKS Passphrase", true, config.ValidateLuksPassword)
 	if err != nil {
 		return err
 	}
@@ -149,51 +149,51 @@ func askAll(reader *bufio.Scanner, conf *config.Config, order ruleEnumOrder) err
 	}
 
 	fmt.Println("\n--- System Identity ---")
-	hostname, err := askValid(reader, "Hostname", u.Hostname, nil, config.ValidateHostname)
+	hostname, err := AskValid(reader, "Hostname", u.Hostname, nil, config.ValidateHostname)
 	if err != nil {
 		return err
 	}
 	u.Hostname = hostname
-	timezone, err := askValid(reader, "Timezone", u.Timezone, nil, config.ValidateTimezone)
+	timezone, err := AskValid(reader, "Timezone", u.Timezone, nil, config.ValidateTimezone)
 	if err != nil {
 		return err
 	}
 	u.Timezone = timezone
-	locale, err := askValid(reader, "Locale", u.Locale, nil, config.ValidateLocale)
+	locale, err := AskValid(reader, "Locale", u.Locale, nil, config.ValidateLocale)
 	if err != nil {
 		return err
 	}
 	u.Locale = locale
-	keymap, err := askValid(reader, "Keymap", u.Keymap, nil, config.ValidateKeymap)
+	keymap, err := AskValid(reader, "Keymap", u.Keymap, nil, config.ValidateKeymap)
 	if err != nil {
 		return err
 	}
 	u.Keymap = keymap
 
 	fmt.Println("\n--- Repository ---")
-	mirror, err := askValid(reader, "Mirror URL", u.Mirror, nil, config.ValidateMirror)
+	mirror, err := AskValid(reader, "Mirror URL", u.Mirror, nil, config.ValidateMirror)
 	if err != nil {
 		return err
 	}
 	u.Mirror = mirror
-	arch, err := askValid(reader, "Architecture", u.Arch, nil, config.ValidateArch)
+	arch, err := AskValid(reader, "Architecture", u.Arch, nil, config.ValidateArch)
 	if err != nil {
 		return err
 	}
 	u.Arch = arch
-	branch, err := askValid(reader, "Branch", u.Branch, nil, config.ValidateBranch)
+	branch, err := AskValid(reader, "Branch", u.Branch, nil, config.ValidateBranch)
 	if err != nil {
 		return err
 	}
 	u.Branch = branch
 
 	fmt.Println("\n--- Network and SSH ---")
-	iface, err := askValid(reader, "Default Network Interface", u.DefaultNetworkInterface, nil, config.ValidateInterface)
+	iface, err := AskValid(reader, "Default Network Interface", u.DefaultNetworkInterface, nil, config.ValidateInterface)
 	if err != nil {
 		return err
 	}
 	u.DefaultNetworkInterface = iface
-	sshKey, err := askValid(reader, "SSH Authorized Key (empty = none)", u.SshAuthorizedKey, nil, config.ValidateSSHKey)
+	sshKey, err := AskValid(reader, "SSH Authorized Key (empty = none)", u.SshAuthorizedKey, nil, config.ValidateSSHKey)
 	if err != nil {
 		return err
 	}
@@ -214,87 +214,87 @@ func askAll(reader *bufio.Scanner, conf *config.Config, order ruleEnumOrder) err
 	u.VideoDriver = videoDriver
 
 	fmt.Println("\n--- Feature Toggles ---")
-	secureboot, err := askBool(reader, "Enable Secure Boot", u.EnableSecureboot)
+	secureboot, err := AskBool(reader, "Enable Secure Boot", u.EnableSecureboot)
 	if err != nil {
 		return err
 	}
 	u.EnableSecureboot = secureboot
-	tpm, err := askBool(reader, "Enable TPM (LUKS auto-unlock)", u.EnableTPM)
+	tpm, err := AskBool(reader, "Enable TPM (LUKS auto-unlock)", u.EnableTPM)
 	if err != nil {
 		return err
 	}
 	u.EnableTPM = tpm
-	firewallEnable, err := askBool(reader, "Enable Firewall (nftables)", u.Firewall.Enable)
+	firewallEnable, err := AskBool(reader, "Enable Firewall (nftables)", u.Firewall.Enable)
 	if err != nil {
 		return err
 	}
 	u.Firewall.Enable = firewallEnable
-	firewallAllowSsh, err := askBool(reader, "Allow SSH (open tcp/22 when firewall enabled)", u.Firewall.AllowSsh)
+	firewallAllowSsh, err := AskBool(reader, "Allow SSH (open tcp/22 when firewall enabled)", u.Firewall.AllowSsh)
 	if err != nil {
 		return err
 	}
 	u.Firewall.AllowSsh = firewallAllowSsh
-	apparmor, err := askBool(reader, "Enable AppArmor", u.EnableApparmor)
+	apparmor, err := AskBool(reader, "Enable AppArmor", u.EnableApparmor)
 	if err != nil {
 		return err
 	}
 	u.EnableApparmor = apparmor
-	completeSecurity, err := askBool(reader, "Enable Complete Security (enterprise stack: auditd/AIDE/fail2ban/Tracee/lynis)", u.EnableCompleteSecurity)
+	completeSecurity, err := AskBool(reader, "Enable Complete Security (enterprise stack: auditd/AIDE/fail2ban/Tracee/lynis)", u.EnableCompleteSecurity)
 	if err != nil {
 		return err
 	}
 	u.EnableCompleteSecurity = completeSecurity
-	hardening, err := askBool(reader, "Enable Hardening (static kernel hardening + set-permissions)", u.EnableHardening)
+	hardening, err := AskBool(reader, "Enable Hardening (static kernel hardening + set-permissions)", u.EnableHardening)
 	if err != nil {
 		return err
 	}
 	u.EnableHardening = hardening
-	antivirus, err := askBool(reader, "Enable Antivirus (ClamAV: clamd + freshclam)", u.EnableAntivirus)
+	antivirus, err := AskBool(reader, "Enable Antivirus (ClamAV: clamd + freshclam)", u.EnableAntivirus)
 	if err != nil {
 		return err
 	}
 	u.EnableAntivirus = antivirus
-	zswap, err := askBool(reader, "Enable Zswap", u.EnableZswap)
+	zswap, err := AskBool(reader, "Enable Zswap", u.EnableZswap)
 	if err != nil {
 		return err
 	}
 	u.EnableZswap = zswap
-	nix, err := askBool(reader, "Enable Nix", u.EnableNix)
+	nix, err := AskBool(reader, "Enable Nix", u.EnableNix)
 	if err != nil {
 		return err
 	}
 	u.EnableNix = nix
-	flat, askErr := askBool(reader, "Enable Flatpak (runtime + flathub remote)", u.EnableFlatpak)
+	flat, askErr := AskBool(reader, "Enable Flatpak (runtime + flathub remote)", u.EnableFlatpak)
 	if askErr != nil {
 		return askErr
 	}
 	u.EnableFlatpak = flat
-	enableSwap, err := askBool(reader, "Enable Swap", u.EnableSwap)
+	enableSwap, err := AskBool(reader, "Enable Swap", u.EnableSwap)
 	if err != nil {
 		return err
 	}
 	u.EnableSwap = enableSwap
-	swapSize, err := askValid(reader, "Swap Size (auto = 2x RAM, or e.g. 8G)", u.SwapSize, nil, config.ValidateSwapSize)
+	swapSize, err := AskValid(reader, "Swap Size (auto = 2x RAM, or e.g. 8G)", u.SwapSize, nil, config.ValidateSwapSize)
 	if err != nil {
 		return err
 	}
 	u.SwapSize = swapSize
-	debug, err := askBool(reader, "Enable Debug", u.EnableDebug)
+	debug, err := AskBool(reader, "Enable Debug", u.EnableDebug)
 	if err != nil {
 		return err
 	}
 	u.EnableDebug = debug
-	serialConsole, err := askBool(reader, "Enable Serial Console (console=ttyS0,115200 — harness boot watch; real hardware keep false)", u.EnableSerialConsole)
+	serialConsole, err := AskBool(reader, "Enable Serial Console (console=ttyS0,115200 — harness boot watch; real hardware keep false)", u.EnableSerialConsole)
 	if err != nil {
 		return err
 	}
 	u.EnableSerialConsole = serialConsole
-	podman, err := askBool(reader, "Enable Podman", u.EnablePodman)
+	podman, err := AskBool(reader, "Enable Podman", u.EnablePodman)
 	if err != nil {
 		return err
 	}
 	u.EnablePodman = podman
-	dinit, err := askBool(reader, "Enable Dinit (init system, false = OpenRC)", u.EnableDinit)
+	dinit, err := AskBool(reader, "Enable Dinit (init system, false = OpenRC)", u.EnableDinit)
 	if err != nil {
 		return err
 	}
@@ -349,7 +349,7 @@ func askAll(reader *bufio.Scanner, conf *config.Config, order ruleEnumOrder) err
 	// monitor — the LUKS prompt never appears and the boot hangs
 	// (run 2026-11-29T18-42-12Z, the nodebug runs 03-16-21Z).
 	appendAllDefault := u.AppendAllModaliases != nil && *u.AppendAllModaliases
-	appendAllModaliases, err := askBool(reader, "Booster: append ALL host modaliases (append_all_modaliases)", appendAllDefault)
+	appendAllModaliases, err := AskBool(reader, "Booster: append ALL host modaliases (append_all_modaliases)", appendAllDefault)
 	if err != nil {
 		return err
 	}
@@ -366,16 +366,16 @@ func askAll(reader *bufio.Scanner, conf *config.Config, order ruleEnumOrder) err
 	return nil
 }
 
-// askValid prompts with a default; empty input keeps the default (if it
+// AskValid prompts with a default; empty input keeps the default (if it
 // validates). Invalid input prints the validation error and re-asks.
-func askValid(reader *bufio.Scanner, label, current string, options []string, validate func(string) error) (string, error) {
+func AskValid(reader *bufio.Scanner, label, current string, options []string, validate func(string) error) (string, error) {
 	for {
 		if len(options) > 0 {
 			fmt.Printf("%s (options: %s) [%s]: ", label, strings.Join(options, ", "), current)
 		} else {
 			fmt.Printf("%s [%s]: ", label, current)
 		}
-		input, err := readLine(reader)
+		input, err := ReadLine(reader)
 		if err != nil {
 			return "", err
 		}
@@ -393,17 +393,17 @@ func askValid(reader *bufio.Scanner, label, current string, options []string, va
 	}
 }
 
-// askEnum wraps askValid with the option list shown on every prompt.
+// askEnum wraps AskValid with the option list shown on every prompt.
 func askEnum(reader *bufio.Scanner, label, current string, options []string, validate func(string) error) (string, error) {
-	return askValid(reader, label, current, options, validate)
+	return AskValid(reader, label, current, options, validate)
 }
 
-// askDisks reads a comma-separated disk list and validates both paths and
+// AskDisks reads a comma-separated disk list and validates both paths and
 // the count against the chosen layout. Re-asks until valid.
-func askDisks(reader *bufio.Scanner, layout string, current []string) ([]string, error) {
+func AskDisks(reader *bufio.Scanner, layout string, current []string) ([]string, error) {
 	def := strings.Join(current, ",")
 	for {
-		input, err := askValid(reader, "Target Disks (comma separated)", def, nil, nil)
+		input, err := AskValid(reader, "Target Disks (comma separated)", def, nil, nil)
 		if err != nil {
 			return nil, err
 		}
@@ -425,15 +425,15 @@ func askDisks(reader *bufio.Scanner, layout string, current []string) ([]string,
 	}
 }
 
-// askSecret reads a password TWICE (entry + confirmation) with masked
+// AskSecret reads a password TWICE (entry + confirmation) with masked
 // terminal input; the two entries must match or BOTH are re-asked.
 // Falls back to plain line reading when stdin is not a terminal (pipes,
 // automation — confirmation still enforced). Empty input is only accepted
 // when allowEmpty is set (LUKS fallback: empty = reuse the user password)
 // and skips confirmation (nothing to mistype). Terminal read errors retry
-// with the usual message; stdin EOF/close (errInputClosed) propagates so
+// with the usual message; stdin EOF/close (ErrInputClosed) propagates so
 // the top-level caller can abort.
-func askSecret(reader *bufio.Scanner, label string, allowEmpty bool, validate func(string) error) (string, error) {
+func AskSecret(reader *bufio.Scanner, label string, allowEmpty bool, validate func(string) error) (string, error) {
 	readOnce := func() (string, error) {
 		if term.IsTerminal(int(os.Stdin.Fd())) {
 			pwd, err := term.ReadPassword(int(os.Stdin.Fd()))
@@ -445,13 +445,13 @@ func askSecret(reader *bufio.Scanner, label string, allowEmpty bool, validate fu
 			fmt.Println()
 			return string(pwd), nil
 		}
-		return readLine(reader)
+		return ReadLine(reader)
 	}
 	for {
 		fmt.Printf("%s: ", label)
 		s, err := readOnce()
 		if err != nil {
-			if errors.Is(err, errInputClosed) {
+			if errors.Is(err, ErrInputClosed) {
 				return "", err
 			}
 			fmt.Println("[ERROR] failed to read input — try again.")
@@ -467,7 +467,7 @@ func askSecret(reader *bufio.Scanner, label string, allowEmpty bool, validate fu
 		fmt.Printf("Confirm %s: ", label)
 		c, err := readOnce()
 		if err != nil {
-			if errors.Is(err, errInputClosed) {
+			if errors.Is(err, ErrInputClosed) {
 				return "", err
 			}
 			fmt.Println("[ERROR] failed to read input — try again.")
@@ -481,15 +481,15 @@ func askSecret(reader *bufio.Scanner, label string, allowEmpty bool, validate fu
 	}
 }
 
-// askBool prompts for true/false. Empty input keeps the default.
-func askBool(reader *bufio.Scanner, label string, current bool) (bool, error) {
+// AskBool prompts for true/false. Empty input keeps the default.
+func AskBool(reader *bufio.Scanner, label string, current bool) (bool, error) {
 	def := "false"
 	if current {
 		def = "true"
 	}
 	for {
 		fmt.Printf("%s [true/false] [%s]: ", label, def)
-		input, err := readLine(reader)
+		input, err := ReadLine(reader)
 		if err != nil {
 			return false, err
 		}
@@ -512,7 +512,7 @@ func askBool(reader *bufio.Scanner, label string, current bool) (bool, error) {
 func askExtraPackages(reader *bufio.Scanner, current []string, label string) ([]string, error) {
 	def := strings.Join(current, " ")
 	for {
-		input, err := askValid(reader, label, def, nil, nil)
+		input, err := AskValid(reader, label, def, nil, nil)
 		if err != nil {
 			return nil, err
 		}
@@ -525,11 +525,11 @@ func askExtraPackages(reader *bufio.Scanner, current []string, label string) ([]
 	}
 }
 
-// askConfirm waits for "yes" (proceed) or "no" (restart input).
-func askConfirm(reader *bufio.Scanner) (bool, error) {
+// AskConfirm waits for "yes" (proceed) or "no" (restart input).
+func AskConfirm(reader *bufio.Scanner) (bool, error) {
 	for {
 		fmt.Printf("\nProceed with this configuration? Type \"yes\" to proceed, \"no\" to re-enter: ")
-		input, err := readLine(reader)
+		input, err := ReadLine(reader)
 		if err != nil {
 			return false, err
 		}
@@ -552,8 +552,8 @@ func printSummary(conf *config.Config) {
 	fmt.Printf("  disks:                  %s\n", strings.Join(u.Disks, ", "))
 	fmt.Printf("  ignoreErrors:           %v\n", u.IgnoreErrors)
 	fmt.Printf("  userName:               %s\n", u.UserName)
-	fmt.Printf("  password:               %s\n", maskDefault(u.Password))
-	fmt.Printf("  luksPassword:           %s\n", maskDefault(u.LuksPassword))
+	fmt.Printf("  password:               %s\n", MaskDefault(u.Password))
+	fmt.Printf("  luksPassword:           %s\n", MaskDefault(u.LuksPassword))
 	fmt.Printf("  hostname:               %s\n", u.Hostname)
 	fmt.Printf("  timezone:               %s\n", u.Timezone)
 	fmt.Printf("  locale:                 %s\n", u.Locale)
@@ -563,7 +563,7 @@ func printSummary(conf *config.Config) {
 	fmt.Printf("  branch:                 %s\n", u.Branch)
 	fmt.Printf("  enableEdgeRepos:        %v\n", u.EnableEdgeRepos)
 	fmt.Printf("  defaultNetworkIface:    %s\n", u.DefaultNetworkInterface)
-	fmt.Printf("  sshAuthorizedKey:       %s\n", truncDefault(u.SshAuthorizedKey))
+	fmt.Printf("  sshAuthorizedKey:       %s\n", TruncDefault(u.SshAuthorizedKey))
 	fmt.Printf("  desktopEnvironment:     %s\n", u.DesktopEnvironment)
 	fmt.Printf("  videoDriver:            %s\n", u.VideoDriver)
 	fmt.Printf("  enableSecureboot:       %v\n", u.EnableSecureboot)
@@ -590,8 +590,8 @@ func printSummary(conf *config.Config) {
 	fmt.Println("=======================================================")
 }
 
-// enumOptions returns the map keys for enum prompts.
-func enumOptions[T any](m map[string]T) []string {
+// EnumOptions returns the map keys for enum prompts.
+func EnumOptions[T any](m map[string]T) []string {
 	opts := make([]string, 0, len(m))
 	for k := range m {
 		opts = append(opts, k)
@@ -599,15 +599,15 @@ func enumOptions[T any](m map[string]T) []string {
 	return opts
 }
 
-// enumKeysInOrder returns the enum map's keys in internal_rules.yaml file
+// EnumKeysInOrder returns the enum map's keys in internal_rules.yaml file
 // order (user decision: the wizard prompt order must match the file, not
-// Go's random map iteration). Falls back to enumOptions when no file order
+// Go's random map iteration). Falls back to EnumOptions when no file order
 // is available (rules file missing/odd shape); keys absent from the map
 // are skipped, map keys missing from the file order (impossible while the
 // file is the map's source, kept as a safety net) append at the end.
-func enumKeysInOrder[T any](m map[string]T, order []string) []string {
+func EnumKeysInOrder[T any](m map[string]T, order []string) []string {
 	if len(order) == 0 {
-		return enumOptions(m)
+		return EnumOptions(m)
 	}
 	opts := make([]string, 0, len(m))
 	for _, k := range order {
@@ -625,17 +625,17 @@ func enumKeysInOrder[T any](m map[string]T, order []string) []string {
 	return opts
 }
 
-func maskDefault(s string) string {
+func MaskDefault(s string) string {
 	if s == "" {
 		return "(empty)"
 	}
 	return strings.Repeat("*", utf8.RuneCountInString(s))
 }
 
-// truncDefault shortens long single-line values for the summary; rune-safe
+// TruncDefault shortens long single-line values for the summary; rune-safe
 // so a multibyte rune never splits into invalid UTF-8 (byte slicing used
 // to break at 37 bytes mid-rune).
-func truncDefault(s string) string {
+func TruncDefault(s string) string {
 	if utf8.RuneCountInString(s) > 40 {
 		r := []rune(s)
 		return string(r[:37]) + "..."
@@ -643,12 +643,12 @@ func truncDefault(s string) string {
 	return s
 }
 
-// readLine reads one trimmed line; EOF/stdin close surfaces as
-// errInputClosed instead of aborting, so the wizard chain stays testable
+// ReadLine reads one trimmed line; EOF/stdin close surfaces as
+// ErrInputClosed instead of aborting, so the wizard chain stays testable
 // with strings.Reader-backed scanners.
-func readLine(reader *bufio.Scanner) (string, error) {
+func ReadLine(reader *bufio.Scanner) (string, error) {
 	if reader.Scan() {
 		return strings.TrimSpace(reader.Text()), nil
 	}
-	return "", errInputClosed
+	return "", ErrInputClosed
 }

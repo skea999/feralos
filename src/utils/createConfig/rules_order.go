@@ -14,24 +14,24 @@ import (
 // options, and the fallback stays VISIBLE instead of silent.
 const fallbackInfo = "[INFO] internal_rules unreadable for option ordering — using map order"
 
-// ruleEnumOrder carries the key order of internal_rules.yaml's three
+// RuleEnumOrder carries the key order of internal_rules.yaml's three
 // enum-source mappings (diskLayouts / desktopEnvironments / videoDrivers)
 // exactly as they appear in the file. Empty slices mean "no order info
-// here" — the wizard then falls back to map iteration via enumOptions.
-type ruleEnumOrder struct {
-	diskLayouts         []string
-	desktopEnvironments []string
-	videoDrivers        []string
+// here" — the wizard then falls back to map iteration via EnumOptions.
+type RuleEnumOrder struct {
+	DiskLayouts         []string
+	DesktopEnvironments []string
+	VideoDrivers        []string
 }
 
-// readInternalRulesBytes reads internal_rules.yaml through the shared
+// ReadInternalRulesBytes reads internal_rules.yaml through the shared
 // resolver (config.FindInternalRulesPath — the single probe-list source;
 // the former locally duplicated path list is gone; createValues already
 // imports utils/config for validators — no new coupling). Failure keeps
 // the unordered fallback but no longer silently: one INFO line marks it
 // (the installer still hard-fails when config.LoadInternalRules cannot
 // load the rules, so nil here only means "no order data").
-func readInternalRulesBytes() []byte {
+func ReadInternalRulesBytes() []byte {
 	path, err := config.FindInternalRulesPath()
 	if err != nil {
 		fmt.Println(fallbackInfo)
@@ -45,12 +45,12 @@ func readInternalRulesBytes() []byte {
 	return data
 }
 
-// parseRuleEnumOrder walks internal_rules.yaml WITHOUT unmarshalling into
+// ParseRuleEnumOrder walks internal_rules.yaml WITHOUT unmarshalling into
 // maps: yaml.v3's yaml.Node keeps document order, so the enum-source keys
 // come out in file order. Mapping shape problems (root/key absent or not a
 // mapping) yield an empty slice for that map only — never an error.
-func parseRuleEnumOrder(data []byte) ruleEnumOrder {
-	var out ruleEnumOrder
+func ParseRuleEnumOrder(data []byte) RuleEnumOrder {
+	var out RuleEnumOrder
 	if data == nil {
 		return out
 	}
@@ -62,9 +62,9 @@ func parseRuleEnumOrder(data []byte) ruleEnumOrder {
 		return out
 	}
 	top := root.Content[0]
-	out.diskLayouts = mappingKeyOrder(findMappingChild(top, "diskLayouts"))
-	out.desktopEnvironments = mappingKeyOrder(findMappingChild(top, "desktopEnvironments"))
-	out.videoDrivers = mappingKeyOrder(findMappingChild(top, "videoDrivers"))
+	out.DiskLayouts = mappingKeyOrder(findMappingChild(top, "diskLayouts"))
+	out.DesktopEnvironments = mappingKeyOrder(findMappingChild(top, "desktopEnvironments"))
+	out.VideoDrivers = mappingKeyOrder(findMappingChild(top, "videoDrivers"))
 	return out
 }
 

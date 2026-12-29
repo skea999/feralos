@@ -1,6 +1,7 @@
 package internal
 
 import (
+	"feralos/src/utils/misc"
 	"feralos/src/utils/shell"
 	"fmt"
 	"sort"
@@ -24,13 +25,13 @@ func DetectFirmwarePackages(chroot string) []string {
 		return []string{"linux-firmware-none"}
 	}
 
-	packages := mapFirmwareToPackages(firmwareFiles, index)
+	packages := misc.MapFirmwareToPackages(firmwareFiles, index)
 	if len(packages) == 0 {
 		return []string{"linux-firmware-none"}
 	}
 
 	sort.Strings(packages)
-	packages = deduplicate(packages)
+	packages = misc.Deduplicate(packages)
 
 	fmt.Printf("[INFO] Firmware packages: %s\n", strings.Join(packages, ", "))
 	return packages
@@ -157,40 +158,4 @@ func buildFirmwarePackageIndex(chroot string) map[string]string {
 	}
 
 	return index
-}
-
-func mapFirmwareToPackages(firmwareFiles []string, index map[string]string) []string {
-	packageMap := make(map[string]bool)
-	var unmatched []string
-
-	for _, fw := range firmwareFiles {
-		if pkg, ok := index[fw]; ok {
-			packageMap[pkg] = true
-		} else {
-			unmatched = append(unmatched, fw)
-		}
-	}
-
-	if len(unmatched) > 0 {
-		fmt.Printf("[WARNING] %d firmware files have no matching package\n", len(unmatched))
-	}
-
-	packages := make([]string, 0, len(packageMap))
-	for pkg := range packageMap {
-		packages = append(packages, pkg)
-	}
-	return packages
-}
-
-func deduplicate(slice []string) []string {
-	if len(slice) == 0 {
-		return slice
-	}
-	result := []string{slice[0]}
-	for i := 1; i < len(slice); i++ {
-		if slice[i] != slice[i-1] {
-			result = append(result, slice[i])
-		}
-	}
-	return result
 }

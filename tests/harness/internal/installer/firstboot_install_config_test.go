@@ -1,4 +1,6 @@
-package firstboot
+package installer
+
+// Ported from src/utils/firstboot/install_config_test.go.
 
 import (
 	"reflect"
@@ -6,14 +8,15 @@ import (
 	"testing"
 
 	"feralos/src/utils/config"
+	"feralos/src/utils/firstboot"
 
 	"gopkg.in/yaml.v3"
 )
 
 // fixture returns a fully populated InstallConfig (every field set — nil vs
 // empty slices must not sneak through the round-trip).
-func fixtureAllFields() InstallConfig {
-	return InstallConfig{
+func fixtureAllFields() firstboot.InstallConfig {
+	return firstboot.InstallConfig{
 		DiskLayout:    "btrfsStandard",
 		Disks:         []string{"/dev/sda"},
 		LuksUUIDs:     []string{"1a2b3c4d-5e6f-7a8b-9c0d-1e2f3a4b5c6d"},
@@ -69,7 +72,7 @@ func TestInstallConfigYAMLShape(t *testing.T) {
 	}
 
 	// 2. Round-trip: unmarshal back into InstallConfig — DeepEqual intact.
-	var back InstallConfig
+	var back firstboot.InstallConfig
 	if err := yaml.Unmarshal(data, &back); err != nil {
 		t.Fatalf("round-trip unmarshal failed: %v", err)
 	}
@@ -83,7 +86,7 @@ func TestInstallConfigYAMLBooleans(t *testing.T) {
 
 	// False bools must still SERIALIZE (writer emits full struct);
 	// readers rely on explicit false, not on yaml zero-value defaults.
-	data, err := yaml.Marshal(&InstallConfig{})
+	data, err := yaml.Marshal(&firstboot.InstallConfig{})
 	if err != nil {
 		t.Fatalf("marshal failed: %v", err)
 	}
@@ -155,15 +158,15 @@ func TestExtractLUKSUUIDs(t *testing.T) {
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
 			t.Parallel()
-			got := ExtractLUKSUUIDs(tt.cmdline)
+			got := firstboot.ExtractLUKSUUIDs(tt.cmdline)
 			if tt.want == nil {
 				if got != nil {
-					t.Errorf("ExtractLUKSUUIDs(%q) = %v, want nil", tt.cmdline, got)
+					t.Errorf("firstboot.ExtractLUKSUUIDs(%q) = %v, want nil", tt.cmdline, got)
 				}
 				return
 			}
 			if !reflect.DeepEqual(got, tt.want) {
-				t.Errorf("ExtractLUKSUUIDs(%q) = %v, want %v", tt.cmdline, got, tt.want)
+				t.Errorf("firstboot.ExtractLUKSUUIDs(%q) = %v, want %v", tt.cmdline, got, tt.want)
 			}
 		})
 	}
@@ -196,7 +199,7 @@ func TestBuildInstallConfig(t *testing.T) {
 	cmdline := "rd.luks.name=c572e494-fe65-4ad5-89c3-9cdd9ef93e35=root quiet"
 
 	conf := baseConf
-	cfg := BuildInstallConfig(&conf)
+	cfg := firstboot.BuildInstallConfig(&conf)
 
 	// No secrets on disk: the login password lives in conf.User but must
 	// never reach the InstallConfig wire format.
@@ -236,7 +239,7 @@ func TestBuildInstallConfig(t *testing.T) {
 	if cfg.LuksUUIDs != nil {
 		t.Errorf("LuksUUIDs = %v, want nil (publisher is the writer)", cfg.LuksUUIDs)
 	}
-	cfg.LuksUUIDs = append(cfg.LuksUUIDs, ExtractLUKSUUIDs(cmdline)...)
+	cfg.LuksUUIDs = append(cfg.LuksUUIDs, firstboot.ExtractLUKSUUIDs(cmdline)...)
 	if !reflect.DeepEqual(cfg.LuksUUIDs, []string{"c572e494-fe65-4ad5-89c3-9cdd9ef93e35"}) {
 		t.Errorf("LuksUUIDs = %v, want single UUID from cmdline", cfg.LuksUUIDs)
 	}

@@ -115,8 +115,8 @@ cd tests/harness
 ./skea_harness run -f tests/fixtures/variables/btrfs_standard_swap_explicit_8g.yaml
 ls tests/fixtures/variables/  # 30 fixtures, full variables.yaml template mirror (all scenarios)
 
-# Run tests (when available)
-cd src && go test ./...
+# Run tests — installer logic lives in the harness (Testing Rule: src/ has NO *_test.go)
+cd tests/harness && go test ./...
 ```
 
 → Details: `docs/harness/commands.md` (CLI), `docs/harness/workflow.md` (3-phase flow), `docs/harness/artifacts.md` (test artifacts — gitignored, `.gitkeep` only, last-2-runs policy), `docs/guides/development.md` (naming conventions table + lint gotchas)
@@ -146,6 +146,12 @@ Standard core, pluggable data — installer logic never changes, storage layouts
 **`unattended: true`** skips manual input prompts ONLY. **`ignoreErrors`** (default **`false` = FAIL-LOUD, user directive 2026-12-03 — ADR-016**) = best-effort install: failures logged (`[ERROR][IGNORED] ...`) and install CONTINUES (env `SKEA_IGNORE_ERRORS=1`, honored by `shell.ExecuteCmd`/`WriteFile`). **`ignoreErrors` = the ONLY error decision flag** — the former `SKEA_NONINTERACTIVE_DECISION` second gate was REMOVED (ADR-016; `SKEA_NONINTERACTIVE` = no-prompts only, and it follows `ignoreErrors`). The harness forwards the fixture's value to the runner; an installer error fails the harness run. Every fixture in `tests/fixtures/variables/` = `false` explicitly; `critical` steps (luksFormat, passwd) always abort.
 
 → Details: `docs/architecture/overview.md#Error Handling`, `docs/guides/variables.md` (Options table), `src/utils/config/config.go`, `src/utils/shell/execute.go`
+
+## Testing Rule
+
+**Installer source (`src/`) carries NO `*_test.go` — every installer test lives in `tests/harness/internal/installer/`** (harness module imports `feralos/src` test-only via `replace feralos/src => ../../src`). Ported tests use exported API only: white-box needs = export the minimal helper/knob (PascalCase, doc-commented as harness-test surface) or promote pure helpers to an exported `utils/*` package (`firstboot.RepoDirBase`, `misc.Deduplicate`); package-`main` struct wire shape = `go/parser` source check. Live behavior = harness/selftest checks (`checks.yaml`).
+
+→ Details: `docs/guides/development.md#testing-rule`, `tests/harness/internal/installer/`
 
 ## Activatable Feature Confinement
 

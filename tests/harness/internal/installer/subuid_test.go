@@ -1,16 +1,20 @@
-package logic
+package installer
+
+// Ported from src/utils/logic/subuid_test.go.
 
 import (
 	"testing"
+
+	"feralos/src/utils/logic"
 )
 
 func TestSubuidConsts(t *testing.T) {
 	t.Parallel()
-	if SubuidStart != 100000 {
-		t.Errorf("SubuidStart = %d, want 100000 (pin the subordinate range)", SubuidStart)
+	if logic.SubuidStart != 100000 {
+		t.Errorf("SubuidStart = %d, want 100000 (pin the subordinate range)", logic.SubuidStart)
 	}
-	if SubuidCount != 65536 {
-		t.Errorf("SubuidCount = %d, want 65536 (2^16 subids)", SubuidCount)
+	if logic.SubuidCount != 65536 {
+		t.Errorf("SubuidCount = %d, want 65536 (2^16 subids)", logic.SubuidCount)
 	}
 }
 
@@ -36,7 +40,7 @@ func TestSubuidLines(t *testing.T) {
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			subuid, subgid := SubuidLines(tt.user)
+			subuid, subgid := logic.SubuidLines(tt.user)
 			if subuid != tt.subuid {
 				t.Errorf("subuid = %q, want %q", subuid, tt.subuid)
 			}
