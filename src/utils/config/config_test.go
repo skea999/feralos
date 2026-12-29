@@ -144,7 +144,7 @@ func TestFirewallDefaultsAndOverride(t *testing.T) {
 
 	partial := &Config{}
 	ApplySecurityDefaults(partial)
-	if err := yaml.Unmarshal([]byte(`variables: {Firewall: {enable: false}}`), partial); err != nil {
+	if err := yaml.Unmarshal([]byte(`variables: {firewall: {enable: false}}`), partial); err != nil {
 		t.Fatalf("decode partial: %v", err)
 	}
 	if partial.User.Firewall.Enable || !partial.User.Firewall.AllowSsh {
@@ -153,7 +153,7 @@ func TestFirewallDefaultsAndOverride(t *testing.T) {
 
 	explicit := &Config{}
 	ApplySecurityDefaults(explicit)
-	if err := yaml.Unmarshal([]byte(`variables: {Firewall: {enable: true, allowSsh: false}}`), explicit); err != nil {
+	if err := yaml.Unmarshal([]byte(`variables: {firewall: {enable: true, allowSsh: false}}`), explicit); err != nil {
 		t.Fatalf("decode explicit: %v", err)
 	}
 	if !explicit.User.Firewall.Enable || explicit.User.Firewall.AllowSsh {

@@ -61,7 +61,7 @@ type UserVariables struct {
 	EnableTPM        bool `yaml:"enableTPM"`
 	// Firewall (ADR-021): nested block, not two enable* booleans —
 	// enable + per-service SSH exception belong to the same component.
-	Firewall FirewallConfig `yaml:"Firewall"`
+	Firewall FirewallConfig `yaml:"firewall"`
 	// Security variables (ADR-014 — the 2026-11-22 split of the former
 	// always-on security stack into independent toggles; 2026-12-27
 	// amendment adds antivirus):

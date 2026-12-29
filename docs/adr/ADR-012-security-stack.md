@@ -18,7 +18,7 @@
 - **Rationale highlights**:
   - "FIM in Rust" does not exist (top project 208★ hobby grade) — AIDE is the only credible FIM; C exception justified (batch, offline, small attack surface).
   - CrowdSec was researched and DEFERRED (port = engine + `cs-firewall-bouncer` + baked hub; fully offline feasible per research). fail2ban ships first; CrowdSec replaces it later (backlog TODO).
-  - firewalld replacement: SUPERSEDED by ADR-021 — plain Alpine nftables with nested `Firewall.enable`/`Firewall.allowSsh`.
+  - firewalld replacement: SUPERSEDED by ADR-021 — plain Alpine nftables with nested `firewall.enable`/`firewall.allowSsh`.
   - Trivy / usbguard / rkhunter / chkrootkit: evaluated, rejected (DB-pull dependency / not selected / absent in Alpine + covered by Tracee+AIDE).
 - **Consequences**:
   - **`lockdown=confidentiality` → `lockdown=integrity`** in the hardening cmdline: `LOCKDOWN_BPF_READ_KERNEL` is confidentiality-only but makes the BPF verifier reject every kernel-memory-read program — Tracee cannot load under confidentiality. integrity still blocks unsigned module loading, kexec and /dev/mem, and cannot be lowered at runtime.

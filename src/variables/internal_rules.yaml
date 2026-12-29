@@ -336,7 +336,7 @@ standardPackages:
   # to $PAGER with less flags), so the symlink made moor error
   # ("unexpected argument '-R'") instead of showing content.
   - less-dummy
-  # Firewall: Alpine nftables is added only by Firewall.enable
+  # firewall: Alpine nftables is added only by firewall.enable
   # (features/firewall.go); service enablement via packageLogic `nftables`
   # (ADR-021). No firewalld, no unconditional base firewall package.
   # XDG user dirs (for flatpak portal access)
@@ -465,7 +465,7 @@ desktopEnvironments:
     # NOT the fish binary itself (a symlink to fish), so niri-session's
     # bash re-exec check is bypassed.
     # cava (DMS audio visualizer) NOT on Alpine v3.24 — re-add when packaged
-    # Firewall = Alpine nftables (Firewall.enable, ADR-021): nftables ships
+    # Firewall = Alpine nftables (firewall.enable, ADR-021): nftables ships
     # /etc/nftables.nft and the input ruleset; no firewalld. Podman 6 /
     # Netavark 2.1 uses nftables natively, so iptables is NOT installed.
     # accountsservice + udisks2 are NOT listed either: they are hard
@@ -761,7 +761,7 @@ packageLogic:
   freshclam:
     services: {"freshclam": "default"}
   nftables:
-    # Firewall service (ADR-021): installed by Firewall.enable and enabled
+    # Firewall service (ADR-021): installed by firewall.enable and enabled
     # through the standard packageLogic path (also fires if a user adds
     # `nftables` to extraPackages). Loads /etc/nftables.nft at boot.
     services: {"nftables": "default"}

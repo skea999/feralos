@@ -571,8 +571,14 @@ checks:
     cmd: |
       fail=0
       apk info -e nftables >/dev/null 2>&1 || { echo "FAIL: nftables not installed"; fail=1; }
+      apk info -e netfilter-config >/dev/null 2>&1 || { echo "FAIL: netfilter-config not installed"; fail=1; }
       test -f /etc/nftables.nft || { echo "FAIL: /etc/nftables.nft missing"; fail=1; }
+      test -f /etc/nftables.d/60-feralos-blocked.nft || { echo "FAIL: blocked-packet drop-in missing"; fail=1; }
       nft list ruleset 2>/dev/null | grep -q 'table inet filter' || { echo "FAIL: inet filter table not loaded"; fail=1; }
+      nft list ruleset 2>/dev/null | grep -q 'fw-drop ' || { echo "FAIL: blocked-packet logging not loaded"; fail=1; }
+      grep -q 'firewall_log:' /etc/vector/vector.yaml || { echo "FAIL: vector firewall sink missing"; fail=1; }
+      test -f /var/log/firewall.log || { echo "FAIL: /var/log/firewall.log missing"; fail=1; }
+      stat -c '%U:%G' /var/log/firewall.log 2>/dev/null | grep -q '^vector:vector$' || { echo "FAIL: firewall.log owner not vector:vector"; fail=1; }
       if [ -S /run/dinitctl ]; then
         test -e /etc/dinit.d/boot.d/nftables || { echo "FAIL: nftables boot.d link missing (not enabled)"; fail=1; }
       else
@@ -584,7 +590,7 @@ checks:
       else
         rc-update show default 2>/dev/null | grep -q '^ *iptables ' && { echo "FAIL: iptables enabled in default"; fail=1; }
       fi
-      [ $fail -eq 0 ] && echo 'firewall config packages OK (Alpine nftables + service enablement)'
+      [ $fail -eq 0 ] && echo 'firewall config packages OK (Alpine nftables + logging drop-in + service enablement)'
       exit $fail
 
   # firewall SSH exception (ADR-021 — firewall.allowSsh): the installer
@@ -608,7 +614,7 @@ checks:
     cmd: |
       fail=0
       apk info -e firewalld >/dev/null 2>&1 && { echo "FAIL: firewalld installed"; fail=1; }
-      apk info -e nftables-config >/dev/null 2>&1 && { echo "FAIL: nftables-config installed"; fail=1; }
+      apk info -e netfilter-config >/dev/null 2>&1 && { echo "FAIL: netfilter-config installed"; fail=1; }
       if [ -S /run/dinitctl ]; then
         test -e /etc/dinit.d/boot.d/nftables && { echo "FAIL: nftables boot.d enabled"; fail=1; }
         test -e /etc/dinit.d/boot.d/iptables && { echo "FAIL: iptables boot.d enabled"; fail=1; }

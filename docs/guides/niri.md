@@ -21,7 +21,7 @@ Includes (from `internal_rules.yaml:desktopEnvironments.niri`):
 - Scanner stack: `sane`, `sane-backends`, `sane-utils`, `sane-airscan`, `simple-scan` + `qt6-qtmultimedia` (DMS optdepends), `i2c-tools`, `wtype` (DMS optdepends promoted)
 - Apps: `cosmic-edit`, `cosmic-player`, `eog`, `libreoffice`, `galculator`, `firefox`, `gnome-firmware`, `gnome-maps`, `gnome-calendar`, `khal`, `simple-scan`; support: `cups`/`cups-filters`/`avahi`, `sane`/`sane-backends`/`sane-utils`/`sane-airscan`, `adw-gtk3`, `dconf`
 - Admin: `ursine` control center (packages, services, disks, network, Bluetooth, printers, scanners setup, logs, crontab, snapshots, users, theming, Niri config) — standalone admin GUIs are intentionally not installed (`kcron`, `ksystemlog`, `gnome-disk-utility`, `firewalld-gui`); Flatseal stays (Ursine does not edit Flatpak session-bus policies)
-- System: `xdg-user-dirs` (portal access), `nftables` firewall service (ADR-021; `Firewall.enable`) — Alpine’s shipped `/etc/nftables.nft` ruleset is used unchanged; no firewalld daemon, no iptables service (Podman/Netavark uses native nftables)
+- System: `xdg-user-dirs` (portal access), `nftables` firewall service (ADR-021; `firewall.enable`) — Alpine’s shipped `/etc/nftables.nft` ruleset is used unchanged; no firewalld daemon, no iptables service (Podman/Netavark uses native nftables)
 - Services: `greetd`, `elogind`, `nftables`, `polkit`, `cupsd`, `networkmanager` (all `default`)
 - Groups: `video`, `input`, `audio`, `plugdev`, `netdev` (plugdev: NM polkit rule allows GUI connection management)
 

@@ -29,8 +29,9 @@ func FirewallPackages(conf *config.Config) []string {
 	}
 	// Alpine's nftables package ships /etc/nftables.nft and creates
 	// /etc/nftables.d/; the dinit conversion adds nftables-dinit from
-	// nftables-openrc. No firewalld, no iptables, no config package.
-	return []string{"nftables"}
+	// nftables-openrc. netfilter-config adds the rate-limited blocked-packet
+	// logging drop-in. No firewalld, no iptables, no custom ruleset package.
+	return []string{"nftables", "netfilter-config"}
 }
 
 // SetupFirewall applies the Firewall variables inside the chroot.

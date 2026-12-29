@@ -35,7 +35,7 @@ type variablesYAML struct {
 		Firewall         struct {
 			Enable   bool `yaml:"enable"`
 			AllowSsh bool `yaml:"allowSsh"`
-		} `yaml:"Firewall"`
+		} `yaml:"firewall"`
 		EnableZswap             bool     `yaml:"enableZswap"`
 		EnableNix               bool     `yaml:"enableNix"`
 		EnableDinit             bool     `yaml:"enableDinit"`

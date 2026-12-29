@@ -56,7 +56,7 @@ Local-only desktop stack, minimum tool count, every tool logs to `/var/log` (Vec
 ## TODO (deferred by owner decision, 2026-11-15)
 
 1. **CrowdSec offline port** (engine + `cs-firewall-bouncer` + baked hub; research done: engine ~160MB RSS, bouncer ~26MB, hub MIT, CAPI off config verified) → **replaces fail2ban** when landed.
-2. **firewalld replacement** — DONE: replaced by Alpine nftables + `Firewall.enable`/`Firewall.allowSsh` (ADR-021). A future FeralOS router firewall controller remains backlog work.
+2. **firewalld replacement** — DONE: replaced by Alpine nftables + `firewall.enable`/`firewall.allowSsh` (ADR-021). A future FeralOS router firewall controller remains backlog work.
 
 ## Verification
 
