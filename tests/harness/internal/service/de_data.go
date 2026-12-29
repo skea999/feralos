@@ -277,7 +277,7 @@ func dinitExpectedServices(cfg *VerifyConfig) []string {
 	if cfg.EnableAntivirus {
 		expected = append(expected, "clamd", "freshclam")
 	}
-	// firewall (ADR-021): nftables rides Firewall.enable, independent of
+	// firewall (ADR-021): nftables rides firewall.enable, independent of
 	// hardening/antivirus.
 	if cfg.FirewallEnable {
 		expected = append(expected, "nftables")
@@ -302,7 +302,7 @@ func openrcExpectedServices(cfg *VerifyConfig) []string {
 	if cfg.EnableAntivirus {
 		expected = append(expected, "clamd", "freshclam")
 	}
-	// firewall (ADR-021): nftables rides Firewall.enable, independent of
+	// firewall (ADR-021): nftables rides firewall.enable, independent of
 	// hardening/antivirus.
 	if cfg.FirewallEnable {
 		expected = append(expected, "nftables")

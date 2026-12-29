@@ -42,7 +42,7 @@ The distribution **starts from the installer**. No correct installer exists in t
 | Init/services | dinit (not systemd), supervised user services, restart=on-failure semantics | — |
 | Boot | signed UKI, LUKS2 on root/swap/RAID1, Secure Boot binary (first boot), TPM auto-unlock | — |
 | Auth/sudo | sudo-rs, pam stack audited (base-auth vendordir) | — |
-| Networking | nftables firewall (`Firewall.enable`), per-service readiness gates | — |
+| Networking | nftables firewall (`firewall.enable`), per-service readiness gates | — |
 | Hardening | AppArmor, earlyoom tiered victim selection, kernel cmdline discipline | — |
 | **Standards conformance** | partial (hardening defaults) | **formal security-standards conformance — open TODO** |
 | **Observability** | vector logging, ursine service views | **enterprise observability out of the box (metrics/tracing/alerting) — open TODO** |

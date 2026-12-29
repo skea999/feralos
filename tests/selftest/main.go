@@ -70,7 +70,7 @@ type installContext struct {
 
 // UnmarshalYAML accepts BOTH context shapes: the flat harness JSON keys
 // (`firewallEnable` / `firewallAllowSsh`) and the variables.yaml nested
-// block (`Firewall.enable` / `Firewall.allowSsh`). ADR-021 defaults are
+// block (`firewall.enable` / `firewall.allowSsh`). ADR-021 defaults are
 // true; explicit false wins.
 func (c *installContext) UnmarshalYAML(node *yaml.Node) error {
 	c.FirewallEnable = true
@@ -83,7 +83,7 @@ func (c *installContext) UnmarshalYAML(node *yaml.Node) error {
 		Firewall struct {
 			Enable   bool `yaml:"enable"`
 			AllowSsh bool `yaml:"allowSsh"`
-		} `yaml:"Firewall"`
+		} `yaml:"firewall"`
 	}
 	if err := node.Decode(&nested); err != nil {
 		return err

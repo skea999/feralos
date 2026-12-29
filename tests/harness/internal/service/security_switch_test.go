@@ -108,7 +108,7 @@ func TestDinitExpectedServicesSecuritySwitches(t *testing.T) {
 				t.Errorf("antivirus=off: %s must not appear in dinitExpectedServices", svc)
 			}
 		}
-		// nftables rides Firewall.enable (ADR-021)
+		// nftables rides firewall.enable (ADR-021)
 		firewallFound := contains(got, "nftables")
 		if combo.firewall && !firewallFound {
 			t.Errorf("firewall=on: nftables missing from dinitExpectedServices")
@@ -156,7 +156,7 @@ func TestOpenrcExpectedServicesSecuritySwitches(t *testing.T) {
 				t.Errorf("antivirus=off: %s must not appear in openrcExpectedServices", svc)
 			}
 		}
-		// nftables rides Firewall.enable (ADR-021)
+		// nftables rides firewall.enable (ADR-021)
 		firewallFound := contains(got, "nftables")
 		if combo.firewall && !firewallFound {
 			t.Errorf("firewall=on: nftables missing from openrcExpectedServices")

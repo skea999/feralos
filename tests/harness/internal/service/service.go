@@ -268,7 +268,7 @@ type VariablesYAML struct {
 		Firewall                struct {
 			Enable   bool `yaml:"enable"`
 			AllowSsh bool `yaml:"allowSsh"`
-		} `yaml:"Firewall"`
+		} `yaml:"firewall"`
 		EnableBaseSecurity     bool     `yaml:"enableBaseSecurity"`
 		EnableCompleteSecurity bool     `yaml:"enableCompleteSecurity"`
 		EnableHardening        bool     `yaml:"enableHardening"`
@@ -306,7 +306,7 @@ func LoadVariablesFile(cfg *RunConfig, filePath string) error {
 	// explicit values (including false) always win.
 	vars.Variables.EnableBaseSecurity = true
 	vars.Variables.EnableCompleteSecurity = true
-	// Firewall defaults true too (ADR-021): absent `Firewall:` block keeps
+	// Firewall defaults true too (ADR-021): absent `firewall:` block keeps
 	// the host firewall + SSH rule; explicit values (including false) win.
 	vars.Variables.Firewall.Enable = true
 	vars.Variables.Firewall.AllowSsh = true
@@ -3507,8 +3507,8 @@ func writeHarnessVariables(cfg *RunConfig, keyPair guest.KeyPair, outputPath, al
 	content += "  enableAntivirus: " + yn(cfg.EnableAntivirus) + "\n"
 	// Firewall nested block (ADR-021): Alpine nftables + optional SSH rule.
 	// Appended at the END for the same no-positional-shift reason; YAML keys
-	// are case-sensitive and match the installer's `Firewall:` block.
-	content += "  Firewall:\n"
+	// are case-sensitive and match the installer's `firewall:` block.
+	content += "  firewall:\n"
 	content += "    enable: " + yn(cfg.FirewallEnable) + "\n"
 	content += "    allowSsh: " + yn(cfg.FirewallAllowSsh) + "\n"
 

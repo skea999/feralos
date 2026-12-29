@@ -47,11 +47,11 @@ variables:
   #                           antivirus is its own toggle, 2026-12-27)
   #   enableAntivirus         ClamAV stack: clamd + freshclam + DB
   #                           (independent; default false)
-  #   Firewall.enable         nftables host firewall (ADR-021)
-  #   Firewall.allowSsh       add TCP/22 accept when firewall enabled
+  #   firewall.enable         nftables host firewall (ADR-021)
+  #   firewall.allowSsh       add TCP/22 accept when firewall enabled
   enableSecureboot: false
   enableTPM: false
-  Firewall:
+  firewall:
     enable: true
     allowSsh: true
   enableBaseSecurity: true

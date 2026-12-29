@@ -26,7 +26,7 @@ variables:
   sshAuthorizedKey: ""
   enableSecureboot: false
   enableTPM: false
-  Firewall:
+  firewall:
     enable: true                    # ADR-021: nftables host firewall (default true)
     allowSsh: true                  # add TCP/22 accept when firewall enabled
   enableBaseSecurity: true         # ADR-014: AppArmor baseline (default true — see the table)
@@ -99,8 +99,8 @@ variables:
 |-----|------|-------------|
 | `enableSecureboot` | `bool` | Compile `feralos-secureboot` → `/opt/feralos/bin/feralos-secureboot`, enroll sbctl + sign UKI. Run manually on hardware (also printed by the end-of-installer guide), harness auto. |
 | `enableTPM` | `bool` | Compile `feralos-tpm` → `/opt/feralos/bin/feralos-tpm`, bind LUKS → TPM2 via clevis. Always passes swtpm to QEMU. |
-| `Firewall.enable` | `bool` | Default `true`. nftables host firewall (ADR-021): Alpine `nftables` package + shipped `/etc/nftables.nft`; service `nftables` enabled on both inits through `internal_rules` packageLogic. No firewalld daemon and no iptables service. INDEPENDENT of the security toggles. |
-| `Firewall.allowSsh` | `bool` | Default `true`. Only with `Firewall.enable`: installer writes `/etc/nftables.d/10-allow-ssh.nft` to allow TCP/22. `false` leaves Alpine’s default inbound-drop policy active (SSH blocked). |
+| `firewall.enable` | `bool` | Default `true`. nftables host firewall (ADR-021): Alpine `nftables` package + shipped `/etc/nftables.nft`; service `nftables` enabled on both inits through `internal_rules` packageLogic. No firewalld daemon and no iptables service. INDEPENDENT of the security toggles. |
+| `firewall.allowSsh` | `bool` | Default `true`. Only with `firewall.enable`: installer writes `/etc/nftables.d/10-allow-ssh.nft` to allow TCP/22. `false` leaves Alpine’s default inbound-drop policy active (SSH blocked). |
 | `enableBaseSecurity` | `bool` | Default `true`. AppArmor baseline (ADR-014): the AppArmor stack (`base-security-config`) + the LSM cmdline fragment (`40-apparmor.conf`, `apparmor=1 security=apparmor`). INDEPENDENT of the other two security toggles. |
 | `enableCompleteSecurity` | `bool` | Default `true`. Enterprise observability stack (ADR-014): auditd, AIDE (+ baseline at step 18), fail2ban, Tracee (~500MB RAM idle), lynis — all via `complete-security-config`. Heavy → set `false` for low-RAM targets. INDEPENDENT. |
 | `enableHardening` | `bool` | Static kernel hardening + posture (ADR-014): sysctls 93-99, module blacklist, `50-hardening.conf`, umask, `set-permissions` (boot). NO monitoring tools, NO AppArmor (that is `enableBaseSecurity`), NO ClamAV (that is `enableAntivirus` — owner 2026-12-27 split). Includes `enableDebug` false path. |

@@ -13,7 +13,7 @@ import (
 // The package is rules-driven like every other package: packageLogic
 // `nftables` enables the `nftables` service in both inits.
 //
-// `Firewall.allowSsh` is variable-dependent, so the SSH exception is the one
+// `firewall.allowSsh` is variable-dependent, so the SSH exception is the one
 // piece written by the installer: Alpine's default ruleset drops inbound
 // traffic and has no SSH rule. The file lands in the directory Alpine's
 // /etc/nftables.nft already includes (/etc/nftables.d/*.nft).
@@ -47,10 +47,10 @@ func SetupFirewall(conf *config.Config) error {
 		if err := shell.WriteFile(chroot, firewallSSHRuleFile, []byte(firewallSSHRule), 0644); err != nil {
 			return fmt.Errorf("failed to write firewall SSH rule: %w", err)
 		}
-		fmt.Println("[INFO] Firewall: SSH port allowed (Firewall.allowSsh=true).")
+		fmt.Println("[INFO] firewall: SSH port allowed (firewall.allowSsh=true).")
 		return nil
 	}
 
-	fmt.Println("[INFO] Firewall: SSH port NOT allowed (Firewall.allowSsh=false).")
+	fmt.Println("[INFO] firewall: SSH port NOT allowed (firewall.allowSsh=false).")
 	return nil
 }

@@ -1,4 +1,4 @@
-# ADR-021 — nftables firewall with nested `Firewall` variables
+# ADR-021 — nftables firewall with nested `firewall` variables
 
 ## Status
 
@@ -39,7 +39,7 @@ Two related facts:
 The variables block is nested:
 
 ```yaml
-Firewall:
+firewall:
   enable: true
   allowSsh: true
 ```
@@ -49,7 +49,7 @@ Defaults are both `true`, prefilled before YAML decoding in both loaders
 
 ### Package and service
 
-`Firewall.enable` installs Alpine `nftables`. Service enablement is standard
+`firewall.enable` installs Alpine `nftables`. Service enablement is standard
 `internal_rules.yaml` packageLogic:
 
 ```yaml
@@ -63,7 +63,7 @@ The service loads Alpine’s shipped `/etc/nftables.nft` at boot.
 ### SSH exception
 
 Alpine’s shipped ruleset has input policy drop and no SSH rule. When
-`Firewall.allowSsh` is true, the installer writes one variable-dependent
+`firewall.allowSsh` is true, the installer writes one variable-dependent
 drop-in:
 
 ```text
