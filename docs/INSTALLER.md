@@ -87,6 +87,7 @@ main.go (installer entry, no host deps)
        firstboot.WriteInstallConfig  // reads cmdline → /opt/feralos/config.yaml
        firstboot.SetupSecureboot     // compile + copy feralos-secureboot
        firstboot.SetupTpm            // compile + copy feralos-tpm
+       // feralos-firmware: built ALWAYS inside chrootPhase step 0b (not here)
        cleanup.Cleanup(conf)         // final unmount before reboot
 ```
 
@@ -94,7 +95,8 @@ main.go (installer entry, no host deps)
 
 | Step | Call | What |
 |------|------|------|
-| 1 | `internal.SetupPackages` | All packages: base, rules-driven, features, DE |
+| 0b | `firstboot.SetupFirmware` | Always ships standalone `/opt/feralos/bin/feralos-firmware` (built before package detection; owner 2026-12-30) |
+| 1 | `internal.SetupPackages` | All packages: base, rules-driven, features, DE; firmware packages via `feralos-firmware --list` (run in chroot) |
 | 2 | `internal.SetupLogging` | vector + klogd setup |
 | 2b | `features.SetupApparmor` + `features.SetupCompleteSecurity` | ADR-014 security variables |
 | 2c | `features.SetupFirewall` | nftables firewall + optional SSH exception (ADR-021) |

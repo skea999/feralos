@@ -10,6 +10,7 @@ Standalone Go programs for post-installation setup on real hardware. Compiled in
 |---------|--------|---------|
 | `feralos-secureboot` | `src/firstBoot/secureboot/main.go` | Enroll sbctl keys, build+sign UKI, write hooks |
 | `feralos-tpm` | `src/firstBoot/tpm/main.go` | Bind LUKS to TPM2 via clevis, rebuild initramfs+UKI |
+| `feralos-firmware` | `src/firmware/main.go` | Re-detect hardware firmware and `apk add` missing `linux-firmware-*` packages (not firstBoot; always shipped, run it after adding hardware: `sudo /opt/feralos/bin/feralos-firmware`) |
 
 On **QEMU harness** both are run automatically via SSH on first target boot (swtpm always present). On **real hardware** run manually after first boot.
 
@@ -18,6 +19,7 @@ On **QEMU harness** both are run automatically via SSH on first target boot (swt
 ```bash
 go build -o ../feralos-secureboot ./firstBoot/secureboot/
 go build -o ../feralos-tpm ./firstBoot/tpm/
+go build -o ../feralos-firmware ./firmware/
 # or via main: compiled automatically during install to /opt/feralos/bin/
 ```
 

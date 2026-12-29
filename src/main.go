@@ -124,6 +124,8 @@ func main() {
 	if conf.User.EnableTPM {
 		fmt.Println("  /opt/feralos/bin/feralos-tpm           # TPM2 LUKS auto-unlock binding")
 	}
+	fmt.Println("Hardware firmware (always installed):")
+	fmt.Println("  /opt/feralos/bin/feralos-firmware      # re-detect and install firmware if you add hardware")
 	fmt.Println("Guide: docs/guides/first_boot.md (in the repo; on the installed system see /root or the docs online)")
 
 	// 9. Wait for filesystems to sync before final cleanup

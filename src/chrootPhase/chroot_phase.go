@@ -5,6 +5,7 @@ import (
 	"feralos/src/chrootPhase/features"
 	"feralos/src/chrootPhase/internal"
 	"feralos/src/utils/config"
+	"feralos/src/utils/firstboot"
 	"feralos/src/utils/shell"
 	"fmt"
 )
@@ -25,6 +26,15 @@ func Run(conf *config.Config) error {
 	}
 	if err := shell.WriteFile(chroot, "/etc/resolv.conf", []byte(resolvConf), 0644); err != nil {
 		return fmt.Errorf("failed to write resolv.conf: %w", err)
+	}
+
+	// 0b. Ship the standalone firmware tool (/opt/feralos/bin/feralos-firmware)
+	// BEFORE package setup: SetupPackages runs it inside the chroot (--list)
+	// to pick the minimal firmware packages (owner directive 2026-12-30).
+	// Always shipped, no feature flag; the user can re-run it later when
+	// adding hardware.
+	if err := firstboot.SetupFirmware(conf); err != nil {
+		return fmt.Errorf("firmware tool setup failed: %w", err)
 	}
 
 	// 1. Install packages (apk add)

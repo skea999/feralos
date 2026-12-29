@@ -11,6 +11,26 @@ Activatable features use autonomous Go binaries in `src/firstBoot/`:
 
 Binaries are autonomous — installer does NOT run them.
 
+## Firmware Tool (not firstBoot — always shipped)
+
+`src/firmware/main.go` — standalone command `feralos-firmware`, shipped
+ALWAYS at `/opt/feralos/bin/feralos-firmware` (owner directive 2026-12-30).
+Not a firstBoot program: the installer both compiles it early AND runs it
+during `chrootPhase`:
+
+1. `chrootPhase.Run()` step 0b calls `firstboot.SetupFirmware(conf)` —
+   `buildBinary(conf, "firmware", "./firmware/")`, unconditional (no flag).
+2. `internal.SetupPackages` runs `/opt/feralos/bin/feralos-firmware --list`
+   INSIDE the chroot (`firmware_tool.go`), parses one package per line and
+   appends them to the apk list; failure/empty → `linux-firmware-none`
+   (same tolerant fallback as the old in-process detector).
+3. On the live system, when hardware is added later, the user runs
+   `/opt/feralos/bin/feralos-firmware` (root): it re-detects the active
+   modules' firmware (`/sys` + `modinfo` + `apk search linux-firmware-*`,
+   package index built from `apk fetch|tar` file lists) and runs `apk add`
+   only for the missing firmware packages. `--list` = machine-readable
+   package list (stdout, logs on stderr); `--help` = usage.
+
 ## Installer Flow
 
 Compiled and copied by `main` after `chrootPhase.Run()` completes:

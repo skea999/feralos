@@ -49,6 +49,7 @@ feralos_installer/
 │   │   ├── features/ (install_config.go, secureboot.go, tpm.go)
 │   │   └── disks/ (btrfsStandard/, btrfsRaid0/, btrfsStandardServer/, btrfsUnencrypted/)
 │   ├── firstBoot/ (secureboot/main.go, tpm/main.go)
+│   ├── firmware/main.go             # standalone firmware tool (feralos-firmware), always shipped
 │   └── chrootPhase/
 │       ├── chroot_phase.go
 │       ├── internal/ (packages.go, boot.go, storage.go, uki.go, ...)

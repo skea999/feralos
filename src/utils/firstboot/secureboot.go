@@ -10,5 +10,5 @@ func SetupSecureboot(conf *config.Config) error {
 	if !conf.User.EnableSecureboot {
 		return nil
 	}
-	return buildBinary(conf, "secureboot", "secureboot")
+	return buildBinary(conf, "secureboot", "./firstBoot/secureboot/")
 }

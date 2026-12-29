@@ -9,5 +9,5 @@ func SetupTpm(conf *config.Config) error {
 	if !conf.User.EnableTPM {
 		return nil
 	}
-	return buildBinary(conf, "tpm", "tpm")
+	return buildBinary(conf, "tpm", "./firstBoot/tpm/")
 }

@@ -223,7 +223,7 @@ func SetupPackages(conf *config.Config) error {
 		allPkgs = append(allPkgs, microcodeByCPU["intel"].Package)
 	}
 
-	firmwarePkgs := DetectFirmwarePackages(chroot)
+	firmwarePkgs := detectFirmwareViaTool(chroot)
 	allPkgs = append(allPkgs, firmwarePkgs...)
 
 	// Nix packages (owned by features/nix.go — auto-enables if rules request nixPackages)

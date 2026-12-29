@@ -205,7 +205,7 @@ No backward compat. Breaking changes allowed without fallback (e.g., breaking ch
 
 ## FirstBoot Architecture
 
-Activatable features (Secure Boot, TPM) use standalone autonomous binaries in `src/firstBoot/`: installer compiles → copies to `/opt/feralos/bin/feralos-<name>` → writes `/opt/feralos/config.yaml` (no secrets); the user runs the binaries manually at first boot. 3-boot harness flow: runner (Debian, install) → target first boot (binaries configure features, bind LUKS to TPM2) → target verification. swtpm always passed (even with EnableTPM=false). Known limitation: Secure Boot enrollment not confirmable in QEMU; TPM auto-unlock works reliably.
+Activatable features (Secure Boot, TPM) use standalone autonomous binaries in `src/firstBoot/`: installer compiles → copies to `/opt/feralos/bin/feralos-<name>` → writes `/opt/feralos/config.yaml` (no secrets); the user runs the binaries manually at first boot. **`feralos-firmware`** (`src/firmware/main.go`, NOT firstBoot) is ALWAYS shipped: built by `chrootPhase` step 0b before package setup; `SetupPackages` runs it in-chroot with `--list` to pick the minimal firmware packages; the user re-runs it after adding hardware (`apk add` missing firmware). 3-boot harness flow: runner (Debian, install) → target first boot (binaries configure features, bind LUKS to TPM2) → target verification. swtpm always passed (even with EnableTPM=false). Known limitation: Secure Boot enrollment not confirmable in QEMU; TPM auto-unlock works reliably.
 
 → Details: `docs/architecture/firstboot.md`, `docs/guides/first_boot.md` (real hardware), `docs/guides/podman.md`
 

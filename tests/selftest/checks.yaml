@@ -600,6 +600,20 @@ checks:
   # firewall SSH exception (ADR-021 — firewall.allowSsh): the installer
   # writes the variable-dependent drop-in; Alpine's shipped ruleset includes
   # /etc/nftables.d/*.nft.
+  # firmware_tool: the standalone firmware tool is ALWAYS shipped in
+  # /opt/feralos/bin (owner directive 2026-12-30): the installer builds it
+  # at chrootPhase start and runs it inside the chroot (--list) to pick the
+  # minimal firmware packages; a user adding hardware re-runs it on the live
+  # system (default mode = apk add missing firmware packages).
+  - name: firmware_tool
+    cmd: |
+      fail=0
+      test -x /opt/feralos/bin/feralos-firmware || { echo "FAIL: /opt/feralos/bin/feralos-firmware missing"; fail=1; }
+      out=$(/opt/feralos/bin/feralos-firmware --list 2>/dev/null) || { echo "FAIL: feralos-firmware --list exit nonzero"; fail=1; }
+      echo "$out" | grep -q '^linux-firmware-' || { echo "FAIL: --list output has no linux-firmware package: $out"; fail=1; }
+      [ $fail -eq 0 ] && echo 'firmware tool OK (binary + --list)'
+      exit $fail
+
   - name: firewall_ssh_rule
     when: {firewallEnable: true, firewallAllowSsh: true}
     cmd: |
