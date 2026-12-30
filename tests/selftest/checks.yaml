@@ -629,7 +629,7 @@ checks:
       else
         rc-service dnscrypt-proxy status 2>&1 | grep -qi 'started' || { echo "FAIL: dnscrypt-proxy openrc service not running"; fail=1; }
       fi
-      nslookup example.com 127.0.0.1 >/dev/null 2>&1 || nslookup example.com >/dev/null 2>&1 || { echo "FAIL: DNS resolution through dnscrypt-proxy failed"; fail=1; }
+      nslookup google.com 127.0.0.1 >/dev/null 2>&1 || nslookup google.com >/dev/null 2>&1 || { echo "FAIL: DNS resolution through dnscrypt-proxy failed"; fail=1; }
       [ $fail -eq 0 ] && echo 'encrypted DNS OK (resolv.conf -> 127.0.0.1, dnscrypt-proxy running, resolution works)'
       exit $fail
 
@@ -650,7 +650,7 @@ checks:
       [ "$got" = "{{dns_nameservers}}" ] || { echo "FAIL: resolv.conf nameservers = '$got', want '{{dns_nameservers}}'"; fail=1; }
       # live query through the SYSTEM resolver (the configured nameservers):
       # proves the configured plain DNS actually resolves, not just file shape
-      nslookup example.com >/dev/null 2>&1 || { echo "FAIL: DNS resolution via configured nameservers failed"; fail=1; }
+      nslookup google.com >/dev/null 2>&1 || { echo "FAIL: DNS resolution via configured nameservers failed"; fail=1; }
       [ $fail -eq 0 ] && echo 'plain DNS OK (resolv.conf nameservers match variables, no dnscrypt, resolution works)'
       exit $fail
 
