@@ -135,6 +135,7 @@ Traditional Linux distributions ship thousands of lines of C code in core utilit
 | Traditional (C) | FeralOS Alternative | Language |
 |-----------------|---------------------|----------|
 | coreutils | uutils-coreutils | Rust |
+| busybox applets | uutils | Rust |
 | vim/nano | micro | Go |
 | sudo | sudo-rs | Rust |
 | rsyslog/logrotate | vector | Rust |
@@ -149,7 +150,11 @@ Traditional Linux distributions ship thousands of lines of C code in core utilit
 | ping | gping | Rust |
 | watch | viddy | Rust |
 | webmin/cockpit | ursine | Rust |
-| grub | signed UKI (sbctl) | — |
+| iftop/nethogs | bandwhich | Rust |
+| earlyoom (upstream C) | earlyoom (Go port) | Go |
+| lxd | incus | Go |
+| plain DNS resolver | dnscrypt-proxy | Go |
+| grub | signed UKI (sbctl + efi-mkuki) | Go |
 
 This isn't about rewriting everything. It's about replacing the components already available. As the ecosystem grows, more programs will be replaced.
 
@@ -172,6 +177,14 @@ The flagship desktop is built mostly on memory-safe components:
 | **cosmic-files** | File manager | Rust |
 | **alacritty** | Terminal emulator | Rust |
 | **wl-clipboard-rs** | Clipboard (wl-copy/wl-paste) | Rust |
+| **greetd** | Login daemon (manages the greeter) | Rust |
+| **regreet** | GTK4 login greeter | Rust |
+| **desktop-settings** | Desktop personalization GUI | Rust |
+| **log-notify** | Log watcher → desktop notifications | Rust |
+| **satty** | Screenshot annotation tool | Rust |
+| **gnome-firmware** | Firmware update GUI | Rust |
+| **dux-shell** | DMS shell (niri desktop option) | Go |
+| **wayle** | Previous flagship shell (niriWayle) | Rust |
 
 ### Runtime Efficiency Over Minimal Footprint
 
@@ -190,7 +203,7 @@ FeralOS inherits Alpine's musl libc — smaller, simpler, more auditable than gl
 FeralOS is not immutable — the system is fully modifiable. However, it's designed around a recommended approach: core system components are installed via apk to benefit from musl's security and Alpine's minimal design, while everything else can be installed via Nix (most software, no isolation) or Flatpak for proprietary software and isolation. This gives us the best of both worlds: a hardened, musl-based core with full glibc compatibility for user applications through Nix or Flatpak.
 
 ### Own Software
-We ship **Ursine**, which will be a webmin replacement with a desktop GUI; **feralos-assistant**, a local lightweight AI assistant trained to modify what you want in the distribution with the possibility to insert external API keys; **desktop-settings**, to personalize the desktop; **log-notify**, to notify you when something happens; **feralos-dbus-audit**, to show which D-Bus APIs use dinit supervision; **feralos-firmware**, a tool that detects and installs only the needed firmware; **feralos-update**, the full updater (apk → Flatpak → Nix) behind the bar's update counter; an **ashell Dock** for showing open applications; and some other minor software to guarantee that everything works with the most correct configuration possible.
+We ship **Ursine** (Rust), which will be a webmin replacement with a desktop GUI; **feralos-assistant** (Rust), a local lightweight AI assistant trained to modify what you want in the distribution with the possibility to insert external API keys; **desktop-settings** (Rust), to personalize the desktop; **log-notify** (Rust), to notify you when something happens; **feralos-dbus-audit** (Go), to show which D-Bus APIs use dinit supervision; **feralos-dbus-nix-resolve** (Go), D-Bus resolution for Nix-installed services; **feralos-firmware** (Go), a tool that detects and installs only the needed firmware; **feralos-update** (POSIX sh), the full updater (apk → Flatpak → Nix) behind the bar's update counter; an **ashell Dock** (Rust) for showing open applications; and some other minor software to guarantee that everything works with the most correct configuration possible.
 
 ## Use Cases
 
