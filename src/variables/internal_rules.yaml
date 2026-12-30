@@ -468,11 +468,13 @@ desktopEnvironments:
     # Firewall = Alpine nftables (firewall.enable, ADR-021): nftables ships
     # /etc/nftables.nft and the input ruleset; no firewalld. Podman 6 /
     # Netavark 2.1 uses nftables natively, so iptables is NOT installed.
-    # accountsservice + udisks2 are NOT listed either: they are hard
-    # requirements of ursine's Users/Disks modules (zbus
-    # org.freedesktop.Accounts with zero fallback; udisksctl for
-    # mount/unmount with no mount/umount fallback), so they ship as
-    # `depends=` of the ursine aports package instead of per-DE entries.
+    # accountsservice is NOT listed here: it is a HARD requirement of the
+    # GREETER (regreet panics without org.freedesktop.Accounts → grey niri
+    # screen, live-VM fix 2026-12-30) and ships as a `depends=` of
+    # greetd-config (aports); the install-time feralos-dbus-audit then
+    # apk-adds accountsservice-dinit from the D-Bus activation file
+    # (ADR-010). ursine is NOT relied on for it (owner correction
+    # 2026-12-30: ursine keeps only its own deps).
     # audio stack = user dinit services (pipewire-user-dinit + deps pull
     # pipewire/pipewire-pulse/wireplumber as runtime deps; session-supervised)
     # NetworkManager replaces ifupdown as the network service (DMS network/VPN
