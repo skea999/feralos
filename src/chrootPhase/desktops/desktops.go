@@ -58,6 +58,14 @@ func ensureSessionLogs(chroot, username, sessionLogFile string) error {
 			return fmt.Errorf("create the session log: %w", err)
 		}
 	}
+	// regreet log dir: Alpine's greetd-regreet package owns /var/log/regreet
+	// as greetd:greetd, but FeralOS runs the greeter as the `greeter` user —
+	// regreet's log file creation fails ("Couldn't create log file
+	// /var/log/regreet/log: Permission denied") on every greeter start. Hand
+	// the dir to greeter (idempotent; runs after all packages are installed).
+	if _, err := shell.ExecuteCmd(chroot, "mkdir -p /var/log/regreet && chown greeter:greeter /var/log/regreet && chmod 755 /var/log/regreet"); err != nil {
+		return fmt.Errorf("fix regreet log dir ownership: %w", err)
+	}
 	const rotateConf = `/var/log/dinit/*/*.log /var/log/greetd-session.log /var/log/wayle-session.log /var/log/ashell-session.log {
 	weekly
 	rotate 4

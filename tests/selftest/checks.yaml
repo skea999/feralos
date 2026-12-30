@@ -979,6 +979,31 @@ checks:
     cmd: |
       i=0; while [ $i -lt 60 ]; do pgrep -x niri >/dev/null && { echo 'niri running'; exit 0; }; sleep 1; i=$((i+1)); done; echo 'niri not running'; exit 1
 
+  # greeter_accounts: regreet REQUIRES org.freedesktop.Accounts on the system
+  # bus (Users/session list has zero fallback) — without accountsservice
+  # regreet panics at startup ("Couldn't read available users and sessions:
+  # ServiceUnknown org.freedesktop.Accounts") and the greeter stays a grey
+  # niri screen (real-install report 2026-12-30; the harness greetd autologin
+  # never runs regreet so the greeter process checks miss it). Both packages
+  # ride ursine's depends= (Users/Disks hard requirements too); on dinit the
+  # accountsservice-dinit / udisks2-dinit overrides come from the install-time
+  # feralos-dbus-audit (ADR-010). Also assert the regreet log dir is handed
+  # to the greeter user (Alpine ships it greetd:greetd → permission denied).
+  - name: greeter_accounts
+    when: {desktopEnvironment: [niri, niriWayle, niriAshell]}
+    cmd: |
+      fail=0
+      apk info -e accountsservice >/dev/null 2>&1 || { echo "FAIL: accountsservice not installed (regreet panics: org.freedesktop.Accounts missing)"; fail=1; }
+      apk info -e udisks2 >/dev/null 2>&1 || { echo "FAIL: udisks2 not installed (ursine Disks module)"; fail=1; }
+      test -f /usr/share/dbus-1/system-services/org.freedesktop.Accounts.service || { echo "FAIL: org.freedesktop.Accounts activation file missing"; fail=1; }
+      if [ -S /run/dinitctl ]; then
+        test -f /usr/share/dinit/dbus-system-services/org.freedesktop.Accounts.service || { echo "FAIL: Accounts dinit activation override missing (accountsservice-dinit)"; fail=1; }
+        test -f /lib/dinit.d/org.freedesktop.Accounts || { echo "FAIL: Accounts dinit unit missing"; fail=1; }
+      fi
+      test -d /var/log/regreet && [ "$(stat -c %U /var/log/regreet)" = "greeter" ] || { echo "FAIL: /var/log/regreet not owned by greeter"; fail=1; }
+      [ $fail -eq 0 ] && echo 'greeter AccountsService + udisks2 present, activation wired, regreet log dir owned by greeter'
+      exit $fail
+
   # power_polkit_rule: the wheel login1 rule (written by the installer
   # for BOTH inits — required under dinit because elogind cannot
   # attribute PIDs to sessions there). Covers the DMS/Wayle power
