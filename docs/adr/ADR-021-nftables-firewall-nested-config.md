@@ -2,7 +2,7 @@
 
 ## Status
 
-Accepted
+Accepted — AMENDED 2026-12-30 (owner default): `firewall.allowSsh` default `false` (SSH closed unless opted in; was `true` in the original decision)
 
 ## Date
 

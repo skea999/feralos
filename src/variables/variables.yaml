@@ -62,9 +62,9 @@ variables:
   enableTPM: false
   firewall:
     enable: true
-    allowSsh: true
+    allowSsh: false
   enableApparmor: true
-  enableCompleteSecurity: true
+  enableCompleteSecurity: false
   enableHardening: false
   enableAntivirus: false
   enableNix: true

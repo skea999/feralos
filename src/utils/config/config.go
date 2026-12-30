@@ -249,14 +249,18 @@ type DynamicPackageRules struct {
 // documented default = off).
 func ApplySecurityDefaults(conf *Config) {
 	conf.User.EnableApparmor = true
-	conf.User.EnableCompleteSecurity = true
+	// enableCompleteSecurity defaults FALSE (owner 2026-12-30, template
+	// default): the enterprise stack (auditd/AIDE/fail2ban/Tracee/lynis,
+	// Tracee ~500MB RAM idle) is opt-in.
+	conf.User.EnableCompleteSecurity = false
 	// Firewall defaults TRUE (ADR-021): a host ships with a firewall, like
 	// every other toggle an explicit false in variables.yaml wins. AllowSsh
-	// defaults true because the shipped ruleset is useless over SSH if the
-	// port is closed. Set BEFORE the yaml decode so absent keys keep these
+	// defaults FALSE (owner 2026-12-30, template default): SSH is closed
+	// unless explicitly opted in (allowSsh: true writes the TCP/22 accept
+	// drop-in). Set BEFORE the yaml decode so absent keys keep these
 	// defaults.
 	conf.User.Firewall.Enable = true
-	conf.User.Firewall.AllowSsh = true
+	conf.User.Firewall.AllowSsh = false
 	// DNS defaults ENCRYPTED (ADR-023): dnscrypt-proxy on 127.0.0.1:53;
 	// an explicit `dns: {encrypted: false}` + nameservers wins.
 	conf.User.DNS.Encrypted = true

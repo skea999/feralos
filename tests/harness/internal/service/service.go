@@ -312,11 +312,13 @@ func LoadVariablesFile(cfg *RunConfig, filePath string) error {
 	// install the stack. yaml.Unmarshal leaves absent keys untouched, so
 	// explicit values (including false) always win.
 	vars.Variables.EnableApparmor = true
-	vars.Variables.EnableCompleteSecurity = true
-	// Firewall defaults true too (ADR-021): absent `firewall:` block keeps
-	// the host firewall + SSH rule; explicit values (including false) win.
+	// complete defaults FALSE (owner 2026-12-30, template default — opt-in).
+	vars.Variables.EnableCompleteSecurity = false
+	// Firewall defaults true (ADR-021) but allowSsh defaults FALSE (owner
+	// 2026-12-30, template default: SSH closed unless opted in); absent
+	// `firewall:` block keeps these; explicit values win.
 	vars.Variables.Firewall.Enable = true
-	vars.Variables.Firewall.AllowSsh = true
+	vars.Variables.Firewall.AllowSsh = false
 	// DNS defaults ENCRYPTED too (ADR-023): absent `dns:` block keeps
 	// dnscrypt-proxy; explicit `dns: {encrypted: false}` wins.
 	vars.Variables.DNS.Encrypted = true

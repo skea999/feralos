@@ -76,7 +76,7 @@ type installContext struct {
 // true; explicit false wins.
 func (c *installContext) UnmarshalYAML(node *yaml.Node) error {
 	c.FirewallEnable = true
-	c.FirewallAllowSsh = true
+	c.FirewallAllowSsh = false // owner 2026-12-30: SSH closed unless opted in
 	c.DNSEncrypted = true
 	type plain installContext
 	if err := node.Decode((*plain)(c)); err != nil {

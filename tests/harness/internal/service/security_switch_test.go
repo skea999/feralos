@@ -233,7 +233,7 @@ func TestSecurityStackChecksInSelftest(t *testing.T) {
 }
 
 func TestMissingSecurityKeysDefault(t *testing.T) {
-	// ADR-014: the documented default = base on, complete on, hardening off.
+	// Owner 2026-12-30 template defaults: apparmor on, complete off (opt-in), hardening off.
 	// A config file WITHOUT the keys must default to this.
 	// (The owner decision: the struct zero values = false = the config
 	// parser does NOT inject defaults for missing keys — the default is
@@ -267,11 +267,12 @@ func TestMissingSecurityKeysDefault(t *testing.T) {
 func TestMissingSecurityKeysConfigFile(t *testing.T) {
 	// Issue #12: "a configuration test for a file that omits the keys —
 	// it should pin whichever default the owner chooses in brief 8".
-	// Pinned default (issue #8 resolution, the ADR-014 intent): a variables
-	// file WITHOUT the keys parses to base on, complete on, hardening off —
-	// BOTH loaders (the installer's LoadConfig and this harness's
-	// LoadVariablesFile) prefill the documented default BEFORE Unmarshal;
-	// explicit values (including false) always win.
+	// Pinned defaults (owner 2026-12-30 template defaults): a variables file
+	// WITHOUT the keys parses to apparmor on, complete OFF (opt-in),
+	// hardening off, antivirus off, firewall on, allowSsh OFF (SSH closed
+	// unless opted in) — BOTH loaders (the installer's LoadConfig and this
+	// harness's LoadVariablesFile) prefill the documented default BEFORE
+	// Unmarshal; explicit values (including false) always win.
 	dir := t.TempDir()
 	path := dir + "/no_security_keys.yaml"
 	yaml := `variables:
@@ -293,14 +294,15 @@ func TestMissingSecurityKeysConfigFile(t *testing.T) {
 	if err := LoadVariablesFile(cfg, path); err != nil {
 		t.Fatalf("LoadVariablesFile: %v", err)
 	}
-	if !cfg.EnableApparmor || !cfg.EnableCompleteSecurity || cfg.EnableHardening || cfg.EnableAntivirus || !cfg.FirewallEnable || !cfg.FirewallAllowSsh {
-		t.Errorf("missing keys: apparmor=%v complete=%v hardening=%v antivirus=%v firewall=%v allowSsh=%v, want apparmor on, complete on, hardening off, antivirus off, firewall on, allowSsh on (ADR-014 + ADR-021 defaults)",
+	if !cfg.EnableApparmor || cfg.EnableCompleteSecurity || cfg.EnableHardening || cfg.EnableAntivirus || !cfg.FirewallEnable || cfg.FirewallAllowSsh {
+		t.Errorf("missing keys: apparmor=%v complete=%v hardening=%v antivirus=%v firewall=%v allowSsh=%v, want apparmor on, complete off, hardening off, antivirus off, firewall on, allowSsh off (owner 2026-12-30 defaults)",
 			cfg.EnableApparmor, cfg.EnableCompleteSecurity, cfg.EnableHardening, cfg.EnableAntivirus, cfg.FirewallEnable, cfg.FirewallAllowSsh)
 	}
 	// the same file through the runtime VerifyConfig conversion (the
 	// field set the verifier builds in cmd/skea_harness): the enterprise
-	// stack is EXPECTED (complete on); set-permissions/clamd/freshclam stay
-	// out (hardening/antivirus default off).
+	// stack is NOT expected (complete off — opt-in); set-permissions/clamd/
+	// freshclam stay out (hardening/antivirus default off); nftables is
+	// expected (firewall default on).
 	vc := &VerifyConfig{
 		DesktopEnvironment:     cfg.DesktopEnvironment,
 		DiskLayout:             cfg.DiskLayout,
@@ -313,11 +315,11 @@ func TestMissingSecurityKeysConfigFile(t *testing.T) {
 		FirewallAllowSsh:       cfg.FirewallAllowSsh,
 	}
 	for _, svc := range []string{"auditd", "fail2ban", "tracee"} {
-		if !contains(dinitExpectedServices(vc), svc) {
-			t.Errorf("missing keys: %s must be expected on dinit (complete on)", svc)
+		if contains(dinitExpectedServices(vc), svc) {
+			t.Errorf("missing keys: %s must NOT be expected on dinit (complete off — opt-in)", svc)
 		}
-		if !contains(openrcExpectedServices(vc), svc) {
-			t.Errorf("missing keys: %s must be expected on openrc (complete on)", svc)
+		if contains(openrcExpectedServices(vc), svc) {
+			t.Errorf("missing keys: %s must NOT be expected on openrc (complete off — opt-in)", svc)
 		}
 	}
 	for _, svc := range []string{"set-permissions", "clamd", "freshclam"} {
@@ -338,7 +340,7 @@ func TestMissingSecurityKeysConfigFile(t *testing.T) {
 	// file gating = the dinitExpectedServices asserts above
 	for _, key := range []string{"auditd_service", "fail2ban_service", "tracee_running", "aide_baseline", "config_packages_complete_security", "config_packages_apparmor", "security_log_posture"} {
 		if !selftestCheckNames(t)[key] {
-			t.Errorf("missing keys: check %s must be in checks.yaml (complete on)", key)
+			t.Errorf("missing keys: check %s must be in checks.yaml", key)
 		}
 	}
 	if !selftestCheckNames(t)["config_packages_static"] {

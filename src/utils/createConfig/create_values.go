@@ -95,7 +95,7 @@ func askAll(reader *bufio.Scanner, conf *config.Config, order ruleEnumOrder) err
 	// edgeRepos, extras, modules, appendAllModaliases).
 
 	fmt.Println("\n--- General ---")
-	unattended, err := askBool(reader, "Unattended (installer skips wizard)", u.Unattended)
+	unattended, err := askBool(reader, "Unattended (no prompts at install: use these values as-is, skips this wizard)", u.Unattended)
 	if err != nil {
 		return err
 	}
@@ -110,7 +110,7 @@ func askAll(reader *bufio.Scanner, conf *config.Config, order ruleEnumOrder) err
 		return err
 	}
 	u.IgnoreErrors = ignoreErrors
-	debug, err := askBool(reader, "Enable Debug", u.EnableDebug)
+	debug, err := askBool(reader, "Enable Debug (verbose logs + relaxed kernel sysctls + booster.debug serial output; dev/test only)", u.EnableDebug)
 	if err != nil {
 		return err
 	}
@@ -127,6 +127,10 @@ func askAll(reader *bufio.Scanner, conf *config.Config, order ruleEnumOrder) err
 	u.EnableDinit = dinit
 
 	fmt.Println("\n--- Layout ---")
+	fmt.Println("  btrfsStandard:       1 disk  — LUKS + Btrfs root + swapfile (desktop/VM)")
+	fmt.Println("  btrfsStandardServer: 2 disks — RAID1 Btrfs + LUKS swap (server)")
+	fmt.Println("  btrfsRaid0:          2 disks — RAID0 Btrfs + LUKS swap (performance)")
+	fmt.Println("  btrfsUnencrypted:    1 disk  — Btrfs without LUKS (testing only)")
 	diskLayout, err := askEnum(reader, "Disk Layout", u.DiskLayout, layoutOptions,
 		func(s string) error { return config.ValidateEnum("diskLayout", s, layoutOptions) })
 	if err != nil {
@@ -167,46 +171,50 @@ func askAll(reader *bufio.Scanner, conf *config.Config, order ruleEnumOrder) err
 		return err
 	}
 	u.Hostname = hostname
-	timezone, err := askValid(reader, "Timezone", u.Timezone, nil, config.ValidateTimezone)
+	timezone, err := askValid(reader, "Timezone (IANA name, e.g. Europe/Rome)", u.Timezone, nil, config.ValidateTimezone)
 	if err != nil {
 		return err
 	}
 	u.Timezone = timezone
-	locale, err := askValid(reader, "Locale", u.Locale, nil, config.ValidateLocale)
+	locale, err := askValid(reader, "Locale (e.g. it, en_US)", u.Locale, nil, config.ValidateLocale)
 	if err != nil {
 		return err
 	}
 	u.Locale = locale
-	keymap, err := askValid(reader, "Keymap", u.Keymap, nil, config.ValidateKeymap)
+	keymap, err := askValid(reader, "Keymap (console/xkb layout, e.g. it, us)", u.Keymap, nil, config.ValidateKeymap)
 	if err != nil {
 		return err
 	}
 	u.Keymap = keymap
 
 	fmt.Println("\n--- Repository ---")
-	mirror, err := askValid(reader, "Mirror URL", u.Mirror, nil, config.ValidateMirror)
+	mirror, err := askValid(reader, "Alpine Mirror URL (base for apk repositories)", u.Mirror, nil, config.ValidateMirror)
 	if err != nil {
 		return err
 	}
 	u.Mirror = mirror
-	arch, err := askValid(reader, "Architecture", u.Arch, nil, config.ValidateArch)
+	arch, err := askValid(reader, "Architecture (x86_64 only — FeralOS repo is x86_64)", u.Arch, nil, config.ValidateArch)
 	if err != nil {
 		return err
 	}
 	u.Arch = arch
-	branch, err := askValid(reader, "Branch", u.Branch, nil, config.ValidateBranch)
+	branch, err := askValid(reader, "Alpine Branch (v3.25 | latest-stable | edge | older branch)", u.Branch, nil, config.ValidateBranch)
 	if err != nil {
 		return err
 	}
 	u.Branch = branch
 
 	fmt.Println("\n--- Desktop ---")
+	fmt.Println("  niriAshell = flagship (niri + Ashell bar); niriWayle = previous flagship; niri = plain niri + NetworkManager;")
+	fmt.Println("  kde / cosmic = full DEs; none = no desktop (server/minimal)")
 	de, err := askEnum(reader, "Desktop Environment", u.DesktopEnvironment, deOptions,
 		func(s string) error { return config.ValidateEnum("desktopEnvironment", s, deOptions) })
 	if err != nil {
 		return err
 	}
 	u.DesktopEnvironment = de
+	fmt.Println("  virtio = QEMU/VM (adds virtio GPU modules); amdgpu/nvidia/intel = hardware (driver packages + modules);")
+	fmt.Println("  none = no driver modules (headless/server)")
 	videoDriver, err := askEnum(reader, "Video Driver", u.VideoDriver, videoOptions,
 		func(s string) error { return config.ValidateEnum("videoDriver", s, videoOptions) })
 	if err != nil {
@@ -229,7 +237,7 @@ func askAll(reader *bufio.Scanner, conf *config.Config, order ruleEnumOrder) err
 	}
 
 	fmt.Println("\n--- Network and SSH ---")
-	iface, err := askValid(reader, "Default Network Interface", u.DefaultNetworkInterface, nil, config.ValidateInterface)
+	iface, err := askValid(reader, "Default Network Interface (DHCP interface, e.g. eth0; NetworkManager manages it on desktop)", u.DefaultNetworkInterface, nil, config.ValidateInterface)
 	if err != nil {
 		return err
 	}
@@ -241,67 +249,67 @@ func askAll(reader *bufio.Scanner, conf *config.Config, order ruleEnumOrder) err
 	u.SshAuthorizedKey = sshKey
 
 	fmt.Println("\n--- Feature Toggles ---")
-	secureboot, err := askBool(reader, "Enable Secure Boot", u.EnableSecureboot)
+	secureboot, err := askBool(reader, "Enable Secure Boot (first boot: feralos-secureboot enrolls sbctl keys, builds+signed UKI)", u.EnableSecureboot)
 	if err != nil {
 		return err
 	}
 	u.EnableSecureboot = secureboot
-	tpm, err := askBool(reader, "Enable TPM (LUKS auto-unlock)", u.EnableTPM)
+	tpm, err := askBool(reader, "Enable TPM (LUKS auto-unlock via clevis/TPM2 binding; first boot: feralos-tpm)", u.EnableTPM)
 	if err != nil {
 		return err
 	}
 	u.EnableTPM = tpm
-	firewallEnable, err := askBool(reader, "Enable Firewall (nftables)", u.Firewall.Enable)
+	firewallEnable, err := askBool(reader, "Enable Firewall (nftables: standard Alpine /etc/nftables.nft inbound-deny ruleset)", u.Firewall.Enable)
 	if err != nil {
 		return err
 	}
 	u.Firewall.Enable = firewallEnable
-	firewallAllowSsh, err := askBool(reader, "Allow SSH (open tcp/22 when firewall enabled)", u.Firewall.AllowSsh)
+	firewallAllowSsh, err := askBool(reader, "Allow SSH (nftables rule accepting TCP/22; off = SSH closed)", u.Firewall.AllowSsh)
 	if err != nil {
 		return err
 	}
 	u.Firewall.AllowSsh = firewallAllowSsh
-	apparmor, err := askBool(reader, "Enable AppArmor", u.EnableApparmor)
+	apparmor, err := askBool(reader, "Enable AppArmor (AppArmor LSM MAC baseline: stack + profiles + userns policy)", u.EnableApparmor)
 	if err != nil {
 		return err
 	}
 	u.EnableApparmor = apparmor
-	completeSecurity, err := askBool(reader, "Enable Complete Security (enterprise stack: auditd/AIDE/fail2ban/Tracee/lynis)", u.EnableCompleteSecurity)
+	completeSecurity, err := askBool(reader, "Enable Complete Security (opt-in enterprise stack: auditd, AIDE, fail2ban, Tracee ~500MB RAM, lynis)", u.EnableCompleteSecurity)
 	if err != nil {
 		return err
 	}
 	u.EnableCompleteSecurity = completeSecurity
-	hardening, err := askBool(reader, "Enable Hardening (static kernel hardening + set-permissions)", u.EnableHardening)
+	hardening, err := askBool(reader, "Enable Hardening (kernel sysctls 93-99, module blacklist, umask, set-permissions at boot)", u.EnableHardening)
 	if err != nil {
 		return err
 	}
 	u.EnableHardening = hardening
-	antivirus, err := askBool(reader, "Enable Antivirus (ClamAV: clamd + freshclam)", u.EnableAntivirus)
+	antivirus, err := askBool(reader, "Enable Antivirus (ClamAV: clamd daemon + freshclam updater)", u.EnableAntivirus)
 	if err != nil {
 		return err
 	}
 	u.EnableAntivirus = antivirus
-	nix, err := askBool(reader, "Enable Nix", u.EnableNix)
+	nix, err := askBool(reader, "Enable Nix (Nix package manager for glibc apps: /nix subvolumes + daemon)", u.EnableNix)
 	if err != nil {
 		return err
 	}
 	u.EnableNix = nix
-	flat, askErr := askBool(reader, "Enable Flatpak (runtime + flathub remote)", u.EnableFlatpak)
+	flat, askErr := askBool(reader, "Enable Flatpak (Flatpak runtime + flathub remote; ready for app installs)", u.EnableFlatpak)
 	if askErr != nil {
 		return askErr
 	}
 	u.EnableFlatpak = flat
-	edgeRepos, err := askBool(reader, "Enable Edge Repositories (transaction-local, for extraPackagesEdge)", u.EnableEdgeRepos)
+	edgeRepos, err := askBool(reader, "Enable Edge Repositories (Alpine edge repo used transaction-local: required by extraPackagesEdge)", u.EnableEdgeRepos)
 	if err != nil {
 		return err
 	}
 	u.EnableEdgeRepos = edgeRepos
-	enableSwap, err := askBool(reader, "Enable Swap", u.EnableSwap)
+	enableSwap, err := askBool(reader, "Enable Swap (swapfile or LUKS swap partition per layout)", u.EnableSwap)
 	if err != nil {
 		return err
 	}
 	u.EnableSwap = enableSwap
-	zswap, err := askBool(reader, "Enable Zswap", u.EnableZswap)
+	zswap, err := askBool(reader, "Enable Zswap (compressed RAM swap cache; always on for server layouts)", u.EnableZswap)
 	if err != nil {
 		return err
 	}
@@ -311,14 +319,14 @@ func askAll(reader *bufio.Scanner, conf *config.Config, order ruleEnumOrder) err
 		return err
 	}
 	u.SwapSize = swapSize
-	podman, err := askBool(reader, "Enable Podman", u.EnablePodman)
+	podman, err := askBool(reader, "Enable Podman (rootless containers with Netavark nftables networking)", u.EnablePodman)
 	if err != nil {
 		return err
 	}
 	u.EnablePodman = podman
 
 	fmt.Println("\n--- Extra Packages ---")
-	extraPackages, err := askExtraPackages(reader, u.ExtraPackages, "Extra Packages (space separated)")
+	extraPackages, err := askExtraPackages(reader, u.ExtraPackages, "Extra Packages (space separated apk package names)")
 	if err != nil {
 		return err
 	}
@@ -355,7 +363,7 @@ func askAll(reader *bufio.Scanner, conf *config.Config, order ruleEnumOrder) err
 	// their deps). The rules baseModules + the selected videoDriver's
 	// modules are merged in automatically (logic.go) — the user adds only
 	// EXTRA modules here (empty = none).
-	modules, askErr := askExtraPackages(reader, u.Modules, "Extra Initramfs Modules (space separated, empty = rules defaults)")
+	modules, askErr := askExtraPackages(reader, u.Modules, "Extra Initramfs Modules (space separated; empty = none — base + video-driver modules are added automatically)")
 	if askErr != nil {
 		return askErr
 	}

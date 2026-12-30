@@ -35,9 +35,9 @@ variables:
   enableTPM: false
   firewall:
     enable: true                    # ADR-021: nftables host firewall (default true)
-    allowSsh: true                  # add TCP/22 accept when firewall enabled
+    allowSsh: false                 # add TCP/22 accept when firewall enabled (default false: SSH closed unless opted in)
   enableApparmor: true              # ADR-014/ADR-022: AppArmor baseline (default true)
-  enableCompleteSecurity: true      # ADR-014: auditd + AIDE + fail2ban + Tracee + lynis (default true)
+  enableCompleteSecurity: false     # ADR-014: auditd + AIDE + fail2ban + Tracee + lynis (default false — opt-in)
   enableHardening: false
   enableAntivirus: false            # ADR-014: ClamAV (clamd + freshclam + DB) — independent, default false
   enableNix: true
@@ -105,9 +105,9 @@ variables:
 | `enableSecureboot` | `bool` | Compile `feralos-secureboot` → `/opt/feralos/bin/feralos-secureboot`, enroll sbctl + sign UKI. Run manually on hardware (also printed by the end-of-installer guide), harness auto. |
 | `enableTPM` | `bool` | Compile `feralos-tpm` → `/opt/feralos/bin/feralos-tpm`, bind LUKS → TPM2 via clevis. Always passes swtpm to QEMU. |
 | `firewall.enable` | `bool` | Default `true`. nftables host firewall (ADR-021): Alpine `nftables` package + shipped `/etc/nftables.nft`; service `nftables` enabled on both inits through `internal_rules` packageLogic. No firewalld daemon and no iptables service. INDEPENDENT of the security toggles. |
-| `firewall.allowSsh` | `bool` | Default `true`. Only with `firewall.enable`: installer writes `/etc/nftables.d/10-allow-ssh.nft` to allow TCP/22. `false` leaves Alpine’s default inbound-drop policy active (SSH blocked). |
+| `firewall.allowSsh` | `bool` | Default `false` (owner 2026-12-30: SSH closed unless opted in). Only with `firewall.enable`: `true` writes `/etc/nftables.d/10-allow-ssh.nft` to allow TCP/22; `false` leaves Alpine’s default inbound-drop policy active (SSH blocked). |
 | `enableApparmor` | `bool` | Default `true`. AppArmor baseline (ADR-014; renamed from `enableBaseSecurity`, ADR-022): the AppArmor stack (`apparmor-config`) + the LSM cmdline fragment (`40-apparmor.conf`, `apparmor=1 security=apparmor`). INDEPENDENT of the other two security toggles. |
-| `enableCompleteSecurity` | `bool` | Default `true`. Enterprise observability stack (ADR-014): auditd, AIDE (+ baseline at step 18), fail2ban, Tracee (~500MB RAM idle), lynis — all via `complete-security-config`. Heavy → set `false` for low-RAM targets. INDEPENDENT. |
+| `enableCompleteSecurity` | `bool` | Default `false` (owner 2026-12-30: opt-in). Enterprise observability stack (ADR-014): auditd, AIDE (+ baseline at step 18), fail2ban, Tracee (~500MB RAM idle), lynis — all via `complete-security-config`. Heavy → enable only if wanted. INDEPENDENT. |
 | `enableHardening` | `bool` | Static kernel hardening + posture (ADR-014): sysctls 93-99, module blacklist, `50-hardening.conf`, umask, `set-permissions` (boot). NO monitoring tools, NO AppArmor (that is `enableApparmor`), NO ClamAV (that is `enableAntivirus` — owner 2026-12-27 split). Includes `enableDebug` false path. |
 | `enableAntivirus` | `bool` | Default `false`. ClamAV antivirus stack (ADR-014 amendment 2026-12-27): Alpine `clamav` meta package (pulls `clamav-daemon` + `clamav-scanner` + `freshclam` + `clamdscan`/libs) via `clamav-config`, static `clamd.conf`/`freshclam.conf` + `/etc/clamav/certs`; services `clamd` + `freshclam` enabled on both inits (dinit units auto-installed from the `-openrc` subpackages). INDEPENDENT of `enableHardening` — no layering; config needs no installer writes (package-shipped). |
 | `enableZswap` | `bool` | Zswap compressed swap, `vm.min_free_kbytes` 1% RAM. Server always, others toggle. |

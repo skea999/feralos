@@ -4,10 +4,10 @@
 
 ## Variables (ADR-014 — the 2026-11-22 split)
 
-Four INDEPENDENT toggles (defaults: `enableApparmor: true`,
-`enableCompleteSecurity: true`, `enableHardening: false`,
-`enableAntivirus: false`; no layering — they do not imply each other;
-antivirus split from hardening per owner 2026-12-27):
+Four INDEPENDENT toggles (defaults, owner 2026-12-30: `enableApparmor: true`,
+`enableCompleteSecurity: false` (opt-in — was true until 2026-12-30),
+`enableHardening: false`, `enableAntivirus: false`; no layering — they do not
+imply each other; antivirus split from hardening per owner 2026-12-27):
 
 | Variable | Package | What rides it |
 |---|---|---|

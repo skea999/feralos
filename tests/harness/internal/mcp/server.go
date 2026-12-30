@@ -185,16 +185,16 @@ func (server *Server) handleToolCall(ctx context.Context, req *request) *respons
 			EnableKVM:       boolArg(params.Arguments, "enableKvm", true),
 			EnableTPM:       boolArg(params.Arguments, "enableTpm", false),
 			// Issue #11: the install tool offered NO way to ask for the
-			// security stack — writeHarnessVariables then wrote all three
-			// switches false and the install shipped without it, while the
-			// documented default (ADR-014) = base on, complete on.
-			// Defaults = the documented default; an explicit false wins.
+			// security stack. Defaults = the template defaults (owner
+			// 2026-12-30: apparmor on, complete off — opt-in, hardening off,
+			// antivirus off, firewall on, allowSsh off — SSH closed unless
+			// opted in); an explicit value always wins.
 			EnableApparmor:         boolArg(params.Arguments, "enableApparmor", true),
-			EnableCompleteSecurity: boolArg(params.Arguments, "enableCompleteSecurity", true),
+			EnableCompleteSecurity: boolArg(params.Arguments, "enableCompleteSecurity", false),
 			EnableHardening:        boolArg(params.Arguments, "enableHardening", false),
 			EnableAntivirus:        boolArg(params.Arguments, "enableAntivirus", false),
 			FirewallEnable:         boolArg(params.Arguments, "firewallEnable", true),
-			FirewallAllowSsh:       boolArg(params.Arguments, "firewallAllowSsh", true),
+			FirewallAllowSsh:       boolArg(params.Arguments, "firewallAllowSsh", false),
 			DNSEncrypted:           boolArg(params.Arguments, "dnsEncrypted", true),
 			DNSNameservers:         splitCSV(stringArg(params.Arguments, "dnsNameservers", "")),
 			DiskSize:               stringArg(params.Arguments, "diskSize", "32G"),
