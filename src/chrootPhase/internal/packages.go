@@ -171,7 +171,10 @@ func applyInstallCouplings(chroot string, conf *config.Config) error {
 }
 
 // SetupPackages installs all required packages inside the chroot.
-func SetupPackages(conf *config.Config) error {
+// SetupPackages installs the package set. firmwarePkgs = the list returned
+// by DetectFirmwarePackages (chrootPhase step 0c — the standalone firmware
+// tool already ran, execution separated from its build).
+func SetupPackages(conf *config.Config, firmwarePkgs []string) error {
 	shell.SetCaller("packages")
 	chroot := conf.Internal.ChrootDir
 	u := conf.User
@@ -223,7 +226,6 @@ func SetupPackages(conf *config.Config) error {
 		allPkgs = append(allPkgs, microcodeByCPU["intel"].Package)
 	}
 
-	firmwarePkgs := detectFirmwareViaTool(chroot)
 	allPkgs = append(allPkgs, firmwarePkgs...)
 
 	// Nix packages (owned by features/nix.go — auto-enables if rules request nixPackages)

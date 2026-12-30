@@ -28,17 +28,22 @@ func Run(conf *config.Config) error {
 		return fmt.Errorf("failed to write resolv.conf: %w", err)
 	}
 
-	// 0b. Ship the standalone firmware tool (/opt/feralos/bin/feralos-firmware)
-	// BEFORE package setup: SetupPackages runs it inside the chroot (--list)
-	// to pick the minimal firmware packages (owner directive 2026-12-30).
-	// Always shipped, no feature flag; the user can re-run it later when
-	// adding hardware.
+	// 0b. Firmware tool — BUILD ONLY: compile the standalone
+	// /opt/feralos/bin/feralos-firmware into the target + chmod (owner
+	// directive 2026-12-30: build and execution are SEPARATE steps, the
+	// execution happens after the chmod). Always, no feature flag.
 	if err := firstboot.SetupFirmware(conf); err != nil {
 		return fmt.Errorf("firmware tool setup failed: %w", err)
 	}
 
+	// 0c. Firmware tool — EXECUTION: run the built binary inside the chroot
+	// (--list) AFTER the chmod; the output = minimal firmware packages for
+	// this hardware, consumed by SetupPackages (logged CMD, tolerant:
+	// failure/empty → linux-firmware-none).
+	firmwarePkgs := internal.DetectFirmwarePackages(chroot)
+
 	// 1. Install packages (apk add)
-	if err := internal.SetupPackages(conf); err != nil {
+	if err := internal.SetupPackages(conf, firmwarePkgs); err != nil {
 		return fmt.Errorf("package installation failed: %w", err)
 	}
 

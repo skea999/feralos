@@ -19,11 +19,14 @@ Not a firstBoot program: the installer both compiles it early AND runs it
 during `chrootPhase`:
 
 1. `chrootPhase.Run()` step 0b calls `firstboot.SetupFirmware(conf)` —
-   `buildBinary(conf, "firmware", "./firmware/")`, unconditional (no flag).
-2. `internal.SetupPackages` runs `/opt/feralos/bin/feralos-firmware --list`
-   INSIDE the chroot (`firmware_tool.go`), parses one package per line and
-   appends them to the apk list; failure/empty → `linux-firmware-none`
-   (same tolerant fallback as the old in-process detector).
+   `buildBinary(conf, "firmware", "./firmware/")` + chmod, unconditional (no
+   flag). BUILD ONLY.
+2. Step 0c (`internal.DetectFirmwarePackages(chroot)`, `firmware_tool.go`)
+   runs `/opt/feralos/bin/feralos-firmware --list` INSIDE the chroot AFTER
+   the chmod — a separate logged step (`shell.ExecuteCmdWithAllowFail`).
+   Its stdout = one package per line; failure/empty → `linux-firmware-none`
+   (same tolerant fallback as the old in-process detector). The list is
+   passed into `internal.SetupPackages(conf, firmwarePkgs)`.
 3. On the live system, when hardware is added later, the user runs
    `/opt/feralos/bin/feralos-firmware` (root): it re-detects the active
    modules' firmware (`/sys` + `modinfo` + `apk search linux-firmware-*`,

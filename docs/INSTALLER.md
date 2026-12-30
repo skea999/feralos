@@ -95,8 +95,9 @@ main.go (installer entry, no host deps)
 
 | Step | Call | What |
 |------|------|------|
-| 0b | `firstboot.SetupFirmware` | Always ships standalone `/opt/feralos/bin/feralos-firmware` (built before package detection; owner 2026-12-30) |
-| 1 | `internal.SetupPackages` | All packages: base, rules-driven, features, DE; firmware packages via `feralos-firmware --list` (run in chroot) |
+| 0b | `firstboot.SetupFirmware` | Always ships standalone `/opt/feralos/bin/feralos-firmware` — BUILD + chmod only (owner 2026-12-30) |
+| 0c | `internal.DetectFirmwarePackages` | EXECUTION (after chmod): runs `feralos-firmware --list` in the chroot (logged); logs on stderr, packages on stdout; failure → `linux-firmware-none` |
+| 1 | `internal.SetupPackages` | All packages: base, rules-driven, features, DE + the firmware packages from step 0c |
 | 2 | `internal.SetupLogging` | vector + klogd setup |
 | 2b | `features.SetupApparmor` + `features.SetupCompleteSecurity` | ADR-014 security variables |
 | 2c | `features.SetupFirewall` | nftables firewall + optional SSH exception (ADR-021) |
