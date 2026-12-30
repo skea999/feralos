@@ -791,7 +791,7 @@ providePackages: []
 # Base modules always loaded via modules_force_load in booster
 # These are kernel modules without specific packages (hardware drivers, kernel features)
 # virtio* needed for QEMU target (virtio-net-pci, virtio-blk-pci)
-baseModules: 
+baseModules:
   - "ahci"
   - "btrfs"
   - "dm_crypt"
