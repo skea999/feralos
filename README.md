@@ -297,9 +297,9 @@ All other related projects:
 - [ursine](https://github.com/skea999/ursine) — FeralOS control center (packages, services, users, disks, theming, network)
 - [log-notify](https://github.com/skea999/log-notify) — watches logs and sends desktop notifications (firewall, auth, ...)
 - [assemble-cmdline](https://github.com/skea999/assemble-cmdline) — kernel cmdline fragment assembler (UKI rebuild trigger)
-- [dms-window-buttons](https://github.com/skea999/dms-window-buttons) — window button widgets for the DMS shell
-- [dux-window-buttons](https://github.com/skea999/dux-window-buttons) — window button widgets for the DUX shell
-- [feralos-assistant](https://github.com/gsalucci/feralos-assistant) — local AI assistant trained to modify FeralOS settings
+- [dms-window-buttons](https://github.com/skea999/dms-window-buttons) — window button widgets for the DMS shell (also packaged for DUX as `dux-window-buttons`)
+- [iced-headerbar](https://github.com/skea999/iced-headerbar) — reusable client-side iced header bar and pure GTK4 appearance reader (used by the FeralOS GUI tools)
+- [feralos-assistant](https://github.com/gsalucci/feralos-assistant) — local AI assistant trained to modify FeralOS settings (Rust)
 
 Two distinct goals — don't confuse them:
 
