@@ -1001,7 +1001,17 @@ checks:
         test -f /lib/dinit.d/org.freedesktop.Accounts || { echo "FAIL: Accounts dinit unit missing"; fail=1; }
       fi
       test -d /var/log/regreet && [ "$(stat -c %U /var/log/regreet)" = "greeter" ] || { echo "FAIL: /var/log/regreet not owned by greeter"; fail=1; }
-      [ $fail -eq 0 ] && echo 'greeter AccountsService present (greetd-config depends), activation wired, regreet log dir owned by greeter'
+      # LIVE probe = the exact service regreet needs: as the greeter user,
+      # query org.freedesktop.Accounts on the system bus (dbus activation →
+      # daemon answers ListCachedUsers). This is what panicked before
+      # ("Couldn't read available users and sessions: ServiceUnknown").
+      ok=0
+      for i in $(seq 1 20); do
+        if su -s /bin/sh greeter -c 'dbus-send --system --print-reply --dest=org.freedesktop.Accounts /org/freedesktop/Accounts org.freedesktop.Accounts.ListCachedUsers' >/dev/null 2>&1 && pgrep -x accounts-daemon >/dev/null 2>&1; then ok=1; break; fi
+        sleep 1
+      done
+      [ "$ok" = 1 ] || { echo "FAIL: greeter cannot query org.freedesktop.Accounts / accounts-daemon not running (regreet would panic)"; fail=1; }
+      [ $fail -eq 0 ] && echo 'greeter AccountsService present (greetd-config depends), live greeter query OK, activation wired, regreet log dir owned by greeter'
       exit $fail
 
   # power_polkit_rule: the wheel login1 rule (written by the installer
