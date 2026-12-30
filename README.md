@@ -14,6 +14,7 @@ FeralOS is the only distribution out there that:
 - Focuses on memory-safe software and replaces as much software as possible with memory-safe alternatives.
 - Has a basically dependency-free installation, so you can uninstall whatever you want.
 - Is really fast.
+- Shows a full update indicator in the bar: you always see the available updates (count of upgradable APK packages; one click runs the full updater across apk, Flatpak and Nix) without annoying notifications.
 - Has more software and integrates things better than a mainstream distribution.
 - Is really secure (see below), and notifies you when something happens.
 - Has the best installer out there, easy to modify or integrate; it supports unattended installs to ship the same installation everywhere, and it is a TUI installer, so you get a nice, user-friendly installer that works everywhere.
@@ -94,7 +95,7 @@ sudo bash setup.sh -config variables.yaml
 
 ### Actually Secure, Not Just Claiming
 
-Every distribution claims security. FeralOS is usable and more secure than most distributions out there: memory-safe replacements for everything that has one, hardening, AppArmor, nftables firewall, encrypted DNS, enterprise security, musl, dinit, supervised services with deliberate restart semantics, a D-Bus policy where every activation starts a supervised unit, signed UKI + LUKS2 + Secure Boot tooling + TPM, btrfs with btrbk for snapshot and restore, EFI backup on update, and disk layouts with RAID1 and 2 mirrored EFI partitions.
+Every distribution claims security. FeralOS is usable and more secure than most distributions out there: memory-safe replacements for everything that has one, hardening, AppArmor, nftables firewall, encrypted DNS, enterprise security, musl, dinit, supervised services with deliberate restart semantics, a D-Bus policy where every activation starts a supervised unit, signed UKI + LUKS2 + Secure Boot tooling + TPM, btrfs with btrbk for snapshot and restore, EFI backup on update, and disk layouts with RAID1 and 2 mirrored EFI partitions, full update indicator so you can see updates everytime without boring notifications.
 
 The security stack, by component:
 - **AppArmor** — Linux Security Module MAC baseline: profiles confine applications, with the `apparmor` service enabled at boot and the AppArmor user-namespace policy (`kernel.unprivileged_userns_apparmor_policy=1`).
@@ -109,7 +110,13 @@ The security stack, by component:
 - **Kernel hardening** — static sysctls (93–99), module blacklist, umask, `set-permissions` at boot (`enableHardening`).
 - **Flatpak + bubblewrap** — sandboxed user applications; **Nix** for glibc software without polluting the base system.
 - **D-Bus supervision** (`feralos-dbus-audit` + `feralos-dbus-activate`) — every D-Bus activation starts a dinit-supervised unit; the audit verifies coverage at install.
-- **Signed UKI + Secure Boot + TPM2** — `sbctl` enrollment/signing, LUKS2 full-disk encryption, TPM auto-unlock via clevis; **btrbk** snapshots for backup/restore.
+- **Signed UKI + Secure Boot + TPM2** — `sbctl` enrollment/signing, LUKS2 full-disk encryption, TPM auto-unlock via clevis.
+- **`feralos-firmware`** — always shipped at `/opt/feralos/bin/feralos-firmware`: detects the hardware actually present and installs only the needed `linux-firmware-*` packages (re-run it when you add hardware).
+- **booster** — initramfs generator that force-loads only the kernel modules the detected hardware needs (instead of mkinitfs loading a broad set): fewer modules loaded = smaller attack surface and faster boot.
+- **Btrfs + btrbk** — snapshots for data safety and restore.
+- **EFI backup on update** — the EFI partition (signed UKI) is backed up automatically on every kernel/UKI update (apk hook).
+- **EFI mirror on 2-disk layouts** — both disks carry an EFI partition; the ESP is mirrored across them so a disk failure leaves a bootable system.
+- **Btrfs RAID1** — automatic self-healing of corrupted data: scrub repairs from the good mirror copy incrementally, without rebuilding the whole data set from scratch.
 
 ### Fast You Can Feel
 
@@ -183,7 +190,7 @@ FeralOS inherits Alpine's musl libc — smaller, simpler, more auditable than gl
 FeralOS is not immutable — the system is fully modifiable. However, it's designed around a recommended approach: core system components are installed via apk to benefit from musl's security and Alpine's minimal design, while everything else can be installed via Nix (most software, no isolation) or Flatpak for proprietary software and isolation. This gives us the best of both worlds: a hardened, musl-based core with full glibc compatibility for user applications through Nix or Flatpak.
 
 ### Own Software
-We ship **Ursine**, which will be a webmin replacement with a desktop GUI; **feralos-assistant**, a local lightweight AI assistant trained to modify what you want in the distribution with the possibility to insert external API keys; **desktop-settings**, to personalize the desktop; **log-notify**, to notify you when something happens; **feralos-dbus-audit**, to show which D-Bus APIs use dinit supervision; **feralos-firmware**, a tool that detects and installs only the needed firmware; an **ashell Dock** for showing open applications; and some other minor software to guarantee that everything works with the most correct configuration possible.
+We ship **Ursine**, which will be a webmin replacement with a desktop GUI; **feralos-assistant**, a local lightweight AI assistant trained to modify what you want in the distribution with the possibility to insert external API keys; **desktop-settings**, to personalize the desktop; **log-notify**, to notify you when something happens; **feralos-dbus-audit**, to show which D-Bus APIs use dinit supervision; **feralos-firmware**, a tool that detects and installs only the needed firmware; **feralos-update**, the full updater (apk → Flatpak → Nix) behind the bar's update counter; an **ashell Dock** for showing open applications; and some other minor software to guarantee that everything works with the most correct configuration possible.
 
 ## Use Cases
 
