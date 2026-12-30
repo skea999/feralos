@@ -648,7 +648,10 @@ checks:
       fi
       got=$(grep '^nameserver ' /etc/resolv.conf | awk '{print $2}' | tr '\n' ' ' | sed 's/ $//')
       [ "$got" = "{{dns_nameservers}}" ] || { echo "FAIL: resolv.conf nameservers = '$got', want '{{dns_nameservers}}'"; fail=1; }
-      [ $fail -eq 0 ] && echo 'plain DNS OK (resolv.conf nameservers match variables, no dnscrypt)'
+      # live query through the SYSTEM resolver (the configured nameservers):
+      # proves the configured plain DNS actually resolves, not just file shape
+      nslookup example.com >/dev/null 2>&1 || { echo "FAIL: DNS resolution via configured nameservers failed"; fail=1; }
+      [ $fail -eq 0 ] && echo 'plain DNS OK (resolv.conf nameservers match variables, no dnscrypt, resolution works)'
       exit $fail
 
   # nm_dns_off (ADR-023): when NetworkManager is present (desktop), the
