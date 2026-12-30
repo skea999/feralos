@@ -46,6 +46,14 @@ is ignored.
   line, and writes the NetworkManager drop-in when NM is present.
 - `chrootPhase` step 9b runs `features.SetupDNS` right AFTER
   `desktops.Setup` (last writer of `resolv.conf`).
+- DHCP clients neutralized by `SetupDNS` in BOTH modes:
+  - `/etc/udhcpc/udhcpc.conf` → `RESOLV_CONF=no` (busybox default.script
+    sources it; without this ifupdown-ng udhcpc overwrote `resolv.conf`
+    with the DHCP DNS at every boot/renew — proven by harness run
+    `2026-12-30T01-16-39Z`: `10.0.2.3` came back after install);
+  - `/etc/NetworkManager/conf.d/99-feralos-dns.conf` → `[main] dns=none` +
+    `rc-manager=unmanaged` when NetworkManager is present (detected via
+    `/etc/NetworkManager` dir — Alpine ships NO `NetworkManager.conf`).
 - `internal_rules.yaml` `resolvNameservers` = INSTALL-TIME chroot bootstrap
   only (chroot_phase.go step 0 for apk) — not the shipped system config.
 - Wizard (`createConfig`): prompts encrypted DNS; asks nameservers only
@@ -54,8 +62,9 @@ is ignored.
 ## NetworkManager (desktop)
 
 NM rewrites `/etc/resolv.conf` on DHCP renewals when `dns=default`. The
-installer detects NM (`/etc/NetworkManager/NetworkManager.conf` in the
-chroot) and writes `/etc/NetworkManager/conf.d/99-feralos-dns.conf`:
+installer detects NM (`/etc/NetworkManager` dir in the chroot — Alpine has
+no `NetworkManager.conf`, config lives in `conf.d/10-manage.conf`) and
+writes `/etc/NetworkManager/conf.d/99-feralos-dns.conf`:
 ```
 [main]
 dns=none

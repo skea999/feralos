@@ -657,12 +657,17 @@ checks:
   - name: nm_dns_off
     cmd: |
       fail=0
-      if [ -f /etc/NetworkManager/NetworkManager.conf ]; then
+      # NM present = the config DIR exists (Alpine has no NetworkManager.conf;
+      # its config lives in conf.d/10-manage.conf).
+      if [ -d /etc/NetworkManager ]; then
         test -f /etc/NetworkManager/conf.d/99-feralos-dns.conf || { echo "FAIL: NM DNS drop-in missing"; fail=1; }
         grep -q '^dns=none$' /etc/NetworkManager/conf.d/99-feralos-dns.conf 2>/dev/null || { echo "FAIL: NM drop-in missing dns=none"; fail=1; }
         grep -q '^rc-manager=unmanaged$' /etc/NetworkManager/conf.d/99-feralos-dns.conf 2>/dev/null || { echo "FAIL: NM drop-in missing rc-manager=unmanaged"; fail=1; }
       fi
-      [ $fail -eq 0 ] && echo 'NetworkManager DNS management disabled by drop-in (or NM absent)'
+      # udhcpc must never rewrite resolv.conf (busybox default.script sources
+      # /etc/udhcpc/udhcpc.conf; RESOLV_CONF=no disables it).
+      grep -q '^RESOLV_CONF=no$' /etc/udhcpc/udhcpc.conf 2>/dev/null || { echo "FAIL: udhcpc.conf RESOLV_CONF=no missing"; fail=1; }
+      [ $fail -eq 0 ] && echo 'DHCP/NM do not manage resolv.conf (NM drop-in if NM present + udhcpc RESOLV_CONF=no)'
       exit $fail
 
   # firewall SSH exception (ADR-021 — firewall.allowSsh): the installer

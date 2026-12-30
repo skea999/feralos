@@ -47,13 +47,13 @@ memory-safe implementation.
 3. **encrypted: false → plain** `/etc/resolv.conf` with a `nameserver`
    line per configured address; no dnscrypt-proxy.
 
-4. **NetworkManager neutralized when present** (desktop installs only; NM
-   is detected by `/etc/NetworkManager/NetworkManager.conf` in the
-   chroot): the installer writes
-   `/etc/NetworkManager/conf.d/99-feralos-dns.conf` with `[main] dns=none`
-   + `rc-manager=unmanaged`, in BOTH modes — NM never rewrites
-   `resolv.conf`. NM itself has no DoT/DoH client (only delegates to
-   systemd-resolved, absent on Alpine).
+4. **DHCP/NM neutralized** in BOTH modes: the installer writes
+   `/etc/udhcpc/udhcpc.conf` with `RESOLV_CONF=no` (ifupdown-ng udhcpc
+   must not rewrite `resolv.conf`), and when NetworkManager is present
+   (desktop; detected by the `/etc/NetworkManager` dir — Alpine ships no
+   `NetworkManager.conf`) writes `/etc/NetworkManager/conf.d/99-feralos-dns.conf`
+   with `[main] dns=none` + `rc-manager=unmanaged`. NM itself has no
+   DoT/DoH client (only delegates to systemd-resolved, absent on Alpine).
 
 5. **Owner file** `src/chrootPhase/features/dns.go` (`DNSPackages` /
    `SetupDNS`), called from `packages.go` (+ rules reapply) and
