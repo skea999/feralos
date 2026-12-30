@@ -4,9 +4,20 @@
 # FeralOS
 </div>
 
-**Experimental Linux distribution based on Alpine Linux.**
+**Beta Linux distribution based on Alpine Linux.**
 
 FeralOS is not another clone. It's a different approach: take Alpine's solid foundation (musl, apk) and rebuild the userland with memory-safe alternatives. The init system is Dinit instead of OpenRC, with the ability to choose between both. The goal is a secure, modern distribution that's actually good for desktop use — something Alpine has always struggled with.
+
+# Why choose FeralOS
+FeralOS is the only distribution out there that:
+- Uses Dinit as its init system without a rolling release schedule.
+- Focuses on memory-safe software and replaces as much software as possible with memory-safe alternatives.
+- Has a basically dependency-free installation, so you can uninstall whatever you want.
+- Is really fast.
+- Has more software and integrates things better than a mainstream distribution.
+- Is really secure (see below), and notifies you when something happens.
+- Has the best installer out there, easy to modify or integrate; it supports unattended installs to ship the same installation everywhere, and it is a TUI installer, so you get a nice, user-friendly installer that works everywhere.
+- Is tested using AI with its own containerized QEMU that boots a live disk, installs the system like you would in real life, runs a lot of tests, and has multiple MCP servers to make AI-driven testing possible.
 
 ## Getting Started
 
@@ -33,7 +44,32 @@ The script will automatically clone the repository, build the installer, and run
 ```bash
 # Interactive (asks for configuration)
 sudo bash setup.sh
+```
+Now wait until the generator starts asking you all the information needed to install FeralOS:
+![alt text](docs/screenshots/generateConfig.png)
 
+The default configuration will serve most users, but there are a lot of options:
+
+```yaml
+enableDinit: true              # installs FeralOS with dinit, as it is meant to be; you still have the OpenRC fallback by deleting init= from the cmdline and regenerating the initramfs
+diskLayout: "btrfsStandard"    # btrfsStandard: btrfs with full-disk encryption (no bootloader — we use UKI, and you can enable Secure Boot for more security); btrfsStandardServer: RAID1 with full-disk encryption; btrfsRaid0: RAID0 with full-disk encryption; btrfsUnencrypted: btrfs without encryption
+desktopEnvironment: "niriAshell" # flagship: installs more than a normal distribution with a full desktop environment, configured so you can also forget about your keyboard. Other options: none (no desktop); kde and cosmic (basic packages only — you configure everything yourself); niri (DUX shell — basically complete, configuration is minimal and you can live without touching anything); niriWayle (the first choice, but in the end we chose ashell, so it doesn't work out of the box and will probably be abandoned if no maintainer steps in)
+videoDriver: "virtio"          # defaults to virtio; change it according to your hardware. Note: nvidia drivers are nouveau drivers, but they have NVK so they are usable. Options: none, amdgpu, nvidia, intel, virtio
+dns:
+  encrypted: true              # uses dnscrypt-proxy with the default Alpine configuration. Note: for DHCP you must configure plain DNS, or configure dnscrypt-proxy manually or with ursine, since NetworkManager can't manage it directly
+enableTPM: true                # automatically unlocks LUKS with a key in the TPM
+firewall:
+  enable: true                 # nftables firewall (standard Alpine ruleset)
+  allowSsh: false              # allow SSH (TCP/22) — default false: SSH is closed unless opted in
+enableCompleteSecurity: false  # enterprise security packages (auditd, AIDE, fail2ban, Tracee, lynis) — consumes a lot of RAM; default false (opt-in)
+enableAntivirus: false         # ClamAV
+enableEdgeRepos: false         # leave it false: apk v3 has a bug and you can't mix tagged repositories anymore
+enableSwap: true               # enables a swapfile with one disk, or creates 2 encrypted swap partitions with the same priority (like a RAID0 for swap) with 2 disks (btrfsStandardServer, btrfsRaid0)
+```
+
+There are a lot more options that are self-explanatory; these are the ones you must know if you want to modify the default configuration. Otherwise you only need to change the video driver, input your user password, and pick your disk (see `fdisk -l`).
+
+```bash
 # Non-interactive (use existing config)
 sudo bash setup.sh -config variables.yaml
 ```
@@ -58,19 +94,36 @@ sudo bash setup.sh -config variables.yaml
 
 ### Actually Secure, Not Just Claiming
 
-Every distribution claims security. FeralOS enforces it by construction: memory-safe replacements for the most attack-exposed components, hardening by default, supervised services with deliberate restart semantics, a D-Bus policy where every activation starts a supervised unit, signed UKI + LUKS2 + Secure Boot tooling. Two things are still **open TODOs** and tracked as such (never claimed as done): formal **security-standards conformance** and **enterprise observability out of the box**.
+Every distribution claims security. FeralOS is usable and more secure than most distributions out there: memory-safe replacements for everything that has one, hardening, AppArmor, nftables firewall, encrypted DNS, enterprise security, musl, dinit, supervised services with deliberate restart semantics, a D-Bus policy where every activation starts a supervised unit, signed UKI + LUKS2 + Secure Boot tooling + TPM, btrfs with btrbk for snapshot and restore, EFI backup on update, and disk layouts with RAID1 and 2 mirrored EFI partitions.
+
+The security stack, by component:
+- **AppArmor** — Linux Security Module MAC baseline: profiles confine applications, with the `apparmor` service enabled at boot and the AppArmor user-namespace policy (`kernel.unprivileged_userns_apparmor_policy=1`).
+- **nftables** — the host firewall: standard Alpine `/etc/nftables.nft` inbound-deny ruleset, optional SSH exception, blocked packets logged (`fw-drop`/`fw-invalid`) and routed to `/var/log/firewall.log` → `log-notify` sends a desktop notification.
+- **dnscrypt-proxy** — encrypted DNS: DNS-over-HTTPS / DNSCrypt stub on `127.0.0.1:53`; `resolv.conf` points only at loopback (fail-closed). Plain nameservers remain selectable per install (`dns.encrypted: false`).
+- **ClamAV** (`clamd` + `freshclam`) — antivirus daemon and signature updater, optional (`enableAntivirus`).
+- **auditd** — kernel audit trail with a static ruleset (sudo, ssh, ...) loaded and made immutable at boot, optional (`enableCompleteSecurity`).
+- **AIDE** — file integrity database: baseline generated at install, daily cron check, optional (`enableCompleteSecurity`).
+- **fail2ban** — brute-force protection: nftables ban action, watches `/var/log/auth.log` (sshd jail), optional (`enableCompleteSecurity`).
+- **Tracee** — eBPF runtime security detection (events to `/var/log/dinit/tracee.log`), optional (`enableCompleteSecurity`).
+- **lynis** — system hardening audit tool, optional (`enableCompleteSecurity`).
+- **Kernel hardening** — static sysctls (93–99), module blacklist, umask, `set-permissions` at boot (`enableHardening`).
+- **Flatpak + bubblewrap** — sandboxed user applications; **Nix** for glibc software without polluting the base system.
+- **D-Bus supervision** (`feralos-dbus-audit` + `feralos-dbus-activate`) — every D-Bus activation starts a dinit-supervised unit; the audit verifies coverage at install.
+- **Signed UKI + Secure Boot + TPM2** — `sbctl` enrollment/signing, LUKS2 full-disk encryption, TPM auto-unlock via clevis; **btrbk** snapshots for backup/restore.
 
 ### Fast You Can Feel
 
-Not kernel tuning, not FPS chasing — micro-gains are pointless work for minimal benefit. In FeralOS the **software is fast and never hangs**, and that is what the user feels: **dinit** boots the system in parallel with correct dependencies, **TPM auto-unlock** removes the password step even on full-disk encryption, **greetd + niri** start a real desktop in seconds on Rust foundations.
+Not kernel tuning, not FPS chasing — micro-gains are pointless work for minimal benefit. In FeralOS the **software is fast**, and that is what the user feels: no **bootloader** to slow you down (if you need it, you can choose where to boot with the BIOS), **UKI** and **booster** boot your system in an instant, **dinit** bootstraps the system in parallel with correct dependencies, **TPM auto-unlock** removes the password step even on full-disk encryption, **greetd + niri + ashell** start a real desktop in seconds, and **apk** is the fastest package manager out there.
+On a 2-disk setup we also have basically a RAID0 swap.
 
-### Minimal Core, Full System
+### Full System
 
-Base = Alpine repositories (audited, stripped packages). **apk guarantees the system keeps working forever** — no package-manager rot over the life of an install. Full desktop environments are deliberately not shipped: they take away control over what gets installed and bundle worse-than-best-of-breed software. FeralOS ships a coherent custom desktop (below) **plus the complete software set working out of the box** — remove anything you don't need, and the configuration keeps working if you ever re-add it. **Flatpak** (proprietary software) and **Nix** (the widest repository) close the coverage gap: nothing available for Linux is out of reach, without sacrificing the memory-safe musl core.
+Base = Alpine repositories (audited, maintained, stripped packages). **apk guarantees the system keeps working forever** — no package-manager rot over the life of an install. Full desktop environments are deliberately not shipped: they take away control over what gets installed and can bundle good software together with bad software you are forced to install, or you need to install a lot of extra dependencies just for one package. FeralOS ships a coherent custom desktop (niri + ashell) **plus the complete software set working out of the box**; software with a lot of dependencies is shipped with flatpak, and we also choose Flatpak for software that does basically nothing on your system so it is isolated with bubblewrap. The installer will install a lot of packages and it is meant to be like that; if you don't need or don't like something, just uninstall it and nothing will break. Most software is available here: we have apk and Alpine repositories, custom apk repositories for patching or for what Alpine doesn't have yet, Flatpak and Nix — you can basically install everything available for Linux.
+We also have what niri and ashell miss: ursine for system management, package management, adding users, etc., and desktop-settings to manage the desktop.
 
 ### Memory Safety First
 
-Traditional Linux distributions ship thousands of lines of C code in core utilities. C is the root cause of entire classes of vulnerabilities: buffer overflows, use-after-free, format string attacks. FeralOS replaces the most attack-exposed components with memory-safe alternatives written in Rust and Go.
+Traditional Linux distributions ship thousands of lines of C code in core utilities. C is the root cause of entire classes of vulnerabilities: buffer overflows, use-after-free, format string attacks. FeralOS replaces most software components with memory-safe alternatives written in Rust and Go.
 
 | Traditional (C) | FeralOS Alternative | Language |
 |-----------------|---------------------|----------|
@@ -91,7 +144,7 @@ Traditional Linux distributions ship thousands of lines of C code in core utilit
 | webmin/cockpit | ursine | Rust |
 | grub | signed UKI (sbctl) | — |
 
-This isn't about rewriting everything. It's about replacing the components that matter most for security and reliability. As the ecosystem grows, more programs will be replaced.
+This isn't about rewriting everything. It's about replacing the components already available. As the ecosystem grows, more programs will be replaced.
 
 #### niriAshell Desktop Stack
 
@@ -125,9 +178,12 @@ This philosophy applies across the stack: fewer things running, fewer things loa
 
 ### musl + Modern Tooling
 
-FeralOS inherits Alpine's musl libc — smaller, simpler, more auditable than glibc. Combined with memory-safe userland tools and modern components (booster for initramfs, signed UKI for Secure Boot, LUKS2 for encryption), the result is a system that's both lean and hardened.
+FeralOS inherits Alpine's musl libc — smaller, simpler, more auditable than glibc. Combined with memory-safe userland tools and modern components, the result is a system that's both lean and hardened.
 
-FeralOS is not immutable — the system is fully modifiable. However, it's designed around a recommended approach: core system components are installed via apk to benefit from musl's security and Alpine's minimal design, while everything else is installed via Nix. This gives us the best of both worlds: a hardened, musl-based core with full glibc compatibility for user applications through Nix.
+FeralOS is not immutable — the system is fully modifiable. However, it's designed around a recommended approach: core system components are installed via apk to benefit from musl's security and Alpine's minimal design, while everything else can be installed via Nix (most software, no isolation) or Flatpak for proprietary software and isolation. This gives us the best of both worlds: a hardened, musl-based core with full glibc compatibility for user applications through Nix or Flatpak.
+
+### Own Software
+We ship **Ursine**, which will be a webmin replacement with a desktop GUI; **feralos-assistant**, a local lightweight AI assistant trained to modify what you want in the distribution with the possibility to insert external API keys; **desktop-settings**, to personalize the desktop; **log-notify**, to notify you when something happens; **feralos-dbus-audit**, to show which D-Bus APIs use dinit supervision; **feralos-firmware**, a tool that detects and installs only the needed firmware; an **ashell Dock** for showing open applications; and some other minor software to guarantee that everything works with the most correct configuration possible.
 
 ## Use Cases
 
@@ -135,22 +191,21 @@ FeralOS is not immutable — the system is fully modifiable. However, it's desig
 
 FeralOS is designed to be a real desktop distribution. Alpine has always been server-focused, with poor support for desktop environments and daily use. FeralOS fixes this by:
 
-- Replacing coreutils with uutils (Rust, no more `ls` segfaults)
 - Using fish as default shell (Rust, modern, user-friendly)
 - Using micro as editor (Go, intuitive, fast)
 - Shipping **niriAshell** as the flagship desktop: niri compositor + Ashell bar, awww wallpaper, Veila lock screen, oo7 secrets — see below
 - Also installable for convenience: **niri** (DMS shell), **KDE Plasma**, **COSMIC**
-- Remote access via **wayvnc** (user dinit, loopback), firewall via firewalld
+- Remote access via **wayvnc** (user dinit, loopback), firewall via **nftables**
 
-**niriAshell is the flagship FeralOS experience.** Choose `desktopEnvironment: niriAshell` for the complete desktop: niri with the Ashell bar, awww wallpaper, Veila lock screen, Raffi launcher and oo7 secrets with automatic keyring unlock at login. It is the reference desktop — the harness runs it as the flagship fixture on every round (the 2026-12-05 flagship switch from niriWayle). **niriWayle** stays available and maintained as the previous flagship (Wayle shell with matugen dynamic theming); niri (DMS), KDE Plasma and COSMIC ship for user convenience and will never be as ready-to-use for every need as the flagship is.
+**niriAshell is the flagship FeralOS experience.** Choose `desktopEnvironment: niriAshell` for the complete desktop: niri with the Ashell bar, awww wallpaper, Veila lock screen, Raffi launcher and oo7 secrets with automatic keyring unlock at login. It is the reference desktop — the harness runs it as the flagship fixture on every round (the 2026-12-05 flagship switch from niriWayle). **niriWayle** stays available and unmaintained as the previous flagship (Wayle shell with matugen dynamic theming); niri (DMS), KDE Plasma and COSMIC ship for user convenience and will never be as ready-to-use for every need as the flagship is.
 
-The `btrfsStandard` layout is ideal for desktop machines: single disk, Btrfs with subvolumes, LUKS2 encryption, swapfile on dedicated subvolume.
+The `btrfsStandard` layout is ideal for desktop machines: single disk, Btrfs with subvolumes, LUKS2 encryption, swapfile on a dedicated subvolume.
 
 ### Virtual Machines
 
-For virtual machines, encryption is often unnecessary and adds overhead. The `btrfsStandardUnencrypted` layout provides the same Btrfs subvolume structure without LUKS2 encryption, making it ideal for VMs where the hypervisor handles security at the host level.
+For virtual machines, encryption is often unnecessary and adds overhead. The `btrfsUnencrypted` layout provides the same Btrfs subvolume structure without LUKS2 encryption, making it ideal for VMs where the hypervisor handles security at the host level.
 
-Layout: single virtual disk, Btrfs with subvolumes, no encryption, swapfile on dedicated subvolume.
+Layout: single virtual disk, Btrfs with subvolumes, no encryption, swapfile on a dedicated subvolume.
 
 ### Virtualization Host
 
@@ -158,7 +213,7 @@ FeralOS works as a KVM/QEMU hypervisor. The `btrfsStandardServer` layout provide
 
 - RAID1 for OS disks (redundancy)
 - Btrfs with subvolumes for snapshots
-- Incus pre-installed for container/VM management
+- Incus (to install) for container/VM management
 
 For production environments, we recommend a 6-disk configuration:
 
@@ -177,8 +232,9 @@ Stack: **k3s** + **LINSTOR/Pirateus** as distributed storage backend for **Incus
 - UEFI system (for Secure Boot)
 - Network connection (for package installation)
 
-### btrfsStandardUnencrypted (Virtual Machines)
+### btrfsUnencrypted (Virtual Machines)
 - 1 virtual disk, 8 GB minimum
+- UEFI system (for Secure Boot)
 - Network connection (for package installation)
 
 ### btrfsStandardServer (Virtualization Host)
@@ -193,28 +249,45 @@ Stack: **k3s** + **LINSTOR/Pirateus** as distributed storage backend for **Incus
 
 ## Project Status
 
-**Refined, actively developed.** The installer works and is harness-verified (up to 147 checks per fixture via the QEMU harness — all four desktop environments green; the flagship niriAshell fixture is the reference). Remaining: real-hardware validation and the open goals in `docs/intent/goals.md` (security-standards conformance + enterprise observability OOTB, Smart TV desktop, memory-safe aports builder, apk→Go port).
+**Refined, actively developed.** The installer works and is harness-verified (up to 180 checks per fixture via the QEMU harness — all four desktop environments green; the flagship niriAshell fixture is the reference). Remaining: open goals in `docs/intent/goals.md` (Smart TV desktop, new distribution with new package manager and new cport style bootstrap once we have more maintainers).
 
 ### Installer Status
 
 - **btrfsStandard**: Working
 - **btrfsStandardServer**: Working
 - **btrfsRaid0**: Working
-- **btrfsStandardUnencrypted**: Working
-- **Desktop environments**: **niriAshell** (flagship/recommended), niriWayle, niri, KDE Plasma, COSMIC — Working
+- **btrfsUnencrypted**: Working
+- **Desktop environments**: **niriAshell** (flagship/recommended), niriWayle (not fully working), niri, KDE Plasma, COSMIC — Working
 - **Secure Boot**: Working (signed UKI)
 - **TPM**: Working (automatic LUKS unlock via Clevis)
 - **Nix**: Working (package manager for software not in Alpine repos)
 - **Podman**: Working (containers)
 
-### FeralOS Package Repository
+### FeralOS Related Repositories
 
 [feralos-aports](https://github.com/skea999/feralos-aports) builds and publishes **signed APK packages** (abuild → GitHub Pages, CI-verified client installs).
 
+All other related projects:
+- [feralos](https://github.com/skea999/feralos) — this repository: installer, config generator, harness/selftest, docs
+- [feralos-aports](https://github.com/skea999/feralos-aports) — the APK package repository (all FeralOS packages, signed)
+- [feralos-dbus-audit](https://github.com/skea999/feralos-dbus-audit) — verifies every D-Bus activation target is covered by dinit supervision
+- [feralos-dbus-nix-resolve](https://github.com/skea999/feralos-dbus-nix-resolve) — D-Bus resolution helper for Nix-installed services
+- [ashell](https://github.com/skea999/ashell) — fork of the Ashell status bar with the FeralOS Dock module
+- [desktop-settings](https://github.com/skea999/desktop-settings) — FeralOS desktop personalization tool
+- [ursine](https://github.com/skea999/ursine) — FeralOS control center (packages, services, users, disks, theming, network)
+- [log-notify](https://github.com/skea999/log-notify) — watches logs and sends desktop notifications (firewall, auth, ...)
+- [assemble-cmdline](https://github.com/skea999/assemble-cmdline) — kernel cmdline fragment assembler (UKI rebuild trigger)
+- [dms-window-buttons](https://github.com/skea999/dms-window-buttons) — window button widgets for the DMS shell
+- [dux-window-buttons](https://github.com/skea999/dux-window-buttons) — window button widgets for the DUX shell
+- [feralos-assistant](https://github.com/gsalucci/feralos-assistant) — local AI assistant trained to modify FeralOS settings
+
 Two distinct goals — don't confuse them:
 
-1. **Today — delta repository (live)**: per rule 0 we use Alpine packages whenever they exist, so our repository hosts **only what Alpine is missing** or what needs FeralOS patches — today that is a large set: `dinit-chimera`, `turnstile`, the whole niri-family desktop stack (`niri-user-dinit`, `ashell`, `awww`, `wayle`, `veila`, `raffi`, `stasis`, `oo7`, `ursine`, `niri-base-config`…), the enterprise security ports (`tracee`, `aide`, `lynis`) and the config packages (ADR-013).
-2. **Future — full repository** (requires maintainers): a complete FeralOS-built package set that would replace the Alpine repositories entirely. **Not started** — rule 0 exists precisely because we are not there yet.
+1. **Today — delta repository (live)**: per rule 0 we use Alpine packages whenever they exist, so our repository hosts **only what Alpine is missing** or what needs FeralOS patches — today that is a large set: `dinit-chimera`, `turnstile`, the whole niri-family desktop stack (`niri-user-dinit`, `ashell`, `awww`, `wayle`, `veila`, `raffi`, `stasis`, `ursine`, `niri-base-config`…), the enterprise security ports (`tracee`, `aide`, `lynis`) and the config packages (ADR-013).
+2. **ISO** and installation with our own ISO.
+3. **Future**: we hope Alpine Linux will ship all the packages needed and we focus only on dinit and its services.
+4. **Long term goals** (requires maintainers): a complete FeralOS-built package set that would replace the Alpine repositories entirely. **Not started** — rule 0 exists precisely because we are not there yet.
+5. Own memory-safe and lightweight package manager, own cport memory-safe style bootstrap, fewer C dependencies.
 
 ### Dinit Init System — Available
 
@@ -222,7 +295,6 @@ Dinit replaces OpenRC when `enableDinit: true` (the configuration template defau
 
 We're looking for contributors, especially people interested in:
 - Testing on real hardware
-- Dinit boot testing
 
 ## Contributing
 
