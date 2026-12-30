@@ -734,6 +734,13 @@ packageLogic:
   # hardening-config (enableHardening).
   complete-security-config:
     services: {"auditd": "default", "fail2ban": "default", "tracee": "default"}
+  # DNS (ADR-023): encrypted DNS via dnscrypt-proxy (base package from
+  # Alpine, default config + OpenRC initd shipped by the package; the
+  # dinit unit comes from feralos-aports dnscrypt-proxy-dinit). Key = the
+  # installed package name (ApplyRule matches PackageLogic[pkg]); never a
+  # *-config key for this feature.
+  dnscrypt-proxy:
+    services: {"dnscrypt-proxy": "default"}
   apparmor-config:
     services: {"apparmor": "boot"}
   audit:

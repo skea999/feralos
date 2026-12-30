@@ -130,6 +130,13 @@ func Run(conf *config.Config) error {
 		return fmt.Errorf("desktop setup failed: %w", err)
 	}
 
+	// 9b. DNS (ADR-023): final resolv.conf (encrypted → 127.0.0.1, plain →
+	// dns.nameservers) + NetworkManager DNS-management drop-in when NM is
+	// installed. After desktops.Setup (last writer of resolv.conf).
+	if err := features.SetupDNS(conf); err != nil {
+		return fmt.Errorf("DNS setup failed: %w", err)
+	}
+
 	// 10. Setup zswap (server always enabled; other layouts toggleable)
 	if err := features.SetupZswapServer(conf); err != nil {
 		return fmt.Errorf("zswap server setup failed: %w", err)

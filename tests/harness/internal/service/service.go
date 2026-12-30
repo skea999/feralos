@@ -200,6 +200,9 @@ type RunConfig struct {
 	// Firewall nested block (ADR-021): Alpine nftables + optional SSH rule.
 	FirewallEnable   bool `json:"firewallEnable"`
 	FirewallAllowSsh bool `json:"firewallAllowSsh"`
+	// DNS nested block (ADR-023): encrypted dnscrypt-proxy vs plain nameservers.
+	DNSEncrypted   bool     `json:"dnsEncrypted"`
+	DNSNameservers []string `json:"dnsNameservers"`
 	// NIL = derive from EnableDebug at generation (debug = the alias table
 	// omitted, non-debug = included — the boot.go EnableDebug fallback).
 	AppendAllModaliases *bool `yaml:"appendAllModaliases"`
@@ -269,6 +272,10 @@ type VariablesYAML struct {
 			Enable   bool `yaml:"enable"`
 			AllowSsh bool `yaml:"allowSsh"`
 		} `yaml:"firewall"`
+		DNS struct {
+			Encrypted   bool     `yaml:"encrypted"`
+			Nameservers []string `yaml:"nameservers"`
+		} `yaml:"dns"`
 		EnableApparmor         bool     `yaml:"enableApparmor"`
 		EnableCompleteSecurity bool     `yaml:"enableCompleteSecurity"`
 		EnableHardening        bool     `yaml:"enableHardening"`
@@ -310,6 +317,9 @@ func LoadVariablesFile(cfg *RunConfig, filePath string) error {
 	// the host firewall + SSH rule; explicit values (including false) win.
 	vars.Variables.Firewall.Enable = true
 	vars.Variables.Firewall.AllowSsh = true
+	// DNS defaults ENCRYPTED too (ADR-023): absent `dns:` block keeps
+	// dnscrypt-proxy; explicit `dns: {encrypted: false}` wins.
+	vars.Variables.DNS.Encrypted = true
 	if err := yaml.Unmarshal(data, &vars); err != nil {
 		return fmt.Errorf("parse variables file: %w", err)
 	}
@@ -370,6 +380,9 @@ func LoadVariablesFile(cfg *RunConfig, filePath string) error {
 	// ADR-014 security variables
 	cfg.FirewallEnable = v.Firewall.Enable
 	cfg.FirewallAllowSsh = v.Firewall.AllowSsh
+	// ADR-023 dns nested block
+	cfg.DNSEncrypted = v.DNS.Encrypted
+	cfg.DNSNameservers = v.DNS.Nameservers
 	cfg.EnableApparmor = v.EnableApparmor
 	cfg.EnableCompleteSecurity = v.EnableCompleteSecurity
 	cfg.EnableHardening = v.EnableHardening
@@ -466,11 +479,14 @@ type VerifyConfig struct {
 	// ADR-021 firewall nested block
 	FirewallEnable   bool
 	FirewallAllowSsh bool
-	SwapSize         string
-	DiskLayout       string
-	NixPackages      []string
-	FlatpakPackages  []string
-	Timeout          time.Duration
+	// ADR-023 dns nested block
+	DNSEncrypted    bool
+	DNSNameservers  []string
+	SwapSize        string
+	DiskLayout      string
+	NixPackages     []string
+	FlatpakPackages []string
+	Timeout         time.Duration
 }
 
 type VerifyResult struct {
@@ -1600,6 +1616,8 @@ func (service *Service) bootAndVerifyTarget(ctx context.Context, cfg *RunConfig,
 		EnableAntivirus:        cfg.EnableAntivirus,
 		FirewallEnable:         cfg.FirewallEnable,
 		FirewallAllowSsh:       cfg.FirewallAllowSsh,
+		DNSEncrypted:           cfg.DNSEncrypted,
+		DNSNameservers:         cfg.DNSNameservers,
 		SwapSize:               cfg.SwapSize,
 		DiskLayout:             cfg.DiskLayout,
 		NixPackages:            cfg.NixPackages,
@@ -1703,6 +1721,8 @@ func (service *Service) Verify(ctx context.Context, cfg *VerifyConfig) (VerifyRe
 			cfg.EnableAntivirus = rc.EnableAntivirus
 			cfg.FirewallEnable = rc.FirewallEnable
 			cfg.FirewallAllowSsh = rc.FirewallAllowSsh
+			cfg.DNSEncrypted = rc.DNSEncrypted
+			cfg.DNSNameservers = rc.DNSNameservers
 			switchSource = "runDir " + cfg.RunDir
 		}
 	}
@@ -1906,6 +1926,8 @@ tail -5 /var/log/greetd-session.log 2>/dev/null | cut -c1-160
 					"enableHardening":        cfg.EnableHardening,
 					"firewallEnable":         cfg.FirewallEnable,
 					"firewallAllowSsh":       cfg.FirewallAllowSsh,
+					"dnsEncrypted":           cfg.DNSEncrypted,
+					"dnsNameservers":         cfg.DNSNameservers,
 					"enableAntivirus":        cfg.EnableAntivirus,
 					"enableFlatpak":          cfg.EnableFlatpak,
 					"enableNix":              cfg.EnableNix,
@@ -3511,6 +3533,19 @@ func writeHarnessVariables(cfg *RunConfig, keyPair guest.KeyPair, outputPath, al
 	content += "  firewall:\n"
 	content += "    enable: " + yn(cfg.FirewallEnable) + "\n"
 	content += "    allowSsh: " + yn(cfg.FirewallAllowSsh) + "\n"
+	// DNS nested block (ADR-023): encrypted dnscrypt-proxy vs plain
+	// nameservers (nameservers only meaningful when encrypted false).
+	content += "  dns:\n"
+	content += "    encrypted: " + yn(cfg.DNSEncrypted) + "\n"
+	nsList := "["
+	for i, ns := range cfg.DNSNameservers {
+		if i > 0 {
+			nsList += ", "
+		}
+		nsList += strconv.Quote(ns)
+	}
+	nsList += "]"
+	content += "    nameservers: " + nsList + "\n"
 
 	if err := os.WriteFile(outputPath, []byte(content), 0o600); err != nil {
 		return fmt.Errorf("write harness variables: %w", err)

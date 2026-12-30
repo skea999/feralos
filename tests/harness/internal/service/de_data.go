@@ -282,6 +282,11 @@ func dinitExpectedServices(cfg *VerifyConfig) []string {
 	if cfg.FirewallEnable {
 		expected = append(expected, "nftables")
 	}
+	// DNS (ADR-023): encrypted dns → dnscrypt-proxy service enabled
+	// (internal_rules packageLogic key dnscrypt-proxy).
+	if cfg.DNSEncrypted {
+		expected = append(expected, "dnscrypt-proxy")
+	}
 	return expected
 }
 
@@ -306,6 +311,10 @@ func openrcExpectedServices(cfg *VerifyConfig) []string {
 	// hardening/antivirus.
 	if cfg.FirewallEnable {
 		expected = append(expected, "nftables")
+	}
+	// DNS (ADR-023): encrypted dns → dnscrypt-proxy service enabled.
+	if cfg.DNSEncrypted {
+		expected = append(expected, "dnscrypt-proxy")
 	}
 	// swap service is conditional: only when swap exists (enableSwap for
 	// btrfsStandard/btrfsRaid0, always for btrfsStandardServer LUKS swap).

@@ -3,7 +3,6 @@ package config
 import (
 	"fmt"
 	"os"
-	"strings"
 
 	"gopkg.in/yaml.v3"
 )
@@ -14,6 +13,14 @@ import (
 type FirewallConfig struct {
 	Enable   bool `yaml:"enable"`
 	AllowSsh bool `yaml:"allowSsh"`
+}
+
+// DNSConfig — nested DNS block (ADR-023): encrypted (dnscrypt-proxy, DoH/
+// DNSCrypt on 127.0.0.1:53) vs plain resolv.conf with explicit nameservers.
+// nameservers is used ONLY when encrypted is false.
+type DNSConfig struct {
+	Encrypted   bool     `yaml:"encrypted"`
+	Nameservers []string `yaml:"nameservers"`
 }
 
 type Config struct {
@@ -62,6 +69,9 @@ type UserVariables struct {
 	// Firewall (ADR-021): nested block, not two enable* booleans —
 	// enable + per-service SSH exception belong to the same component.
 	Firewall FirewallConfig `yaml:"firewall"`
+	// DNS (ADR-023): nested block — encrypted (dnscrypt-proxy) default
+	// true; nameservers only when encrypted: false.
+	DNS DNSConfig `yaml:"dns"`
 	// Security variables (ADR-014 — the 2026-11-22 split of the former
 	// always-on security stack into independent toggles; 2026-12-27
 	// amendment adds antivirus):
@@ -100,13 +110,6 @@ type UserVariables struct {
 
 	// Network
 	DefaultNetworkInterface string `yaml:"defaultNetworkInterface"`
-
-	// nameservers (variables override of the rules tunable, owner
-	// 2026-12-13): non-empty = these nameservers REPLACE the internal_rules
-	// resolvNameservers for /etc/resolv.conf (installer DNS + the shipped
-	// config). Empty = the rules default (OpenDNS) applies unchanged —
-	// no product value changes by default.
-	Nameservers []string `yaml:"nameservers"`
 
 	// Runtime fields
 	UserGroups      []string
@@ -254,6 +257,9 @@ func ApplySecurityDefaults(conf *Config) {
 	// defaults.
 	conf.User.Firewall.Enable = true
 	conf.User.Firewall.AllowSsh = true
+	// DNS defaults ENCRYPTED (ADR-023): dnscrypt-proxy on 127.0.0.1:53;
+	// an explicit `dns: {encrypted: false}` + nameservers wins.
+	conf.User.DNS.Encrypted = true
 	// enableFlatpak defaults TRUE (owner 2026-12-12): the flagship/desktop
 	// posture — the runtime + the flathub remote land even with no apps.
 	// Set BEFORE the yaml decode so an explicit `enableFlatpak: false` in
@@ -581,12 +587,13 @@ func validateConfig(conf *Config) error {
 		return err
 	}
 
-	// nameservers override: every entry must be a non-empty host (IPv4 or
-	// IPv6 address or resolvable host — resolv.conf nameserver accepts
-	// both); an empty string would produce a broken resolv.conf line.
-	for _, ns := range u.Nameservers {
-		if strings.TrimSpace(ns) == "" {
-			return fmt.Errorf("invalid nameservers entry: empty nameserver")
+	// DNS block (ADR-023): nameservers are used only with encrypted: false —
+	// then the list is required and every entry must be an IP address
+	// (resolv.conf nameserver takes IPs; the validator rejects empty/host
+	// junk so the shipped resolv.conf can never be malformed).
+	if !u.DNS.Encrypted {
+		if err := ValidateNameservers(u.DNS.Nameservers); err != nil {
+			return err
 		}
 	}
 

@@ -597,6 +597,74 @@ checks:
       [ $fail -eq 0 ] && echo 'firewall config packages OK (Alpine nftables + logging drop-in + service enablement)'
       exit $fail
 
+  # config_packages_dns (ADR-023, dns.encrypted true): Alpine dnscrypt-proxy
+  # with its own default config + service enablement both inits (the dinit
+  # unit comes from feralos-aports dnscrypt-proxy-dinit; no FeralOS config
+  # package — internal_rules key dnscrypt-proxy drives the enablement).
+  - name: config_packages_dns
+    when: {dnsEncrypted: true}
+    cmd: |
+      fail=0
+      apk info -e dnscrypt-proxy >/dev/null 2>&1 || { echo "FAIL: dnscrypt-proxy not installed"; fail=1; }
+      test -f /etc/dnscrypt-proxy/dnscrypt-proxy.toml || { echo "FAIL: Alpine default dnscrypt-proxy.toml missing"; fail=1; }
+      if [ -S /run/dinitctl ]; then
+        test -e /etc/dinit.d/boot.d/dnscrypt-proxy || { echo "FAIL: dnscrypt-proxy boot.d link missing (not enabled)"; fail=1; }
+      else
+        rc-update show default 2>/dev/null | grep -q dnscrypt-proxy || { echo "FAIL: dnscrypt-proxy not in default runlevel (not enabled)"; fail=1; }
+      fi
+      [ $fail -eq 0 ] && echo 'dns config packages OK (dnscrypt-proxy + default config + service enablement)'
+      exit $fail
+
+  # dns_encrypted_setup (ADR-023, dns.encrypted true): resolv.conf points ONLY
+  # at the loopback stub 127.0.0.1, the daemon runs, and a real query resolves
+  # through the encrypted upstream path (DoH/DNSCrypt).
+  - name: dns_encrypted_setup
+    when: {dnsEncrypted: true}
+    cmd: |
+      fail=0
+      grep -q '^nameserver 127\.0\.0\.1$' /etc/resolv.conf || { echo "FAIL: resolv.conf does not point at 127.0.0.1: $(tr '\n' ' ' < /etc/resolv.conf)"; fail=1; }
+      [ "$(grep -c '^nameserver ' /etc/resolv.conf)" -eq 1 ] || { echo "FAIL: resolv.conf has extra nameservers: $(tr '\n' ' ' < /etc/resolv.conf)"; fail=1; }
+      if [ -S /run/dinitctl ]; then
+        dinitctl status dnscrypt-proxy 2>/dev/null | grep -qi 'started' || { echo "FAIL: dnscrypt-proxy dinit service not running"; fail=1; }
+      else
+        rc-service dnscrypt-proxy status 2>&1 | grep -qi 'started' || { echo "FAIL: dnscrypt-proxy openrc service not running"; fail=1; }
+      fi
+      nslookup example.com 127.0.0.1 >/dev/null 2>&1 || nslookup example.com >/dev/null 2>&1 || { echo "FAIL: DNS resolution through dnscrypt-proxy failed"; fail=1; }
+      [ $fail -eq 0 ] && echo 'encrypted DNS OK (resolv.conf -> 127.0.0.1, dnscrypt-proxy running, resolution works)'
+      exit $fail
+
+  # dns_plain_setup (ADR-023, dns.encrypted false): resolv.conf carries the
+  # configured nameservers verbatim, no dnscrypt-proxy installed or enabled.
+  - name: dns_plain_setup
+    when: {dnsEncrypted: false}
+    cmd: |
+      fail=0
+      grep -q '^nameserver 127\.0\.0\.1$' /etc/resolv.conf && { echo "FAIL: resolv.conf points at 127.0.0.1 in plain mode"; fail=1; }
+      apk info -e dnscrypt-proxy >/dev/null 2>&1 && { echo "FAIL: dnscrypt-proxy installed in plain mode"; fail=1; }
+      if [ -S /run/dinitctl ]; then
+        test -e /etc/dinit.d/boot.d/dnscrypt-proxy && { echo "FAIL: dnscrypt-proxy enabled in plain mode"; fail=1; }
+      else
+        rc-update show default 2>/dev/null | grep -q dnscrypt-proxy && { echo "FAIL: dnscrypt-proxy enabled in plain mode"; fail=1; }
+      fi
+      got=$(grep '^nameserver ' /etc/resolv.conf | awk '{print $2}' | tr '\n' ' ' | sed 's/ $//')
+      [ "$got" = "{{dns_nameservers}}" ] || { echo "FAIL: resolv.conf nameservers = '$got', want '{{dns_nameservers}}'"; fail=1; }
+      [ $fail -eq 0 ] && echo 'plain DNS OK (resolv.conf nameservers match variables, no dnscrypt)'
+      exit $fail
+
+  # nm_dns_off (ADR-023): when NetworkManager is present (desktop), the
+  # installer wrote the drop-in disabling NM DNS management so it never
+  # rewrites the installer-owned resolv.conf on DHCP renewals.
+  - name: nm_dns_off
+    cmd: |
+      fail=0
+      if [ -f /etc/NetworkManager/NetworkManager.conf ]; then
+        test -f /etc/NetworkManager/conf.d/99-feralos-dns.conf || { echo "FAIL: NM DNS drop-in missing"; fail=1; }
+        grep -q '^dns=none$' /etc/NetworkManager/conf.d/99-feralos-dns.conf 2>/dev/null || { echo "FAIL: NM drop-in missing dns=none"; fail=1; }
+        grep -q '^rc-manager=unmanaged$' /etc/NetworkManager/conf.d/99-feralos-dns.conf 2>/dev/null || { echo "FAIL: NM drop-in missing rc-manager=unmanaged"; fail=1; }
+      fi
+      [ $fail -eq 0 ] && echo 'NetworkManager DNS management disabled by drop-in (or NM absent)'
+      exit $fail
+
   # firewall SSH exception (ADR-021 — firewall.allowSsh): the installer
   # writes the variable-dependent drop-in; Alpine's shipped ruleset includes
   # /etc/nftables.d/*.nft.

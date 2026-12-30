@@ -29,6 +29,9 @@ variables:
   firewall:
     enable: true                    # ADR-021: nftables host firewall (default true)
     allowSsh: true                  # add TCP/22 accept when firewall enabled
+  dns:                              # ADR-023: DNS mode
+    encrypted: true                 # dnscrypt-proxy (DoH/DNSCrypt via 127.0.0.1:53), default true
+    nameservers: []                 # ONLY when encrypted: false (required; IPv4/IPv6 addresses)
   enableApparmor: true             # ADR-014/ADR-022: AppArmor baseline (default true — see the table)
   enableCompleteSecurity: true     # ADR-014: auditd + AIDE + fail2ban + Tracee + lynis (default true)
   enableHardening: false
@@ -115,7 +118,8 @@ variables:
 | `enablePodman` | `bool` | Podman rootless containers, subuid/subgid, `podman`+`cgroups` services, `btrfs` storage driver (`sed` on `storage.conf`), native nftables networking via Netavark, `podman-compose`+`podman-docker`+`fuse-overlayfs`. |
 | `flatpakPackages` | `[]string` | Flatpak apps (Flathub app IDs, or `remote:appID`). Set via `variables.yaml` and/or per-rule in `internal_rules.yaml` (niri: RClone Manager + Flatseal; niriWayle: Key Rack + RClone Manager + Flatseal). Triggers `flatpak` APK + `SetupFlatpak` (flathub remote + `flatpak install -y`). `xdg-user-dirs` + `/lib/modules` before apk required. |
 | `enableDinit` | `bool` | `true`: dinit init system (boot.d enablement, `/var/log/dinit/` logging, dinit-shutdown poweroff/reboot wiring). `false`: OpenRC. |
-| `nameservers` | `[]string` | Per-install DNS override: non-empty = these nameservers REPLACE the `internal_rules.yaml` `resolvNameservers` for `/etc/resolv.conf` (installer DNS + the shipped config). Empty/unset = the rules default (OpenDNS) applies unchanged. Use when the default resolvers are unreachable on the install network (e.g. provider-blocked OpenDNS/Quad9). |
+| `dns.encrypted` | `bool` | Default `true` (ADR-023). Encrypted DNS via `dnscrypt-proxy` (Alpine package, Go): loopback stub on `127.0.0.1:53`, DoH/DNSCrypt upstreams (Alpine default config), `resolv.conf` = `nameserver 127.0.0.1`; enablement via internal_rules packageLogic key `dnscrypt-proxy` (key = installed package). `false` = plain DNS using `dns.nameservers`. |
+| `dns.nameservers` | `[]string` | ONLY when `dns.encrypted: false` (required then, ≥1 entry): IPv4/IPv6 addresses written to `/etc/resolv.conf`. Ignored when encrypted. Replaces the old flat `nameservers` variable. |
 | `enableEdgeRepos` | `bool` | Enables the Alpine edge repos (main/community/testing) for `extraPackagesEdge` installs. Optional to set explicitly: a non-empty `extraPackagesEdge` **auto-enables it** (see `extraPackagesEdge`). The repos stay transaction-local: the guest `/etc/apk/repositories` is never touched. |
 
 ### Extra Packages

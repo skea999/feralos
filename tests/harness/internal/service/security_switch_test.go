@@ -224,6 +224,7 @@ func TestSecurityStackChecksInSelftest(t *testing.T) {
 		"config_packages_antivirus",
 		"clamd_service", "freshclam_service",
 		"config_packages_firewall", "firewall_ssh_rule",
+		"dns_encrypted_setup", "dns_plain_setup", "nm_dns_off",
 	} {
 		if !names[key] {
 			t.Errorf("security check %s not in checks.yaml", key)

@@ -248,6 +248,10 @@ func SetupPackages(conf *config.Config, firmwarePkgs []string) error {
 	// rules + service enablement via internal_rules packageLogic.
 	allPkgs = append(allPkgs, features.FirewallPackages(conf)...)
 
+	// DNS packages (owned by features/dns.go, ADR-023): Alpine
+	// dnscrypt-proxy when dns.encrypted; packageLogic key dnscrypt-proxy.
+	allPkgs = append(allPkgs, features.DNSPackages(conf)...)
+
 	// Feature-gated appends BYPASS logic.ApplyRules (it already iterated
 	// AllPackages in main before these existed): re-apply the rules entries
 	// for the late-added names so their services/groups/modules fire —
@@ -276,6 +280,11 @@ func SetupPackages(conf *config.Config, firmwarePkgs []string) error {
 		}
 	}
 	for _, pkg := range features.FirewallPackages(conf) {
+		if rule, ok := conf.Internal.PackageLogic[pkg]; ok {
+			logic.ApplyRule(&u, &rule)
+		}
+	}
+	for _, pkg := range features.DNSPackages(conf) {
 		if rule, ok := conf.Internal.PackageLogic[pkg]; ok {
 			logic.ApplyRule(&u, &rule)
 		}

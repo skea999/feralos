@@ -2,6 +2,7 @@ package config
 
 import (
 	"fmt"
+	"net"
 	"regexp"
 	"strings"
 	"unicode/utf8"
@@ -240,6 +241,22 @@ func ValidateDisksForLayout(layout string, disks []string) error {
 	}
 	if len(disks) != want {
 		return fmt.Errorf("%s requires exactly %d disk(s), got %d", layout, want, len(disks))
+	}
+	return nil
+}
+
+// ValidateNameservers validates the dns.nameservers list (used only when
+// dns.encrypted is false, ADR-023): at least one entry, each a valid IPv4 or
+// IPv6 address — resolv.conf nameserver takes IPs only.
+func ValidateNameservers(nameservers []string) error {
+	if len(nameservers) == 0 {
+		return fmt.Errorf("dns.nameservers is required when dns.encrypted is false")
+	}
+	for _, ns := range nameservers {
+		trimmed := strings.TrimSpace(ns)
+		if trimmed == "" || net.ParseIP(trimmed) == nil {
+			return fmt.Errorf("invalid dns.nameservers entry %q: must be an IPv4 or IPv6 address", ns)
+		}
 	}
 	return nil
 }

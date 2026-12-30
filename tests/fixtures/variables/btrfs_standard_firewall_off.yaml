@@ -25,6 +25,8 @@ variables:
   firewall:
     enable: false
     allowSsh: true
+  dns:
+    encrypted: true
   enableHardening: true
   enableAntivirus: false
   enableApparmor: false

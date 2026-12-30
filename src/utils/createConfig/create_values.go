@@ -234,6 +234,18 @@ func askAll(reader *bufio.Scanner, conf *config.Config, order ruleEnumOrder) err
 		return err
 	}
 	u.Firewall.AllowSsh = firewallAllowSsh
+	dnsEncrypted, err := askBool(reader, "Encrypted DNS (dnscrypt-proxy: DoH/DNSCrypt on 127.0.0.1:53)", u.DNS.Encrypted)
+	if err != nil {
+		return err
+	}
+	u.DNS.Encrypted = dnsEncrypted
+	if !u.DNS.Encrypted {
+		dnsNameservers, nsErr := askNameservers(reader, u.DNS.Nameservers)
+		if nsErr != nil {
+			return nsErr
+		}
+		u.DNS.Nameservers = dnsNameservers
+	}
 	apparmor, err := askBool(reader, "Enable AppArmor", u.EnableApparmor)
 	if err != nil {
 		return err
@@ -525,6 +537,25 @@ func askExtraPackages(reader *bufio.Scanner, current []string, label string) ([]
 	}
 }
 
+// askNameservers reads a space-separated IPv4/IPv6 nameserver list (plain
+// DNS mode — dns.encrypted false, ADR-023) and validates it. Empty input
+// keeps the default.
+func askNameservers(reader *bufio.Scanner, current []string) ([]string, error) {
+	def := strings.Join(current, " ")
+	for {
+		input, err := askValid(reader, "DNS nameservers (space-separated IPv4/IPv6)", def, nil, nil)
+		if err != nil {
+			return nil, err
+		}
+		servers := strings.Fields(input)
+		if verr := config.ValidateNameservers(servers); verr != nil {
+			fmt.Printf("[ERROR] %v — try again.\n", verr)
+			continue
+		}
+		return servers, nil
+	}
+}
+
 // askConfirm waits for "yes" (proceed) or "no" (restart input).
 func askConfirm(reader *bufio.Scanner) (bool, error) {
 	for {
@@ -570,6 +601,10 @@ func printSummary(conf *config.Config) {
 	fmt.Printf("  enableTPM:              %v\n", u.EnableTPM)
 	fmt.Printf("  firewall.enable:        %v\n", u.Firewall.Enable)
 	fmt.Printf("  firewall.allowSsh:      %v\n", u.Firewall.AllowSsh)
+	fmt.Printf("  dns.encrypted:          %v\n", u.DNS.Encrypted)
+	if !u.DNS.Encrypted {
+		fmt.Printf("  dns.nameservers:        %s\n", strings.Join(u.DNS.Nameservers, " "))
+	}
 	fmt.Printf("  enableApparmor:         %v\n", u.EnableApparmor)
 	fmt.Printf("  enableCompleteSecurity: %v\n", u.EnableCompleteSecurity)
 	fmt.Printf("  enableHardening:        %v\n", u.EnableHardening)

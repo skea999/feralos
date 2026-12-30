@@ -49,23 +49,25 @@ var checksYAML []byte
 // conditions and substitute the placeholders. Dual tags = the JSON
 // (harness) and the YAML (variables.yaml) parse the same shape.
 type installContext struct {
-	DesktopEnvironment     string `json:"desktopEnvironment" yaml:"desktopEnvironment"`
-	EnableDinit            bool   `json:"enableDinit" yaml:"enableDinit"`
-	EnableApparmor         bool   `json:"enableApparmor" yaml:"enableApparmor"`
-	EnableCompleteSecurity bool   `json:"enableCompleteSecurity" yaml:"enableCompleteSecurity"`
-	EnableHardening        bool   `json:"enableHardening" yaml:"enableHardening"`
-	FirewallEnable         bool   `json:"firewallEnable" yaml:"firewallEnable"`
-	FirewallAllowSsh       bool   `json:"firewallAllowSsh" yaml:"firewallAllowSsh"`
-	EnableAntivirus        bool   `json:"enableAntivirus" yaml:"enableAntivirus"`
-	EnableFlatpak          bool   `json:"enableFlatpak" yaml:"enableFlatpak"`
-	EnableNix              bool   `json:"enableNix" yaml:"enableNix"`
-	EnablePodman           bool   `json:"enablePodman" yaml:"enablePodman"`
-	EnableSwap             bool   `json:"enableSwap" yaml:"enableSwap"`
-	Unattended             bool   `json:"unattended" yaml:"unattended"`
-	UserName               string `json:"userName" yaml:"userName"`
-	Hostname               string `json:"hostname" yaml:"hostname"`
-	DiskLayout             string `json:"diskLayout" yaml:"diskLayout"`
-	KernelFlavor           string `json:"kernelFlavor" yaml:"kernelFlavor"`
+	DesktopEnvironment     string   `json:"desktopEnvironment" yaml:"desktopEnvironment"`
+	EnableDinit            bool     `json:"enableDinit" yaml:"enableDinit"`
+	EnableApparmor         bool     `json:"enableApparmor" yaml:"enableApparmor"`
+	EnableCompleteSecurity bool     `json:"enableCompleteSecurity" yaml:"enableCompleteSecurity"`
+	EnableHardening        bool     `json:"enableHardening" yaml:"enableHardening"`
+	FirewallEnable         bool     `json:"firewallEnable" yaml:"firewallEnable"`
+	FirewallAllowSsh       bool     `json:"firewallAllowSsh" yaml:"firewallAllowSsh"`
+	DNSEncrypted           bool     `json:"dnsEncrypted" yaml:"dnsEncrypted"`
+	DNSNameservers         []string `json:"dnsNameservers" yaml:"dnsNameservers"`
+	EnableAntivirus        bool     `json:"enableAntivirus" yaml:"enableAntivirus"`
+	EnableFlatpak          bool     `json:"enableFlatpak" yaml:"enableFlatpak"`
+	EnableNix              bool     `json:"enableNix" yaml:"enableNix"`
+	EnablePodman           bool     `json:"enablePodman" yaml:"enablePodman"`
+	EnableSwap             bool     `json:"enableSwap" yaml:"enableSwap"`
+	Unattended             bool     `json:"unattended" yaml:"unattended"`
+	UserName               string   `json:"userName" yaml:"userName"`
+	Hostname               string   `json:"hostname" yaml:"hostname"`
+	DiskLayout             string   `json:"diskLayout" yaml:"diskLayout"`
+	KernelFlavor           string   `json:"kernelFlavor" yaml:"kernelFlavor"`
 }
 
 // UnmarshalYAML accepts BOTH context shapes: the flat harness JSON keys
@@ -75,6 +77,7 @@ type installContext struct {
 func (c *installContext) UnmarshalYAML(node *yaml.Node) error {
 	c.FirewallEnable = true
 	c.FirewallAllowSsh = true
+	c.DNSEncrypted = true
 	type plain installContext
 	if err := node.Decode((*plain)(c)); err != nil {
 		return err
@@ -84,12 +87,27 @@ func (c *installContext) UnmarshalYAML(node *yaml.Node) error {
 			Enable   bool `yaml:"enable"`
 			AllowSsh bool `yaml:"allowSsh"`
 		} `yaml:"firewall"`
+		DNS struct {
+			Encrypted   bool     `yaml:"encrypted"`
+			Nameservers []string `yaml:"nameservers"`
+		} `yaml:"dns"`
 	}
 	if err := node.Decode(&nested); err != nil {
 		return err
 	}
 	c.FirewallEnable = nested.Firewall.Enable
 	c.FirewallAllowSsh = nested.Firewall.AllowSsh
+	// dns nested block (ADR-023): only override when the block exists, so a
+	// missing block keeps the default (true) / the flat dnsEncrypted key.
+	if node.Kind == yaml.MappingNode {
+		for i := 0; i+1 < len(node.Content); i += 2 {
+			if node.Content[i].Value == "dns" {
+				c.DNSEncrypted = nested.DNS.Encrypted
+				c.DNSNameservers = nested.DNS.Nameservers
+				break
+			}
+		}
+	}
 	return nil
 }
 
@@ -320,6 +338,7 @@ func substitute(cmd string, cfg *installContext) string {
 	cmd = strings.ReplaceAll(cmd, "{{de}}", cfg.DesktopEnvironment)
 	cmd = strings.ReplaceAll(cmd, "{{kernel_flavor}}", cfg.KernelFlavor)
 	cmd = strings.ReplaceAll(cmd, "{{disk_layout}}", cfg.DiskLayout)
+	cmd = strings.ReplaceAll(cmd, "{{dns_nameservers}}", strings.Join(cfg.DNSNameservers, " "))
 	return cmd
 }
 

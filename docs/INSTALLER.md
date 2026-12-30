@@ -101,6 +101,7 @@ main.go (installer entry, no host deps)
 | 2 | `internal.SetupLogging` | vector + klogd setup |
 | 2b | `features.SetupApparmor` + `features.SetupCompleteSecurity` | ADR-014 security variables |
 | 2c | `features.SetupFirewall` | nftables firewall + optional SSH exception (ADR-021) |
+| 2d | `features.DNSPackages` | `dnscrypt-proxy` when `dns.encrypted` (packageLogic key = package; rules reapply in packages.go) |
 | 3 | `internal.SetupNetwork` | interfaces, NetworkManager config |
 | 4 | `internal.SetupMisc` | keymap, ursine log dir, misc seeds |
 | 5 | `internal.SetupUsers` | users, groups, login shell |
@@ -108,6 +109,7 @@ main.go (installer entry, no host deps)
 | 7 | `features.SetupNix` | nix + channels + registry pins |
 | 8 | `features.SetupFlatpak` | flathub + flatpak packages |
 | 9 | `internal.SetupDbusAudit` | **ADR-010 audit — INSTALL pass** (`--no-fail`): discovers every D-Bus activation target, `apk add`s the supervision packages so the desktop boot.d linking loop finds them |
+| 9b | `features.SetupDNS` | final `/etc/resolv.conf` (encrypted → 127.0.0.1, plain → `dns.nameservers`) + NetworkManager `99-feralos-dns.conf` drop-in when NM present (ADR-023) |
 | 10 | `features.SetupZswapServer` | zswap helper service |
 | 11 | `features.SetupZswap` | zswap feature |
 | 12 | `internal.SetupStorage` | trim cron, snapshots, scrub schedules |

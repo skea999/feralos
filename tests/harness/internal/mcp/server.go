@@ -195,6 +195,8 @@ func (server *Server) handleToolCall(ctx context.Context, req *request) *respons
 			EnableAntivirus:        boolArg(params.Arguments, "enableAntivirus", false),
 			FirewallEnable:         boolArg(params.Arguments, "firewallEnable", true),
 			FirewallAllowSsh:       boolArg(params.Arguments, "firewallAllowSsh", true),
+			DNSEncrypted:           boolArg(params.Arguments, "dnsEncrypted", true),
+			DNSNameservers:         splitCSV(stringArg(params.Arguments, "dnsNameservers", "")),
 			DiskSize:               stringArg(params.Arguments, "diskSize", "32G"),
 			AlpineMirror:           stringArg(params.Arguments, "alpineMirror", ""),
 			InstalledUser:          stringArg(params.Arguments, "installedUser", "skea"),
@@ -321,6 +323,17 @@ func stringArg(args map[string]interface{}, key, fallback string) string {
 		return fallback
 	}
 	return stringValue
+}
+
+// splitCSV splits a comma/space separated list argument ("" → nil).
+func splitCSV(s string) []string {
+	var out []string
+	for _, part := range strings.FieldsFunc(s, func(r rune) bool { return r == ',' || r == ' ' }) {
+		if part != "" {
+			out = append(out, part)
+		}
+	}
+	return out
 }
 
 func boolArg(args map[string]interface{}, key string, fallback bool) bool {
