@@ -8,50 +8,52 @@ Full example (current template):
 variables:
   unattended: true
   ignoreErrors: false               # true = log errors and continue (harness mode); false = abort on first error
+  enableDebug: false
+  enableSerialConsole: false        # test-only: console=ttyS0,115200 for harness boot watch + LUKS unlock
+  enableDinit: true                 # true = dinit init system, false = OpenRC
+  diskLayout: "btrfsStandard"       # Options: btrfsStandardServer, btrfsStandard, btrfsRaid0, btrfsUnencrypted
   disks:
     - "/dev/sda"
-    - "/dev/sdb"
   userName: "skea999"
   password: "Alpine.1"
+  luksPassword: "Alpine.1"
   hostname: "skea-server"
   timezone: "Europe/Rome"
   locale: "it"
   keymap: "it"
   mirror: "https://dl-cdn.alpinelinux.org/alpine"
   arch: "x86_64"                    # x86_64 only (FeralOS custom repo is x86_64)
-  branch: "latest-stable"           # Options: latest-stable, edge, 3.22
-  diskLayout: "btrfsStandard"       # Options: btrfsStandardServer, btrfsStandard, btrfsRaid0, btrfsUnencrypted
-  desktopEnvironment: "none"        # none | kde | niri | niriWayle | niriAshell | cosmic (niriAshell = flagship/recommended)
-  videoDriver: "none"               # none | amdgpu | nvidia | intel | virtio (QEMU: mesa-dri-gallium + mesa-vulkan-virtio)
+  branch: "v3.25"
+  desktopEnvironment: "niriAshell"  # none | kde | niri | niriWayle | niriAshell | cosmic (niriAshell = flagship/recommended)
+  videoDriver: "virtio"             # none | amdgpu | nvidia | intel | virtio (QEMU: mesa-dri-gallium + mesa-vulkan-virtio; adds the virtio/QEMU modules)
+  dns:                              # ADR-023: DNS mode
+    encrypted: true                 # dnscrypt-proxy (DoH/DNSCrypt via 127.0.0.1:53), default true
+    nameservers: []                 # ONLY when encrypted: false (required; IPv4/IPv6 addresses)
+  defaultNetworkInterface: "eth0"
   sshAuthorizedKey: ""
   enableSecureboot: false
   enableTPM: false
   firewall:
     enable: true                    # ADR-021: nftables host firewall (default true)
     allowSsh: true                  # add TCP/22 accept when firewall enabled
-  dns:                              # ADR-023: DNS mode
-    encrypted: true                 # dnscrypt-proxy (DoH/DNSCrypt via 127.0.0.1:53), default true
-    nameservers: []                 # ONLY when encrypted: false (required; IPv4/IPv6 addresses)
-  enableApparmor: true             # ADR-014/ADR-022: AppArmor baseline (default true — see the table)
-  enableCompleteSecurity: true     # ADR-014: auditd + AIDE + fail2ban + Tracee + lynis (default true)
+  enableApparmor: true              # ADR-014/ADR-022: AppArmor baseline (default true)
+  enableCompleteSecurity: true      # ADR-014: auditd + AIDE + fail2ban + Tracee + lynis (default true)
   enableHardening: false
-  enableAntivirus: false           # ADR-014: ClamAV (clamd + freshclam + DB) — independent, default false
-  enableZswap: false
-  enableNix: false
+  enableAntivirus: false            # ADR-014: ClamAV (clamd + freshclam + DB) — independent, default false
+  enableNix: true
+  enableFlatpak: true
+  enableEdgeRepos: false
   enableSwap: true
-  swapSize: auto # auto = 2×RAM (via utils/swap), or explicit 8G / 4096M / 4096K
-  enableDebug: false
-  enableSerialConsole: false       # test-only: console=ttyS0,115200 for harness boot watch + LUKS unlock
-  enablePodman: false
-  enableDinit: true                 # true = dinit init system, false = OpenRC
-  extraPackages:
-    - incus-feature
-    - incus-feature-vm
-    - incus-feature-client
-    - incus-feature-utils
-    - qemu-system-x86_64
+  enableZswap: true
+  swapSize: auto                    # auto = 2×RAM (via utils/swap), or explicit 8G / 4096M
+  enablePodman: true
+  extraPackages: []
+  extraPackagesEdge: []
+  extraPackagesFlatpak: []
+  extraPackagesNix: []
+  modules: []                       # EXTRA initramfs modules only — baseModules + videoDriver modules come from internal_rules.yaml automatically
+  appendAllModaliases: true
 ```
-
 ## Options
 
 ### Disk Configuration

@@ -640,7 +640,7 @@ videoDrivers:
     # mesa-gbm + libxml2/llvm23-libs = transitive (dri-gallium =mesa exact,
     # mesa = so:libLLVM), mesa-gl/egl/gles = NOT transitive — explicit.
     packages: ["mesa", "mesa-gl", "mesa-egl", "mesa-gles", "mesa-gbm", "mesa-dri-gallium", "mesa-vulkan-virtio"]
-    modules: ["virtio_gpu"]
+    modules: ["virtio_gpu", "sd_mod", "virtio_blk", "virtio_pci", "tiny_power_button", "kvm_amd", "i2c_i801", "parport_pc", "snd_pcsp", "psmouse", "powernow_k8", "qemu_fw_cfg", "amd64_edac", "intel_agp", "pcspkr", "button", "lpc_ich"]
 
 # Dummy packages: if key is installed, creates symlink for replaced package
 # Symlink goes from /usr/bin/<replaced> → /usr/bin/<replacement>
@@ -791,4 +791,10 @@ providePackages: []
 # Base modules always loaded via modules_force_load in booster
 # These are kernel modules without specific packages (hardware drivers, kernel features)
 # virtio* needed for QEMU target (virtio-net-pci, virtio-blk-pci)
-baseModules: []
+baseModules: 
+  - "ahci"
+  - "btrfs"
+  - "dm_crypt"
+  - "tpm_tis"
+  - "tpm_crb"
+  - "efi_pstore"

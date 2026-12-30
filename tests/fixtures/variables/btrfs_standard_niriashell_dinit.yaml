@@ -1,8 +1,11 @@
 # btrfs_standard_niriashell_dinit.yaml: btrfsStandard niriAshell 1disk dbg no-edge DINIT — full variables.yaml template mirror (machine-consumed)
 variables:
   unattended: true
-  ignoreErrors: false  # the flagship verification = FAIL-LOUD (ADR-grade: an installer error fails the run; user directive 2026-12-03)
-  enableEdgeRepos: false
+  ignoreErrors: false
+  enableDebug: true
+  enableSerialConsole: true
+  enableDinit: true
+  diskLayout: btrfsStandard
   disks:
   - /dev/sda
   userName: skea999
@@ -15,57 +18,31 @@ variables:
   mirror: https://dl-cdn.alpinelinux.org/alpine
   arch: x86_64
   branch: v3.25
-  diskLayout: btrfsStandard
-  desktopEnvironment: "niriAshell"
+  desktopEnvironment: niriAshell
   videoDriver: virtio
-  sshAuthorizedKey: ''
+  dns:
+    encrypted: true
   defaultNetworkInterface: eth0
+  sshAuthorizedKey: ''
   enableSecureboot: false
   enableTPM: false
   firewall:
     enable: true
     allowSsh: true
-  dns:
-    encrypted: true
-  enableHardening: false
-  enableAntivirus: false
   enableApparmor: false
   enableCompleteSecurity: false
-  enableZswap: false
+  enableHardening: false
+  enableAntivirus: false
   enableNix: false
   enableFlatpak: true
+  enableEdgeRepos: false
   enableSwap: true
+  enableZswap: false
   swapSize: auto
-  enableDebug: true
-  enableSerialConsole: true
-  appendAllModaliases: false
   enablePodman: false
-  enableDinit: true
   extraPackages: []
+  extraPackagesEdge: []
   extraPackagesFlatpak: []
   extraPackagesNix: []
-  extraPackagesEdge: []
-  modules:
-  - ahci
-  - sd_mod
-  - virtio_blk
-  - virtio_pci
-  - btrfs
-  - dm_crypt
-  - tpm_tis
-  - tpm_crb
-  - tiny_power_button
-  - kvm_amd
-  - i2c_i801
-  - efi_pstore
-  - virtio_gpu
-  - parport_pc
-  - snd_pcsp
-  - psmouse
-  - powernow_k8
-  - qemu_fw_cfg
-  - amd64_edac
-  - intel_agp
-  - pcspkr
-  - button
-  - lpc_ich
+  modules: []
+  appendAllModaliases: false

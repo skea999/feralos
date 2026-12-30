@@ -88,6 +88,12 @@ func askAll(reader *bufio.Scanner, conf *config.Config, order ruleEnumOrder) err
 	deOptions := append(enumKeysInOrder(conf.Internal.DesktopEnvironments, order.desktopEnvironments), "none")
 	videoOptions := append(enumKeysInOrder(conf.Internal.VideoDrivers, order.videoDrivers), "none")
 
+	// The wizard asks every variable in the SAME ORDER as
+	// src/variables/variables.yaml (owner directive: template order = wizard
+	// order 1:1; template reordered 2026-12-30 — general flags at the top,
+	// layout/user/identity/repo/desktop/dns/network, feature toggles incl.
+	// edgeRepos, extras, modules, appendAllModaliases).
+
 	fmt.Println("\n--- General ---")
 	unattended, err := askBool(reader, "Unattended (installer skips wizard)", u.Unattended)
 	if err != nil {
@@ -104,14 +110,21 @@ func askAll(reader *bufio.Scanner, conf *config.Config, order ruleEnumOrder) err
 		return err
 	}
 	u.IgnoreErrors = ignoreErrors
-	// the template order: enableEdgeRepos = the THIRD key (right after the
-	// two error flags) — asked here so the wizard mirrors variables.yaml
-	// 1:1 (the user directive: ask everything, same order).
-	edgeRepos, err := askBool(reader, "Enable Edge Repositories (transaction-local, for extraPackagesEdge)", u.EnableEdgeRepos)
+	debug, err := askBool(reader, "Enable Debug", u.EnableDebug)
 	if err != nil {
 		return err
 	}
-	u.EnableEdgeRepos = edgeRepos
+	u.EnableDebug = debug
+	serialConsole, err := askBool(reader, "Enable Serial Console (console=ttyS0,115200 — harness boot watch; real hardware keep false)", u.EnableSerialConsole)
+	if err != nil {
+		return err
+	}
+	u.EnableSerialConsole = serialConsole
+	dinit, err := askBool(reader, "Enable Dinit (init system, false = OpenRC)", u.EnableDinit)
+	if err != nil {
+		return err
+	}
+	u.EnableDinit = dinit
 
 	fmt.Println("\n--- Layout ---")
 	diskLayout, err := askEnum(reader, "Disk Layout", u.DiskLayout, layoutOptions,
@@ -187,18 +200,6 @@ func askAll(reader *bufio.Scanner, conf *config.Config, order ruleEnumOrder) err
 	}
 	u.Branch = branch
 
-	fmt.Println("\n--- Network and SSH ---")
-	iface, err := askValid(reader, "Default Network Interface", u.DefaultNetworkInterface, nil, config.ValidateInterface)
-	if err != nil {
-		return err
-	}
-	u.DefaultNetworkInterface = iface
-	sshKey, err := askValid(reader, "SSH Authorized Key (empty = none)", u.SshAuthorizedKey, nil, config.ValidateSSHKey)
-	if err != nil {
-		return err
-	}
-	u.SshAuthorizedKey = sshKey
-
 	fmt.Println("\n--- Desktop ---")
 	de, err := askEnum(reader, "Desktop Environment", u.DesktopEnvironment, deOptions,
 		func(s string) error { return config.ValidateEnum("desktopEnvironment", s, deOptions) })
@@ -212,6 +213,32 @@ func askAll(reader *bufio.Scanner, conf *config.Config, order ruleEnumOrder) err
 		return err
 	}
 	u.VideoDriver = videoDriver
+
+	fmt.Println("\n--- DNS ---")
+	dnsEncrypted, err := askBool(reader, "Encrypted DNS (dnscrypt-proxy: DoH/DNSCrypt on 127.0.0.1:53)", u.DNS.Encrypted)
+	if err != nil {
+		return err
+	}
+	u.DNS.Encrypted = dnsEncrypted
+	if !u.DNS.Encrypted {
+		dnsNameservers, nsErr := askNameservers(reader, u.DNS.Nameservers)
+		if nsErr != nil {
+			return nsErr
+		}
+		u.DNS.Nameservers = dnsNameservers
+	}
+
+	fmt.Println("\n--- Network and SSH ---")
+	iface, err := askValid(reader, "Default Network Interface", u.DefaultNetworkInterface, nil, config.ValidateInterface)
+	if err != nil {
+		return err
+	}
+	u.DefaultNetworkInterface = iface
+	sshKey, err := askValid(reader, "SSH Authorized Key (empty = none)", u.SshAuthorizedKey, nil, config.ValidateSSHKey)
+	if err != nil {
+		return err
+	}
+	u.SshAuthorizedKey = sshKey
 
 	fmt.Println("\n--- Feature Toggles ---")
 	secureboot, err := askBool(reader, "Enable Secure Boot", u.EnableSecureboot)
@@ -234,18 +261,6 @@ func askAll(reader *bufio.Scanner, conf *config.Config, order ruleEnumOrder) err
 		return err
 	}
 	u.Firewall.AllowSsh = firewallAllowSsh
-	dnsEncrypted, err := askBool(reader, "Encrypted DNS (dnscrypt-proxy: DoH/DNSCrypt on 127.0.0.1:53)", u.DNS.Encrypted)
-	if err != nil {
-		return err
-	}
-	u.DNS.Encrypted = dnsEncrypted
-	if !u.DNS.Encrypted {
-		dnsNameservers, nsErr := askNameservers(reader, u.DNS.Nameservers)
-		if nsErr != nil {
-			return nsErr
-		}
-		u.DNS.Nameservers = dnsNameservers
-	}
 	apparmor, err := askBool(reader, "Enable AppArmor", u.EnableApparmor)
 	if err != nil {
 		return err
@@ -266,11 +281,6 @@ func askAll(reader *bufio.Scanner, conf *config.Config, order ruleEnumOrder) err
 		return err
 	}
 	u.EnableAntivirus = antivirus
-	zswap, err := askBool(reader, "Enable Zswap", u.EnableZswap)
-	if err != nil {
-		return err
-	}
-	u.EnableZswap = zswap
 	nix, err := askBool(reader, "Enable Nix", u.EnableNix)
 	if err != nil {
 		return err
@@ -281,36 +291,31 @@ func askAll(reader *bufio.Scanner, conf *config.Config, order ruleEnumOrder) err
 		return askErr
 	}
 	u.EnableFlatpak = flat
+	edgeRepos, err := askBool(reader, "Enable Edge Repositories (transaction-local, for extraPackagesEdge)", u.EnableEdgeRepos)
+	if err != nil {
+		return err
+	}
+	u.EnableEdgeRepos = edgeRepos
 	enableSwap, err := askBool(reader, "Enable Swap", u.EnableSwap)
 	if err != nil {
 		return err
 	}
 	u.EnableSwap = enableSwap
+	zswap, err := askBool(reader, "Enable Zswap", u.EnableZswap)
+	if err != nil {
+		return err
+	}
+	u.EnableZswap = zswap
 	swapSize, err := askValid(reader, "Swap Size (auto = 2x RAM, or e.g. 8G)", u.SwapSize, nil, config.ValidateSwapSize)
 	if err != nil {
 		return err
 	}
 	u.SwapSize = swapSize
-	debug, err := askBool(reader, "Enable Debug", u.EnableDebug)
-	if err != nil {
-		return err
-	}
-	u.EnableDebug = debug
-	serialConsole, err := askBool(reader, "Enable Serial Console (console=ttyS0,115200 — harness boot watch; real hardware keep false)", u.EnableSerialConsole)
-	if err != nil {
-		return err
-	}
-	u.EnableSerialConsole = serialConsole
 	podman, err := askBool(reader, "Enable Podman", u.EnablePodman)
 	if err != nil {
 		return err
 	}
 	u.EnablePodman = podman
-	dinit, err := askBool(reader, "Enable Dinit (init system, false = OpenRC)", u.EnableDinit)
-	if err != nil {
-		return err
-	}
-	u.EnableDinit = dinit
 
 	fmt.Println("\n--- Extra Packages ---")
 	extraPackages, err := askExtraPackages(reader, u.ExtraPackages, "Extra Packages (space separated)")
@@ -332,7 +337,7 @@ func askAll(reader *bufio.Scanner, conf *config.Config, order ruleEnumOrder) err
 	// the flatpak/nix extras (the extraPackages* trio — owner 2026-12-12):
 	// the lists imply their flags (applyImpliedFlags), so ask them
 	// unconditionally and let the enable turn on by itself. The flat toggle
-	// = moved into the Feature Toggles (the template order: nix → flatpak).
+	// = asked in the Feature Toggles (the template order: nix → flatpak).
 	fmt.Println("\n--- Flatpak / Nix Extras ---")
 	extraFlatpak, askErr := askExtraPackages(reader, u.ExtraPackagesFlatpak, "Extra Packages FLATPAK (space separated, app-ID or remote:app-ID)")
 	if askErr != nil {
@@ -347,8 +352,10 @@ func askAll(reader *bufio.Scanner, conf *config.Config, order ruleEnumOrder) err
 
 	// modules (the template order: after extraPackagesNix) — the
 	// force-loaded initramfs modules (the booster image carries them +
-	// their deps). The rules baseModules = merged in addition (logic.go).
-	modules, askErr := askExtraPackages(reader, u.Modules, "Initramfs Modules (space separated)")
+	// their deps). The rules baseModules + the selected videoDriver's
+	// modules are merged in automatically (logic.go) — the user adds only
+	// EXTRA modules here (empty = none).
+	modules, askErr := askExtraPackages(reader, u.Modules, "Extra Initramfs Modules (space separated, empty = rules defaults)")
 	if askErr != nil {
 		return askErr
 	}

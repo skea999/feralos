@@ -2,7 +2,10 @@
 variables:
   unattended: true
   ignoreErrors: false
-  enableEdgeRepos: false
+  enableDebug: true
+  enableSerialConsole: true
+  enableDinit: true
+  diskLayout: btrfsStandard
   disks:
   - /dev/sda
   userName: skea999
@@ -15,32 +18,28 @@ variables:
   mirror: https://dl-cdn.alpinelinux.org/alpine
   arch: x86_64
   branch: v3.25
-  diskLayout: btrfsStandard
   desktopEnvironment: cosmic
   videoDriver: virtio
-  sshAuthorizedKey: ''
+  dns:
+    encrypted: true
   defaultNetworkInterface: eth0
+  sshAuthorizedKey: ''
   enableSecureboot: true
   enableTPM: true
   firewall:
     enable: true
     allowSsh: true
-  dns:
-    encrypted: true
-  enableHardening: true
-  enableAntivirus: true
   enableApparmor: true
   enableCompleteSecurity: true
-  enableZswap: true
+  enableHardening: true
+  enableAntivirus: true
   enableNix: false
   enableFlatpak: false
+  enableEdgeRepos: false
   enableSwap: true
+  enableZswap: true
   swapSize: auto
-  enableDebug: true
-  enableSerialConsole: true
-  appendAllModaliases: false
   enablePodman: false
-  enableDinit: true
   extraPackages:
   - incus-feature
   - incus-feature-vm
@@ -49,30 +48,8 @@ variables:
   - qemu-system-x86_64
   - qemu-img
   - qemu-modules
+  extraPackagesEdge: []
   extraPackagesFlatpak: []
   extraPackagesNix: []
-  extraPackagesEdge: []
-  modules:
-  - ahci
-  - sd_mod
-  - virtio_blk
-  - virtio_pci
-  - btrfs
-  - dm_crypt
-  - tpm_tis
-  - tpm_crb
-  - tiny_power_button
-  - kvm_amd
-  - i2c_i801
-  - efi_pstore
-  - virtio_gpu
-  - parport_pc
-  - snd_pcsp
-  - psmouse
-  - powernow_k8
-  - qemu_fw_cfg
-  - amd64_edac
-  - intel_agp
-  - pcspkr
-  - button
-  - lpc_ich
+  modules: []
+  appendAllModaliases: false

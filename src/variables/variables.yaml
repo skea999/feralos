@@ -1,7 +1,14 @@
 variables:
   unattended: false
   ignoreErrors: false               # true = log errors and continue (harness mode); false = abort on first error
-  enableEdgeRepos: false           # Alpine edge repos (main/community/testing), transaction-local — for installing packages from Alpine edge via extraPackagesEdge (2026-12-20: OFF — 3.25 stable carries mesa 26.3.2; the edge step split installed families: clamav-libs 1.5.5 vs clamav-daemon 1.4.7)
+  enableDebug: false
+  # serial console (console=ttyS0,115200) — test-only: the harness watches
+  # boot output and answers the LUKS passphrase prompt over serial. Real
+  # hardware keep false.
+  enableSerialConsole: false
+
+  enableDinit: true                 # true = dinit init system, false = OpenRC
+  diskLayout: "btrfsStandard"       # Options: btrfsStandardServer, btrfsStandard, btrfsRaid0, btrfsUnencrypted
   # Disk Configuration
   disks:
     - "/dev/sda"
@@ -23,15 +30,8 @@ variables:
   branch: "v3.25"          # Options: latest-stable, edge, older branches (2026-12-20: 3.25 = mesa 26.3.2 stable)
 
   # Layout
-  diskLayout: "btrfsStandard"       # Options: btrfsStandardServer, btrfsStandard, btrfsRaid0, btrfsUnencrypted
   desktopEnvironment: "niriAshell"        # Options: none, kde, niri, niriWayle, cosmic, niriAshell
   videoDriver: "virtio"               # Options: none, amdgpu, nvidia, intel, virtio (QEMU)
-
-  # SSH (optional)
-  sshAuthorizedKey: ""
-
-  # Network
-  defaultNetworkInterface: "eth0"
 
   # DNS (ADR-023) — encrypted: dnscrypt-proxy (DoH/DNSCrypt, loopback
   # 127.0.0.1:53, default true). nameservers is used ONLY when
@@ -39,6 +39,12 @@ variables:
   dns:
     encrypted: true
     nameservers: []
+
+  # Network
+  defaultNetworkInterface: "eth0"
+
+  # SSH (optional)
+  sshAuthorizedKey: ""
 
   # Feature Toggles
   # Security variables (ADR-014 — three INDEPENDENT toggles):
@@ -61,21 +67,16 @@ variables:
   enableCompleteSecurity: true
   enableHardening: false
   enableAntivirus: false
-  enableZswap: true
   enableNix: true
   # true = the flatpak runtime + the flathub remote install even with no
   # apps (manual installs ready); implied automatically by
   # extraPackagesFlatpak
   enableFlatpak: true
+  enableEdgeRepos: false           # Alpine edge repos (main/community/testing), transaction-local — for installing packages from Alpine edge via extraPackagesEdge (2026-12-20: OFF — 3.25 stable carries mesa 26.3.2; the edge step split installed families: clamav-libs 1.5.5 vs clamav-daemon 1.4.7)
   enableSwap: true
+  enableZswap: true
   swapSize: auto # auto = 2x RAM, or explicit like 8G / 4096M
-  enableDebug: false
-  # serial console (console=ttyS0,115200) — test-only: the harness watches
-  # boot output and answers the LUKS passphrase prompt over serial. Real
-  # hardware keep false.
-  enableSerialConsole: false
   enablePodman: true
-  enableDinit: true                 # true = dinit init system, false = OpenRC
 
   # Extra Packages
   # Adding these will trigger dynamic rules (groups, services, etc.)
@@ -100,30 +101,8 @@ variables:
   # resolves the flake ref.
   extraPackagesNix: []
 
-  modules:
-    - "ahci"
-    - "sd_mod"
-    - "virtio_blk"
-    - "virtio_pci"
-    - "btrfs"
-    - "dm_crypt"
-    - "tpm_tis"
-    - "tpm_crb"
-    - "tiny_power_button"
-    - "kvm_amd"
-    - "i2c_i801"
-    - "efi_pstore"
-    - "virtio_gpu"
-    - "parport_pc"
-    - "snd_pcsp"
-    - "psmouse"
-    - "powernow_k8"
-    - "qemu_fw_cfg"
-    - "amd64_edac"
-    - "intel_agp"
-    - "pcspkr"
-    - "button"
-    - "lpc_ich"
+  modules: []
+
   # append_all_modaliases: booster loads the WHOLE host alias→module table
   # (the real-hardware value: exotic controllers auto-load). QEMU/harness
   # fixtures set it false — the uevent flood overflows the udev monitor and
