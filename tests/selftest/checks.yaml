@@ -1348,14 +1348,20 @@ checks:
     cmd: |
       su -l {{user}} -c /tmp/wayle-wallpaper-check.sh
 
-  # keyrack_flatpak: Key Rack (app.drey.KeyRack) — Flathub flatpak, NOT
-  # an apk (seahorse conflicts with oo7-server on
-  # org.freedesktop.secrets.service). Asserts the install AND the
-  # Secret portal pin (oo7-portal explicitly).
-  - name: keyrack_flatpak
+  # keyrack: Key Rack (app.drey.KeyRack) — native apk key-rack since
+  # 2026-12-31 (replaced the Flathub flatpak: pure client, no conflict with
+  # oo7-server). Asserts the apk install, its GApplication service file and
+  # the Secret portal pin (oo7-portal explicitly).
+  - name: keyrack
     when: {desktopEnvironment: [niri, niriWayle, niriAshell]}
     cmd: |
-      flatpak info app.drey.KeyRack >/dev/null 2>&1 && grep -q 'org.freedesktop.impl.portal.Secret=oo7-portal' /etc/xdg-desktop-portal/niri-portals.conf && echo 'Key Rack flatpak installed + Secret=oo7-portal pinned'
+      fail=0
+      apk info -e key-rack >/dev/null 2>&1 || { echo "FAIL: key-rack apk not installed"; fail=1; }
+      flatpak info app.drey.KeyRack >/dev/null 2>&1 && { echo "FAIL: Key Rack flatpak still installed"; fail=1; }
+      test -f /usr/share/dbus-1/services/app.drey.KeyRack.service || { echo "FAIL: KeyRack activation file missing"; fail=1; }
+      grep -q 'org.freedesktop.impl.portal.Secret=oo7-portal' /etc/xdg-desktop-portal/niri-portals.conf || { echo "FAIL: Secret=oo7-portal pin missing"; fail=1; }
+      [ $fail -eq 0 ] && echo 'Key Rack apk installed + Secret=oo7-portal pinned'
+      exit $fail
 
   # wayle-config (ADR-013 wave C): the niriWayle STATIC system pieces
   # are package-owned — the init-agnostic reboot wrapper. The $HOME

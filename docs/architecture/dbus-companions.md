@@ -119,7 +119,7 @@ is hand-written by us and **derived by name**:
 
 ### The unit shapes
 
-- **GUI apps** (Snapshot, KeyRack, Flatseal): GApplication service mode, the
+- **GUI apps** (Snapshot, Flatseal; KeyRack is native apk `key-rack` since 2026-12-31, same unit shape): GApplication service mode, the
   gnome-firmware precedent — `--gapplication-service` on the command,
   `smooth-recovery = false`, `restart = on-failure`. **No wrapper needed**: the
   shim's `forward_env` forwards the ENTIRE D-Bus activation environment
@@ -145,7 +145,7 @@ exported `.service` files — the exports are written even without runtimes.
 |---|---|---|
 | `org-gnome-epiphany-flatpak-user-dinit` | `org.gnome.Epiphany.SearchProvider`, `org.gnome.Epiphany.WebAppProvider` | headless agents |
 | `org-gnome-snapshot-flatpak-user-dinit` | `org.gnome.Snapshot` | GUI |
-| `app-drey-keyrack-flatpak-user-dinit` | `app.drey.KeyRack` | GUI |
+| `key-rack-user-dinit` | `app.drey.KeyRack` | GUI (native apk `key-rack` since 2026-12-31; was `app-drey-keyrack-flatpak-user-dinit`) |
 | `com-github-tchx84-flatseal-flatpak-user-dinit` | `com.github.tchx84.Flatseal` | GUI |
 
 `depends="dinit flatpak feralos-dbus-activate"`; overrides in

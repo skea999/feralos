@@ -8,6 +8,12 @@ All notable changes to FeralOS will be documented in this file.
 
 ## [Unreleased]
 
+### Round 2026-12-31 — Key Rack as native apk (key-rack) replaces the Flathub flatpak
+- **aports**: new `key-rack 0.6.0` (GitLab World/key-rack, meson+Rust, gtk4/libadwaita; source = release commit `274afb410` — upstream tags stop at 0.5.0, documented pinning exception in aports README + APKBUILD, sha512 pinned; 0.6.0 required: fixes the oo7-host-daemon crash). Pure client: no `org.freedesktop.secrets.service` → no conflict with oo7-server/seahorse; ships its own GApplication activation file `app.drey.KeyRack.service`. New `key-rack-user-dinit` (unit `app.drey.KeyRack.user` + /usr/share/dinit/dbus-services shim override, command `/usr/bin/key-rack --gapplication-service`); `app-drey-keyrack-flatpak-user-dinit` deleted.
+- **Installer rules**: `key-rack` added to niri/niriWayle/niriAshell package lists; `app.drey.KeyRack` removed from the three `flatpakPackages` lists (comments updated); the install-time dbus audit resolves the activation file → apk-adds `key-rack-user-dinit`.
+- **Harness/selftest**: `keyrack_flatpak` → `keyrack` (apk key-rack installed, flatpak KeyRack NOT installed, activation file present, Secret=oo7-portal pinned); selftest binary rebuilt.
+- **Docs**: niri/niriashell/niriwayle guides, feature_confinement, dbus-companions + dbus-activation tables updated.
+
 ### Round 2026-12-30 — owner defaults: enableCompleteSecurity=false, firewall.allowSsh=false; wizard explanations
 - **Template defaults changed by owner** (`src/variables/variables.yaml`): `firewall.allowSsh` true→**false** (SSH closed unless opted in), `enableCompleteSecurity` true→**false** (enterprise stack opt-in).
 - **Aligned**: installer `ApplySecurityDefaults` (complete=false, allowSsh=false, comments updated); harness `LoadVariablesFile` defaults; MCP `install` tool defaults; selftest `UnmarshalYAML` firewall allowSsh default false; `TestMissingSecurityKeysConfigFile` updated (empty file → apparmor on, complete OFF, hardening/antivirus off, firewall on, allowSsh OFF; auditd/fail2ban/tracee NOT expected; nftables expected). Docs: `variables.md` template snippet + table rows, `security_stack.md` defaults, ADR-014 and ADR-021 amendment notes.
