@@ -316,6 +316,7 @@ enforces the allowlist).
 | kcookiejar5 | session | — | EXEMPT (upstream broken on Alpine 3.24: activation file `Exec=/usr/bin/kded5`, binary absent — no unit possible; harness skips it with an explicit message) |
 | playerctld | session | `org.mpris.MediaPlayer2.playerctld.user` | DONE (`2c87f7a`; cosmic; the Alpine package is `playerctl` — binary + activation file together; `/usr/bin/playerctld`) |
 | flatpak apps (niriAshell) | session | `org.gnome.Snapshot.user`, `com.github.tchx84.Flatseal.user`, `org.gnome.Epiphany.SearchProvider.user`, `org.gnome.Epiphany.WebAppProvider.user`; `app.drey.KeyRack.user` now from apk `key-rack-user-dinit` | DONE (`c5757ec`; the `-flatpak-user-dinit` companions — the convention below; the audit 0.1.4 derivation resolves them from the app ID; KeyRack became native apk 2026-12-31) |
+| krytis-prompter | session | `org.gnome.keyring.SystemPrompter.user` | DONE (`krytis-prompter-user-dinit`, 2026-12-31; oo7 #754 — the interactive unlock/create prompter for non-GNOME sessions; Rust GTK4, memory-safe) |
 
 All system rows: override source `/usr/share/dinit/dbus-system-services/`,
 materialized at boot to `/usr/local/share/dbus-1/system-services/` by

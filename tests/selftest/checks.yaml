@@ -1363,6 +1363,23 @@ checks:
       [ $fail -eq 0 ] && echo 'Key Rack apk installed + Secret=oo7-portal pinned'
       exit $fail
 
+  # oo7_prompter: krytis-prompter = the org.gnome.keyring.SystemPrompter
+  # provider for oo7's GNOME prompter backend (memory-safe Rust GTK4; oo7
+  # #754 — without it interactive unlock/create prompts hang on non-GNOME
+  # sessions). Activation routed through the dinit shim (ADR-010).
+  - name: oo7_prompter
+    when: {desktopEnvironment: [niri, niriWayle, niriAshell]}
+    cmd: |
+      fail=0
+      apk info -e krytis-prompter >/dev/null 2>&1 || { echo "FAIL: krytis-prompter not installed"; fail=1; }
+      test -x /usr/bin/krytis-prompter || { echo "FAIL: /usr/bin/krytis-prompter missing"; fail=1; }
+      grep -q '^Exec=/usr/bin/krytis-prompter$' /usr/share/dbus-1/services/org.gnome.keyring.SystemPrompter.service 2>/dev/null || { echo "FAIL: SystemPrompter activation file missing/wrong Exec"; fail=1; }
+      test -f /usr/share/dinit/dbus-services/org.gnome.keyring.SystemPrompter.service || { echo "FAIL: prompter dinit override source missing"; fail=1; }
+      grep -q '^Exec=/usr/libexec/dinit/dbus-activate org.gnome.keyring.SystemPrompter.user' /usr/share/dinit/dbus-services/org.gnome.keyring.SystemPrompter.service 2>/dev/null || { echo "FAIL: prompter override not routed through the dinit shim"; fail=1; }
+      test -f /etc/dinit.d/user/org.gnome.keyring.SystemPrompter.user || { echo "FAIL: prompter user unit missing"; fail=1; }
+      [ $fail -eq 0 ] && echo 'oo7 prompter OK (krytis-prompter + SystemPrompter activation via dinit)'
+      exit $fail
+
   # wayle-config (ADR-013 wave C): the niriWayle STATIC system pieces
   # are package-owned — the init-agnostic reboot wrapper. The $HOME
   # seeds stay installer-written by design (home files are

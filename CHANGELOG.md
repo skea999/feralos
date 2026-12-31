@@ -8,6 +8,12 @@ All notable changes to FeralOS will be documented in this file.
 
 ## [Unreleased]
 
+### Round 2026-12-31 — krytis-prompter: interactive oo7 SystemPrompter (memory-safe Rust GTK4)
+- **Why**: oo7's GNOME prompter backend (default on non-KDE graphical sessions) calls `org.gnome.keyring.SystemPrompter`; with no provider (FeralOS niriAshell had none — oo7 #754) interactive unlock/create prompts hang. KeyRack/oo7-cli work, but locked-keyring prompts fail.
+- **aports**: new `krytis-prompter 2026.12.4` (starlit-os/krytis-apps, tag `krytis-prompter-v2026.12.4`, MIT, Rust gtk4-rs + zbus; crypto via libgcr-4 GcrSecretExchange only; GTK4 + gtk4-layer-shell) installing `/usr/bin/krytis-prompter` + `/usr/share/dbus-1/services/org.gnome.keyring.SystemPrompter.service`; built from the monorepo subdir. New companion `krytis-prompter-user-dinit` (unit `org.gnome.keyring.SystemPrompter.user` + /usr/share/dinit/dbus-services override; idle-exit app unit, ADR-010). Runtime closure on niriAshell: +3 (`gcr4`, `gcr4-base`, `gtk4-layer-shell`).
+- **Installer rules**: `krytis-prompter` added to niri/niriWayle/niriAshell package lists; the install-time dbus audit resolves the activation file → apk-adds `krytis-prompter-user-dinit`.
+- **Selftest**: new `oo7_prompter` check (apk + activation file Exec, dinit override/unit); selftest binary rebuilt. Docs: dbus-activation table, guides (niri/niriwayle/niriashell).
+
 ### Round 2026-12-31 — Key Rack as native apk (key-rack) replaces the Flathub flatpak
 - **aports**: new `key-rack 0.6.0` (GitLab World/key-rack, meson+Rust, gtk4/libadwaita; source = release commit `274afb410` — upstream tags stop at 0.5.0, documented pinning exception in aports README + APKBUILD, sha512 pinned; 0.6.0 required: fixes the oo7-host-daemon crash). Pure client: no `org.freedesktop.secrets.service` → no conflict with oo7-server/seahorse; ships its own GApplication activation file `app.drey.KeyRack.service`. New `key-rack-user-dinit` (unit `app.drey.KeyRack.user` + /usr/share/dinit/dbus-services shim override, command `/usr/bin/key-rack --gapplication-service`); `app-drey-keyrack-flatpak-user-dinit` deleted.
 - **Installer rules**: `key-rack` added to niri/niriWayle/niriAshell package lists; `app.drey.KeyRack` removed from the three `flatpakPackages` lists (comments updated); the install-time dbus audit resolves the activation file → apk-adds `key-rack-user-dinit`.
