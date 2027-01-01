@@ -1511,6 +1511,7 @@ checks:
       test -x /usr/bin/raffi-toggle || { echo "FAIL: /usr/bin/raffi-toggle missing"; fail=1; }
       for f in /etc/skel/.config/raffi/raffi.yaml /home/{{user}}/.config/raffi/raffi.yaml; do
           test -f "$f" || { echo "FAIL: $f missing"; fail=1; continue; }
+          grep -q '^general:' "$f" || { echo "FAIL: $f general mapping missing (dsctl theming)"; fail=1; }
           grep -qF 'lock: [veila, lock]' "$f" || { echo "FAIL: $f lock command"; fail=1; }
           grep -qF 'suspend: [loginctl, suspend]' "$f" || { echo "FAIL: $f suspend command"; fail=1; }
           grep -qF 'reboot: [feralos-reboot]' "$f" || { echo "FAIL: $f reboot command"; fail=1; }
