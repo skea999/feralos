@@ -51,3 +51,10 @@ launcher logs. The dividing line: logs the INSTALLER or dinit provisions under
 own state dir. Pre-creating a `/var/log` file for every userspace daemon would
 re-introduce the `ensureSessionLogs` churn for each new daemon — not scalable
 and unnecessary once the daemon defaults to user-writable state.
+
+**Update 2027-01-01 (log-notify 0.2.15)**: the dropped-event log now
+self-rotates by size inside log-notify (`[general] dropped_log_max_bytes`
+default 1 MiB, `dropped_log_backups` default 3; `.1`..`.N` mode 0600, `0`
+disables / truncates). It stays in the user state dir and needs no system
+`logrotate`; the system `logrotate` policy continues to handle `/var/log`
+logs only.

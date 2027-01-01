@@ -581,8 +581,9 @@ checks:
       stat -c '%U:%G' /var/log/firewall.log 2>/dev/null | grep -q '^vector:log-notify$' || { echo "FAIL: firewall.log owner not vector:log-notify (the log-notify-access grant = the designed end state)"; fail=1; }
       apk info -e log-notify >/dev/null 2>&1 || { echo "FAIL: log-notify not installed"; fail=1; }
       grep -q 'path = "/var/log/firewall.log"' /etc/log-notify/log-notify.toml || { echo "FAIL: log-notify firewall source missing"; fail=1; }
-      apk info -e log-notify >/dev/null 2>&1 || { echo "FAIL: log-notify not installed"; fail=1; }
-      grep -q 'path = "/var/log/firewall.log"' /etc/log-notify/log-notify.toml || { echo "FAIL: log-notify firewall source missing"; fail=1; }
+      grep -q '^dropped_log_max_bytes = 1048576$' /etc/log-notify/log-notify.toml || { echo "FAIL: log-notify dropped_log_max_bytes default missing"; fail=1; }
+      grep -q '^dropped_log_backups = 3$' /etc/log-notify/log-notify.toml || { echo "FAIL: log-notify dropped_log_backups default missing"; fail=1; }
+      test ! -e /home/{{user}}/.config/log-notify/log-notify.toml || { echo "FAIL: log-notify home override must not be seeded"; fail=1; }
       if [ -S /run/dinitctl ]; then
         test -e /etc/dinit.d/boot.d/nftables || { echo "FAIL: nftables boot.d link missing (not enabled)"; fail=1; }
       else
