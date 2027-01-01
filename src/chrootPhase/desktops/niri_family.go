@@ -126,9 +126,9 @@ XDG_DATA_DIRS=/var/lib/flatpak/exports/share:/usr/local/share:/usr/share
 	// org.gnome.Shell.Screenshot; FileChooser stays on gtk (no nautilus).
 
 	// user niri config = per-install parts only (layout + user-path
-	// XDG_DATA_DIRS); the static base (prefer-no-csd, env, xwayland, the
-	// full binds set) ships in v.configPkg and merges PER-PROPERTY via
-	// the absolute include (niri >=25.11). User edits here merge per-key
+	// XDG_DATA_DIRS); the static base (environment, xwayland, the full binds
+	// set; CSD/headerbars enabled - no prefer-no-csd) ships in v.configPkg
+	// and merges PER-PROPERTY via the absolute include (niri >=25.11). User edits here merge per-key
 	// over the base; never package-re-asserted on updates. Session
 	// services are supervised by the USER dinit instance turnstile starts
 	// at login — not spawned here.

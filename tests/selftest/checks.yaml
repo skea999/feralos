@@ -887,17 +887,17 @@ checks:
   - name: niri_config_valid
     when: {desktopEnvironment: niri}
     cmd: |
-      niri validate --config /var/lib/greetd/.config/niri/config.kdl && niri validate --config /home/{{user}}/.config/niri/config.kdl && niri validate --config /etc/skel/.config/niri/config.kdl && grep -qF 'include "/usr/share/dux/niri/base.kdl"' /home/{{user}}/.config/niri/config.kdl && grep -q '^prefer-no-csd' /usr/share/dux/niri/base.kdl && grep -q 'QT_WAYLAND_DISABLE_WINDOWDECORATION "1"' /usr/share/dux/niri/base.kdl && grep -q 'layout' /home/{{user}}/.config/niri/config.kdl && echo 'niri config valid (installer-written include + package base: prefer-no-csd + Qt no-decoration)'
+      niri validate --config /var/lib/greetd/.config/niri/config.kdl && niri validate --config /home/{{user}}/.config/niri/config.kdl && niri validate --config /etc/skel/.config/niri/config.kdl && grep -qF 'include "/usr/share/dux/niri/base.kdl"' /home/{{user}}/.config/niri/config.kdl && ! grep -q '^prefer-no-csd' /usr/share/dux/niri/base.kdl && ! grep -q 'QT_WAYLAND_DISABLE_WINDOWDECORATION' /usr/share/dux/niri/base.kdl && grep -q 'layout' /home/{{user}}/.config/niri/config.kdl && echo 'niri config valid (installer-written include + package base: CSD/headerbars enabled)'
 
   - name: niri_config_valid
     when: {desktopEnvironment: niriWayle}
     cmd: |
-      niri validate --config /var/lib/greetd/.config/niri/config.kdl && niri validate --config /home/{{user}}/.config/niri/config.kdl && niri validate --config /etc/skel/.config/niri/config.kdl && grep -qF 'include "/usr/share/niri/base.kdl"' /home/{{user}}/.config/niri/config.kdl && grep -q '^prefer-no-csd' /usr/share/niri/base.kdl && grep -q 'QT_WAYLAND_DISABLE_WINDOWDECORATION "1"' /usr/share/niri/base.kdl && grep -q 'layout' /home/{{user}}/.config/niri/config.kdl && echo 'niri config valid (installer-written include + package base: prefer-no-csd + Qt no-decoration)'
+      niri validate --config /var/lib/greetd/.config/niri/config.kdl && niri validate --config /home/{{user}}/.config/niri/config.kdl && niri validate --config /etc/skel/.config/niri/config.kdl && grep -qF 'include "/usr/share/niri/base.kdl"' /home/{{user}}/.config/niri/config.kdl && ! grep -q '^prefer-no-csd' /usr/share/niri/base.kdl && ! grep -q 'QT_WAYLAND_DISABLE_WINDOWDECORATION' /usr/share/niri/base.kdl && grep -q 'layout' /home/{{user}}/.config/niri/config.kdl && echo 'niri config valid (installer-written include + package base: CSD/headerbars enabled)'
 
   - name: niri_config_valid
     when: {desktopEnvironment: niriAshell}
     cmd: |
-      niri validate --config /var/lib/greetd/.config/niri/config.kdl && niri validate --config /home/{{user}}/.config/niri/config.kdl && niri validate --config /etc/skel/.config/niri/config.kdl && grep -qF 'include "/usr/share/niri/base.kdl"' /home/{{user}}/.config/niri/config.kdl && grep -q '^prefer-no-csd' /usr/share/niri/base.kdl && grep -q 'QT_WAYLAND_DISABLE_WINDOWDECORATION "1"' /usr/share/niri/base.kdl && grep -q 'layout' /home/{{user}}/.config/niri/config.kdl && echo 'niri config valid (installer-written include + package base: prefer-no-csd + Qt no-decoration)'
+      niri validate --config /var/lib/greetd/.config/niri/config.kdl && niri validate --config /home/{{user}}/.config/niri/config.kdl && niri validate --config /etc/skel/.config/niri/config.kdl && grep -qF 'include "/usr/share/niri/base.kdl"' /home/{{user}}/.config/niri/config.kdl && ! grep -q '^prefer-no-csd' /usr/share/niri/base.kdl && ! grep -q 'QT_WAYLAND_DISABLE_WINDOWDECORATION' /usr/share/niri/base.kdl && grep -q 'layout' /home/{{user}}/.config/niri/config.kdl && echo 'niri config valid (installer-written include + package base: CSD/headerbars enabled)'
 
   # niri-base-config (ADR-013 wave C): the SHARED niri-family statics —
   # dconf profile, NM manage conf, lo-only interfaces + the SHARED
@@ -942,7 +942,8 @@ checks:
               apk info -e dux-config >/dev/null 2>&1 || { echo "FAIL: dux-config not installed"; fail=1; }
               apk info -e greetd-config >/dev/null 2>&1 || { echo "FAIL: greetd-config not installed"; fail=1; }
               test -f /usr/share/dux/niri/base.kdl || { echo "FAIL: dms niri base.kdl missing"; fail=1; }
-              grep -q '^prefer-no-csd' /usr/share/dux/niri/base.kdl || { echo "FAIL: dms base.kdl prefer-no-csd missing"; fail=1; }
+              ! grep -q '^prefer-no-csd' /usr/share/dux/niri/base.kdl || { echo "FAIL: dms base.kdl must not disable CSD (prefer-no-csd)"; fail=1; }
+              ! grep -q 'QT_WAYLAND_DISABLE_WINDOWDECORATION' /usr/share/dux/niri/base.kdl || { echo "FAIL: dms base.kdl must not disable Qt window decorations"; fail=1; }
               grep -q 'font_name = "DejaVu Sans 16"' /etc/greetd/regreet.toml || { echo "FAIL: regreet.toml not the shared static (DejaVu)"; fail=1; }
               grep -q 'timezone' /etc/greetd/regreet.toml && { echo "FAIL: regreet.toml must NOT pin a timezone (system tz)"; fail=1; }
               test -d /var/lib/greetd/.cache/fontconfig || { echo "FAIL: greeter fontconfig cache dir missing (greetd-config post-install)"; fail=1; }
@@ -1455,7 +1456,8 @@ checks:
       grep -q '/run/dinitctl' /usr/bin/feralos-reboot || { echo "FAIL: wrapper dinit path missing"; fail=1; }
       grep -q 'exec loginctl reboot' /usr/bin/feralos-reboot || { echo "FAIL: wrapper OpenRC path missing"; fail=1; }
       test -f /usr/share/niri/base.kdl || { echo "FAIL: niri base.kdl missing (the 2026-12-03 dedup: niri-base-config ships /usr/share/niri/base.kdl)"; fail=1; }
-      grep -q '^prefer-no-csd' /usr/share/niri/base.kdl || { echo "FAIL: base.kdl prefer-no-csd missing"; fail=1; }
+      ! grep -q '^prefer-no-csd' /usr/share/niri/base.kdl || { echo "FAIL: base.kdl must not disable CSD (prefer-no-csd)"; fail=1; }
+      ! grep -q 'QT_WAYLAND_DISABLE_WINDOWDECORATION' /usr/share/niri/base.kdl || { echo "FAIL: base.kdl must not disable Qt window decorations"; fail=1; }
       grep -q 'Mod+T' /usr/share/niri/base.kdl || { echo "FAIL: base.kdl binds missing"; fail=1; }
       [ $fail -eq 0 ] && echo 'wayle config packages OK (reboot wrapper + niri base.kdl)'
       exit $fail

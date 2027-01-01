@@ -132,9 +132,10 @@ XDG_DATA_DIRS=/var/lib/flatpak/exports/share:/usr/local/share:/usr/share
 	// Session services live in the user dinit instance started by turnstile
 	// at login; RustDesk removed — remote desktop = wayvnc (user dinit
 	// service, round 37/43).
-	// DMS static base (prefer-no-csd, environment minus the per-install
-	// XDG_DATA_DIRS, xwayland-satellite, the xdg-user-dirs spawn) ships in
-	// dux-config (/usr/share/dux/niri/base.kdl) and merges PER-PROPERTY
+	// DMS static base (environment minus the per-install XDG_DATA_DIRS,
+	// xwayland-satellite, the xdg-user-dirs spawn; CSD/headerbars enabled)
+	// ships in
+	// dux-config (/usr/share/dux/niri/base.kdl - CSD/headerbars enabled) and merges PER-PROPERTY
 	// (niri >=25.11 include). The fragment below = the per-install parts
 	// ONLY (input keymap + the user-path XDG_DATA_DIRS) + the per-version
 	// DMS fragments (`dms setup` generates them per user — relative
@@ -148,7 +149,7 @@ XDG_DATA_DIRS=/var/lib/flatpak/exports/share:/usr/local/share:/usr/share
 	userNiri := fmt.Sprintf(`// FeralOS niri (DMS) — your niri config (installer-written, user-editable).
 	// The STATIC base ships in dux-config and merges PER-PROPERTY (niri >=25.11):
 	//     include "/usr/share/dux/niri/base.kdl"
-	// it carries prefer-no-csd, the session env (Qt/Electron/SDL/Clutter/Java/
+	// it carries the session env (Qt/Electron/SDL/Clutter/Java/
 	// Winit overrides), xwayland-satellite and the xdg-user-dirs spawn — user
 	// edits here NEVER re-assert package keys. Only the PER-INSTALL parts live
 	// in THIS file: keymap layout, user-path XDG_DATA_DIRS and the per-user
