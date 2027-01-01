@@ -12,7 +12,8 @@
 | Wallpaper | awww-daemon (the swww successor) — the FeralOS default seeded ONCE per user home (marker `~/.config/wayle/.wallpaper-seeded`) | `awww` (Alpine) + `awww-session` |
 | Lock screen | Veila (ext-session-lock; the veilad daemon supervised by `veila.user`) | `veila` + `veila-session` |
 | Idle manager | stasis (`~/.config/stasis/stasis.rune`, skel-seeded: lock → niri dpms → loginctl suspend) | `stasis` |
-| Secrets | oo7 (gnome-keyring replacement) + PAM login auto-unlock + Key Rack GUI (native apk since 2026-12-31) + krytis-prompter unlock dialog | `oo7`, `oo7-pam`, `oo7-server-user-dinit`, `key-rack` (+ `key-rack-user-dinit` via the D-Bus audit), `krytis-prompter` (+ `krytis-prompter-user-dinit`) |
+| Secrets | oo7 (gnome-keyring replacement) + PAM login auto-unlock + Key Rack GUI (native apk since 2026-12-31) + krytis-prompter unlock dialog; turnstile session resolved to the display session by the FeralOS `elogind` override (ADR-024) | `oo7`, `oo7-pam`, `oo7-server-user-dinit`, `key-rack` (+ `key-rack-user-dinit` via the D-Bus audit), `krytis-prompter` (+ `krytis-prompter-user-dinit`), `elogind` (989 override) |
+| Screensharing | ScreenCast/Screenshot via real `xdg-desktop-portal-gnome` (niri `org.gnome.Mutter.ScreenCast` + `org.gnome.Shell.Screenshot`), `default=gtk` for FileChooser — OBS/Discord work (ADR-025) | `xdg-desktop-portal-gnome` (+ `xdg-desktop-portal-gnome-user-dinit` via the D-Bus audit), `xdg-desktop-portal-gtk` |
 | Settings GUI | desktop-settings (Rust + iced; the global theme apply + the ashell/niri/veila/stasis/raffi editors) | `desktop-settings` |
 | Greeter | greetd + regreet on plain niri | `greetd`, `greetd-regreet`, `greetd-ashell-config`, `ashell-config` |
 | Session | `ashell-session` launcher (thin — the shared mechanics in `/usr/share/feralos/session-common.sh`) | `ashell-session` + `niri-user-dinit` |

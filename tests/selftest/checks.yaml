@@ -918,6 +918,8 @@ checks:
       grep -q 'session    optional pam_oo7.so auto_start' /etc/pam.d/greetd || { echo "FAIL: oo7 greetd PAM session line missing"; fail=1; }
       test -f /etc/xdg-desktop-portal/niri-portals.conf || { echo "FAIL: portals admin conf missing"; fail=1; }
       grep -q 'Secret=oo7-portal' /etc/xdg-desktop-portal/niri-portals.conf || { echo "FAIL: oo7 portal pin missing"; fail=1; }
+      grep -q 'org.freedesktop.impl.portal.ScreenCast=gnome' /etc/xdg-desktop-portal/niri-portals.conf || { echo "FAIL: ScreenCast=gnome pin missing"; fail=1; }
+      grep -q 'org.freedesktop.impl.portal.Screenshot=gnome' /etc/xdg-desktop-portal/niri-portals.conf || { echo "FAIL: Screenshot=gnome pin missing"; fail=1; }
       readlink /usr/share/wallpapers/feralos-default.png | grep -q 'feralos/branding/feralos-wallpaper-1080p.png' || { echo "FAIL: wallpaper link target wrong"; fail=1; }
       readlink /usr/share/wallpapers/feralos-default-3440x1440.png | grep -q 'feralos/branding/feralos-wallpaper-1440p.png' || { echo "FAIL: UW wallpaper link target wrong"; fail=1; }
       readlink /usr/share/icons/hicolor/scalable/apps/feralos-logo.svg | grep -q 'feralos/branding/feralos-logo.svg' || { echo "FAIL: hicolor link target wrong"; fail=1; }
@@ -1357,10 +1359,15 @@ checks:
     cmd: |
       fail=0
       apk info -e key-rack >/dev/null 2>&1 || { echo "FAIL: key-rack apk not installed"; fail=1; }
+      apk info -e key-rack-user-dinit >/dev/null 2>&1 || { echo "FAIL: key-rack-user-dinit not installed (dbus audit)"; fail=1; }
       flatpak info app.drey.KeyRack >/dev/null 2>&1 && { echo "FAIL: Key Rack flatpak still installed"; fail=1; }
       test -f /usr/share/dbus-1/services/app.drey.KeyRack.service || { echo "FAIL: KeyRack activation file missing"; fail=1; }
+      test -f /usr/share/dinit/dbus-services/app.drey.KeyRack.service || { echo "FAIL: KeyRack dinit override missing"; fail=1; }
+      test -f /etc/dinit.d/user/app.drey.KeyRack.user || { echo "FAIL: KeyRack user unit missing"; fail=1; }
+      grep -q '^command = /etc/dinit.d/user/scripts/key-rack-session' /etc/dinit.d/user/app.drey.KeyRack.user || { echo "FAIL: KeyRack unit not using the wayland wrapper"; fail=1; }
+      test -x /etc/dinit.d/user/scripts/key-rack-session || { echo "FAIL: KeyRack wayland wrapper missing"; fail=1; }
       grep -q 'org.freedesktop.impl.portal.Secret=oo7-portal' /etc/xdg-desktop-portal/niri-portals.conf || { echo "FAIL: Secret=oo7-portal pin missing"; fail=1; }
-      [ $fail -eq 0 ] && echo 'Key Rack apk installed + Secret=oo7-portal pinned'
+      [ $fail -eq 0 ] && echo 'Key Rack apk installed + dinit wrapper + Secret=oo7-portal pinned'
       exit $fail
 
   # oo7_prompter: krytis-prompter = the org.gnome.keyring.SystemPrompter
@@ -1372,12 +1379,66 @@ checks:
     cmd: |
       fail=0
       apk info -e krytis-prompter >/dev/null 2>&1 || { echo "FAIL: krytis-prompter not installed"; fail=1; }
+      apk info -e krytis-prompter-user-dinit >/dev/null 2>&1 || { echo "FAIL: krytis-prompter-user-dinit not installed (dbus audit)"; fail=1; }
       test -x /usr/bin/krytis-prompter || { echo "FAIL: /usr/bin/krytis-prompter missing"; fail=1; }
       grep -q '^Exec=/usr/bin/krytis-prompter$' /usr/share/dbus-1/services/org.gnome.keyring.SystemPrompter.service 2>/dev/null || { echo "FAIL: SystemPrompter activation file missing/wrong Exec"; fail=1; }
       test -f /usr/share/dinit/dbus-services/org.gnome.keyring.SystemPrompter.service || { echo "FAIL: prompter dinit override source missing"; fail=1; }
       grep -q '^Exec=/usr/libexec/dinit/dbus-activate org.gnome.keyring.SystemPrompter.user' /usr/share/dinit/dbus-services/org.gnome.keyring.SystemPrompter.service 2>/dev/null || { echo "FAIL: prompter override not routed through the dinit shim"; fail=1; }
       test -f /etc/dinit.d/user/org.gnome.keyring.SystemPrompter.user || { echo "FAIL: prompter user unit missing"; fail=1; }
-      [ $fail -eq 0 ] && echo 'oo7 prompter OK (krytis-prompter + SystemPrompter activation via dinit)'
+      grep -q '^command = /etc/dinit.d/user/scripts/krytis-prompter-session' /etc/dinit.d/user/org.gnome.keyring.SystemPrompter.user || { echo "FAIL: prompter unit not using the wayland wrapper"; fail=1; }
+      test -x /etc/dinit.d/user/scripts/krytis-prompter-session || { echo "FAIL: prompter wayland wrapper missing"; fail=1; }
+      [ $fail -eq 0 ] && echo 'oo7 prompter OK (krytis-prompter + wrapper + SystemPrompter activation via dinit)'
+      exit $fail
+
+  # turnstile_display_lookup: FeralOS elogind override (989 override series,
+  # 0011-turnstile-session-resolve-to-display.patch, Chimera-style) — the
+  # shared turnstiled user-manager session must NOT leak as the logind answer
+  # for user-dinit processes: Manager.GetSessionByPID(pid) resolves to the
+  # user's display session (user->display, the real wayland login session), so
+  # oo7-daemon picks the GNOME prompter backend (krytis-prompter) instead of
+  # the CLI one (org.freedesktop.secrets.CliPrompter). No hardcoded values:
+  # logind elects Display dynamically; tty-only logins stay non-graphical.
+  - name: turnstile_display_lookup
+    when: {desktopEnvironment: [niri, niriWayle, niriAshell]}
+    cmd: |
+      fail=0
+      uid=$(id -u {{user}})
+      pid=$(pgrep -u "$uid" -f 'dinit --user' | head -1)
+      [ -n "$pid" ] || { echo "FAIL: user dinit pid not found"; fail=1; }
+      if [ $fail -eq 0 ]; then
+        out=$(busctl --system call org.freedesktop.login1 /org/freedesktop/login1 org.freedesktop.login1.Manager GetSessionByPID u "$pid" 2>&1) || { echo "FAIL: GetSessionByPID failed: $out"; fail=1; }
+        spath=$(printf '%s' "$out" | awk '{print $2}' | tr -d '"')
+        sid=${spath##*/}
+        display=$(loginctl show-user "$uid" -p Display | cut -d= -f2)
+        if [ -z "$display" ] || [ "$sid" != "$display" ]; then echo "FAIL: GetSessionByPID($pid)=$spath (session $sid) != user display '$display'"; fail=1; fi
+        svc=$(loginctl show-session "$sid" -p Service | cut -d= -f2)
+        type=$(loginctl show-session "$sid" -p Type | cut -d= -f2)
+        [ "$svc" != turnstiled ] || { echo "FAIL: GetSessionByPID still returns the turnstiled session"; fail=1; }
+        [ "$type" = wayland ] || { echo "FAIL: resolved display session type=$type (want wayland)"; fail=1; }
+        [ $fail -eq 0 ] && echo "turnstile D-Bus lookup resolves to display session $sid (service=$svc type=$type)"
+      fi
+      exit $fail
+
+  # screencast_portal: niri ScreenCast/Screenshot run through the REAL
+  # xdg-desktop-portal-gnome backend (org.gnome.Mutter.ScreenCast +
+  # org.gnome.Shell.Screenshot) — OBS/Discord/Electron screen sharing.
+  # xdg-desktop-portal-wlr cannot enumerate niri outputs (retired).
+  - name: screencast_portal
+    when: {desktopEnvironment: [niri, niriWayle, niriAshell]}
+    cmd: |
+      fail=0
+      apk info -e xdg-desktop-portal-gnome >/dev/null 2>&1 || { echo "FAIL: xdg-desktop-portal-gnome not installed"; fail=1; }
+      apk info -e xdg-desktop-portal-gnome-user-dinit >/dev/null 2>&1 || { echo "FAIL: xdg-desktop-portal-gnome-user-dinit not installed (dbus audit)"; fail=1; }
+      apk info -e xdg-desktop-portal-wlr >/dev/null 2>&1 && { echo "FAIL: xdg-desktop-portal-wlr still installed"; fail=1; }
+      test -x /usr/libexec/xdg-desktop-portal-gnome || { echo "FAIL: portal-gnome binary missing"; fail=1; }
+      test -f /usr/share/xdg-desktop-portal/portals/gnome.portal || { echo "FAIL: gnome.portal missing"; fail=1; }
+      grep -q 'org.freedesktop.impl.portal.ScreenCast=gnome' /etc/xdg-desktop-portal/niri-portals.conf || { echo "FAIL: ScreenCast=gnome pin missing"; fail=1; }
+      grep -q 'org.freedesktop.impl.portal.Screenshot=gnome' /etc/xdg-desktop-portal/niri-portals.conf || { echo "FAIL: Screenshot=gnome pin missing"; fail=1; }
+      test -f /etc/dinit.d/user/org.freedesktop.impl.portal.desktop.gnome.user || { echo "FAIL: portal-gnome user unit missing"; fail=1; }
+      test -f /usr/share/dinit/dbus-services/org.freedesktop.impl.portal.desktop.gnome.service || { echo "FAIL: portal-gnome dinit override missing"; fail=1; }
+      grep -q '^command = /etc/dinit.d/user/scripts/xdg-desktop-portal-gnome-session' /etc/dinit.d/user/org.freedesktop.impl.portal.desktop.gnome.user || { echo "FAIL: portal-gnome unit not using the wayland wrapper"; fail=1; }
+      test -x /etc/dinit.d/user/scripts/xdg-desktop-portal-gnome-session || { echo "FAIL: portal-gnome wayland wrapper missing"; fail=1; }
+      [ $fail -eq 0 ] && echo 'ScreenCast/Screenshot portal OK (real xdg-desktop-portal-gnome + dinit wrapper)'
       exit $fail
 
   # wayle-config (ADR-013 wave C): the niriWayle STATIC system pieces
@@ -1588,17 +1649,17 @@ checks:
   - name: dinit_user_services
     when: {desktopEnvironment: niri}
     cmd: |
-      for s in dbus.user pipewire.user pipewire-pulse.user wireplumber.user wait-wayland.user org.freedesktop.portal.Desktop.user org.freedesktop.portal.Documents.user org.freedesktop.impl.portal.PermissionStore.user polkit-agent.user dms.user log-notify.user ca.desrt.dconf.user org.a11y.Bus.user org.freedesktop.Flatpak.user org.freedesktop.portal.Flatpak.user org.flatpak.Authenticator.Oci.user org.freedesktop.impl.portal.desktop.gtk.user org.freedesktop.impl.portal.desktop.wlr.user org.kde.kwalletd6.user org.kde.kded6.user com.google.code.AccountsSSO.SingleSignOn.user org.kde.kiod6.user org.kde.kioexecd6.user org.kde.kpasswdserver6.user org.kde.kssld6.user org.gtk.GLib.PACRunner.user com.canonical.indicators.webcredentials.user com.nokia.singlesignonui.user org.kde.secretservicecompat.user org.freedesktop.impl.portal.desktop.kwallet.user; do test -f /etc/dinit.d/user/$s || { echo "missing $s"; exit 1; }; done; echo 'user services OK'
+      for s in dbus.user pipewire.user pipewire-pulse.user wireplumber.user wait-wayland.user org.freedesktop.portal.Desktop.user org.freedesktop.portal.Documents.user org.freedesktop.impl.portal.PermissionStore.user polkit-agent.user dms.user log-notify.user ca.desrt.dconf.user org.a11y.Bus.user org.freedesktop.Flatpak.user org.freedesktop.portal.Flatpak.user org.flatpak.Authenticator.Oci.user org.freedesktop.impl.portal.desktop.gtk.user org.freedesktop.impl.portal.desktop.gnome.user org.kde.kwalletd6.user org.kde.kded6.user com.google.code.AccountsSSO.SingleSignOn.user org.kde.kiod6.user org.kde.kioexecd6.user org.kde.kpasswdserver6.user org.kde.kssld6.user org.gtk.GLib.PACRunner.user com.canonical.indicators.webcredentials.user com.nokia.singlesignonui.user org.kde.secretservicecompat.user org.freedesktop.impl.portal.desktop.kwallet.user; do test -f /etc/dinit.d/user/$s || { echo "missing $s"; exit 1; }; done; echo 'user services OK'
 
   - name: dinit_user_services
     when: {desktopEnvironment: niriWayle}
     cmd: |
-      for s in dbus.user pipewire.user pipewire-pulse.user wireplumber.user wait-wayland.user org.freedesktop.portal.Desktop.user org.freedesktop.portal.Documents.user org.freedesktop.impl.portal.PermissionStore.user org.freedesktop.secrets.user org.freedesktop.impl.portal.desktop.oo7.user polkit-agent.user wayle.user veila.user stasis.user log-notify.user ca.desrt.dconf.user org.a11y.Bus.user org.freedesktop.Flatpak.user org.freedesktop.portal.Flatpak.user org.flatpak.Authenticator.Oci.user org.freedesktop.impl.portal.desktop.gtk.user org.freedesktop.impl.portal.desktop.wlr.user org.gnome.Maps.user org.gnome.Firmware.user org.gnome.evince.Daemon.user file-roller.user; do test -f /etc/dinit.d/user/$s || { echo "missing $s"; exit 1; }; done; echo 'user services OK'
+      for s in dbus.user pipewire.user pipewire-pulse.user wireplumber.user wait-wayland.user org.freedesktop.portal.Desktop.user org.freedesktop.portal.Documents.user org.freedesktop.impl.portal.PermissionStore.user org.freedesktop.secrets.user org.freedesktop.impl.portal.desktop.oo7.user polkit-agent.user wayle.user veila.user stasis.user log-notify.user ca.desrt.dconf.user org.a11y.Bus.user org.freedesktop.Flatpak.user org.freedesktop.portal.Flatpak.user org.flatpak.Authenticator.Oci.user org.freedesktop.impl.portal.desktop.gtk.user org.freedesktop.impl.portal.desktop.gnome.user org.gnome.Maps.user org.gnome.Firmware.user org.gnome.evince.Daemon.user file-roller.user; do test -f /etc/dinit.d/user/$s || { echo "missing $s"; exit 1; }; done; echo 'user services OK'
 
   - name: dinit_user_services
     when: {desktopEnvironment: niriAshell}
     cmd: |
-      for s in dbus.user pipewire.user pipewire-pulse.user wireplumber.user wait-wayland.user org.freedesktop.portal.Desktop.user org.freedesktop.portal.Documents.user org.freedesktop.impl.portal.PermissionStore.user org.freedesktop.secrets.user org.freedesktop.impl.portal.desktop.oo7.user awww.user polkit-agent.user ashell.user awww.user veila.user stasis.user log-notify.user ca.desrt.dconf.user org.a11y.Bus.user org.freedesktop.Flatpak.user org.freedesktop.portal.Flatpak.user org.flatpak.Authenticator.Oci.user org.freedesktop.impl.portal.desktop.gtk.user org.freedesktop.impl.portal.desktop.wlr.user org.gnome.Firmware.user; do test -f /etc/dinit.d/user/$s || { echo "missing $s"; exit 1; }; done; echo 'user services OK'
+      for s in dbus.user pipewire.user pipewire-pulse.user wireplumber.user wait-wayland.user org.freedesktop.portal.Desktop.user org.freedesktop.portal.Documents.user org.freedesktop.impl.portal.PermissionStore.user org.freedesktop.secrets.user org.freedesktop.impl.portal.desktop.oo7.user awww.user polkit-agent.user ashell.user awww.user veila.user stasis.user log-notify.user ca.desrt.dconf.user org.a11y.Bus.user org.freedesktop.Flatpak.user org.freedesktop.portal.Flatpak.user org.flatpak.Authenticator.Oci.user org.freedesktop.impl.portal.desktop.gtk.user org.freedesktop.impl.portal.desktop.gnome.user org.gnome.Firmware.user; do test -f /etc/dinit.d/user/$s || { echo "missing $s"; exit 1; }; done; echo 'user services OK'
 
   # user_services_enabled: infrastructure services only in the
   # system-wide boot.d. Session apps are bound to the session — they

@@ -86,13 +86,12 @@ hotkey-overlay {
 	// and falls back per interface with a WARNING each — 12× per session
 	// (run 2026-12-23T00-32-57Z target). ANY value makes it read our
 	// /etc/xdg-desktop-portal/niri-portals.conf, whose [preferred] resolves
-	// every interface: default=gnome;gtk → the gnome portal = our EMPTY
-	// shadow package (no .portal file, skipped) → gtk = chosen.
-	// "wlroots" keeps xdg-desktop-portal-wlr (Screenshot/ScreenCast)
-	// available to the session. Live-proven on the target: no-CURRENT = 12
-	// warnings; niri, niri:wlroots, niri:gnome:wlroots = 0 — the "gnome"
-	// element dropped as pointless (a fake "gnome" identity would flip apps
-	// into GNOME mode for nothing).
+	// every interface: default=gtk, ScreenCast/Screenshot=gnome (the real
+	// xdg-desktop-portal-gnome backend — niri implements
+	// org.gnome.Mutter.ScreenCast + org.gnome.Shell.Screenshot), Secret=oo7-portal.
+	// Live-proven on the target: no-CURRENT = 12 warnings; niri,
+	// niri:wlroots, niri:gnome:wlroots = 0 — the "gnome" element dropped as
+	// pointless in XDG_CURRENT_DESKTOP (the portals conf selects the backend).
 	//
 	// XDG_DATA_DIRS = TWO-LAYER split, NO /etc/security/pam_env.conf (see
 	// niri.go for the full WHY + the pam_setcred ABORT bisect). (1)
@@ -116,14 +115,15 @@ XDG_DATA_DIRS=/var/lib/flatpak/exports/share:/usr/local/share:/usr/share
 	}
 
 	// portals: the ADMIN-path override ships in v.configPkg
-	// (/etc/xdg-desktop-portal/niri-portals.conf: default=gtk, wlr
+	// (/etc/xdg-desktop-portal/niri-portals.conf: default=gtk, gnome
 	// Screenshot/ScreenCast, Secret=oo7-portal — no gnome-keyring here, so
 	// the org.freedesktop.secrets D-Bus name must be owned by oo7's
 	// portal). Precedence: user > /etc > /usr/share. The vendor
 	// /usr/share conf (Alpine's niri-portalsconf subpackage:
 	// gnome;gtk + gnome-keyring) is shadowed for the interfaces we pin;
-	// the xdg-desktop-portal-gnome 999 dummy keeps the real gnome backend
-	// out.
+	// the real xdg-desktop-portal-gnome backend (FeralOS override) serves
+	// ScreenCast/Screenshot via niri's org.gnome.Mutter.ScreenCast and
+	// org.gnome.Shell.Screenshot; FileChooser stays on gtk (no nautilus).
 
 	// user niri config = per-install parts only (layout + user-path
 	// XDG_DATA_DIRS); the static base (prefer-no-csd, env, xwayland, the

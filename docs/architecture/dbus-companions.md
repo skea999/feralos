@@ -145,7 +145,9 @@ exported `.service` files — the exports are written even without runtimes.
 |---|---|---|
 | `org-gnome-epiphany-flatpak-user-dinit` | `org.gnome.Epiphany.SearchProvider`, `org.gnome.Epiphany.WebAppProvider` | headless agents |
 | `org-gnome-snapshot-flatpak-user-dinit` | `org.gnome.Snapshot` | GUI |
-| `key-rack-user-dinit` | `app.drey.KeyRack` | GUI (native apk `key-rack` since 2026-12-31; was `app-drey-keyrack-flatpak-user-dinit`) |
+| `key-rack-user-dinit` | `app.drey.KeyRack` | GUI (native apk `key-rack` since 2026-12-31; was `app-drey-keyrack-flatpak-user-dinit`; unit = `key-rack-session` wrapper) |
+| `xdg-desktop-portal-gnome-user-dinit` | `org.freedesktop.impl.portal.desktop.gnome` | portal backend (ScreenCast/Screenshot for niri, ADR-025; unit = `xdg-desktop-portal-gnome-session` wrapper) |
+| `krytis-prompter-user-dinit` | `org.gnome.keyring.SystemPrompter` | GUI prompter for oo7 (ADR-024; unit = `krytis-prompter-session` wrapper) |
 | `com-github-tchx84-flatseal-flatpak-user-dinit` | `com.github.tchx84.Flatseal` | GUI |
 
 `depends="dinit flatpak feralos-dbus-activate"`; overrides in

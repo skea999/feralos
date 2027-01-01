@@ -61,11 +61,11 @@ func concatUnits(groups ...[]string) []string {
 // exists on niri (the okular fixture extra pulls kio/kded/kwallet/signond
 // there — niriWayle has no KDE consumer), and the runtime-stack
 // infrastructure (no wait-wayland gate, compositor first).
-// 2026-11-10: the nautilus/localsearch/tracker/gnome-portal units are gone
-// on BOTH DEs (the xdg-desktop-portal-gnome 999 shadow dummy kills the
-// niri-portalsconf → portal-gnome → nautilus chain), so they left the
-// goldens; the dynamic checks (dbus_activation_uniform/migration) still
-// cover anything optional that happens to install.
+// 2027-01-01 (ADR-025): xdg-desktop-portal-gnome is the REAL FeralOS
+// override (999.51.0, no nautilus dep) and its supervised user unit
+// (org.freedesktop.impl.portal.desktop.gnome.user, installed by the
+// install-time D-Bus audit) is part of the niri-family stack; the nautilus/
+// localsearch/tracker units remain absent (no nautilus).
 var (
 	sessionStackInfra = []string{
 		"dbus.user", "pipewire.user", "pipewire-pulse.user", "wireplumber.user",
@@ -77,7 +77,7 @@ var (
 		"ca.desrt.dconf.user", "org.a11y.Bus.user",
 		"org.freedesktop.Flatpak.user", "org.freedesktop.portal.Flatpak.user",
 		"org.flatpak.Authenticator.Oci.user",
-		"org.freedesktop.impl.portal.desktop.gtk.user", "org.freedesktop.impl.portal.desktop.wlr.user",
+		"org.freedesktop.impl.portal.desktop.gtk.user", "org.freedesktop.impl.portal.desktop.gnome.user",
 	}
 	sessionStackKDETail = []string{
 		"org.kde.kwalletd6.user", "org.kde.kded6.user",

@@ -79,8 +79,9 @@ hotkey-overlay {
 	// per interface with a WARNING each (12× per session); ANY value makes
 	// it read our niri-portals.conf, which resolves everything (live-proven
 	// on the 2026-12-23T00-32-57Z target: no-CURRENT = 12, any value = 0).
-	// niri:wlroots = the honest minimal pair (the wlr portal stays
-	// available for Screenshot/ScreenCast; no fake "gnome" identity).
+	// niri:wlroots = the honest minimal pair (kept for compatibility; the
+	// portals conf resolves ScreenCast/Screenshot to the gnome backend —
+	// niri implements org.gnome.Mutter.ScreenCast + org.gnome.Shell.Screenshot).
 	//
 	// XDG_DATA_DIRS = TWO-LAYER split, NO /etc/security/pam_env.conf:
 	// (1) /etc/environment carries the SHARED, home-free value (system
@@ -122,7 +123,7 @@ XDG_DATA_DIRS=/var/lib/flatpak/exports/share:/usr/local/share:/usr/share
 
 	// portals: NO per-user conf anymore — the ADMIN-path conf ships in
 	// niri-base-config (0.4.0-r2, /etc/xdg-desktop-portal/niri-portals.conf,
-	// SHARED by both niri-family desktops: default=gtk, wlr owns
+	// SHARED by both niri-family desktops: default=gtk, gnome owns
 	// Screenshot/ScreenCast, Secret=oo7-portal). One owner per path (the
 	// smoke CI installs every apk into ONE accumulated root); the old
 	// per-variant Secret pin problem is gone (both DEs run oo7 now).

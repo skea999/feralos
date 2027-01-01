@@ -127,9 +127,9 @@ environment.
    `/var/log/dinit/greeter/niri.log` "error initializing the TTY backend ...
    Function not implemented (os error 38)"). Compositor ordering is a
    per-package choice: the gtk portal ships a bounded-resolve session
-   wrapper (`xdg-desktop-portal-gtk-session`); the wlr portal ships direct
-   exec per owner decision (2026-12-24) — the greeter's transient
-   "failed to connect to display" errors are accepted and ungated.
+   wrapper (`xdg-desktop-portal-gtk-session`) and the gnome portal ships
+   `xdg-desktop-portal-gnome-session` (same wrapper pattern).
+   `xdg-desktop-portal-wlr` is retired (ADR-025).
 3. aports: ship the override `.service` file in
    `/usr/share/dinit/dbus-system-services/` (system bus) or
    `/usr/share/dinit/dbus-services/` (session bus) — **never** in
@@ -275,7 +275,7 @@ enforces the allowlist).
 | xdg-desktop-portal | session | `org.freedesktop.portal.Desktop.user` | DONE (`be98f7f`) |
 | xdg-document-portal | session | `org.freedesktop.portal.Documents.user` | DONE (`be98f7f`) |
 | xdg-permission-store | session | `org.freedesktop.impl.portal.PermissionStore.user` | DONE (`be98f7f`) |
-| portal backends | session | `org.freedesktop.impl.portal.desktop.{gtk,wlr,gnome}.user` | DONE (`be98f7f`) |
+| portal backends | session | `org.freedesktop.impl.portal.desktop.{gtk,gnome}.user` (wlr retired, ADR-025) | DONE (`be98f7f`); `xdg-desktop-portal-gnome-user-dinit` (ScreenCast/Screenshot for niri, ADR-025) |
 | oo7-portal | session | `org.freedesktop.impl.portal.desktop.oo7.user` (real bus name; `...portal.Secret` is the portal interface, not a bus name) | DONE (`be98f7f`; unit rename to the real bus name pending in 1d) |
 | at-spi | session | `org.a11y.Bus.user` | DONE (`be98f7f`) |
 | dconf | session | `ca.desrt.dconf.user` | DONE (`be98f7f`) |
@@ -316,7 +316,7 @@ enforces the allowlist).
 | kcookiejar5 | session | — | EXEMPT (upstream broken on Alpine 3.24: activation file `Exec=/usr/bin/kded5`, binary absent — no unit possible; harness skips it with an explicit message) |
 | playerctld | session | `org.mpris.MediaPlayer2.playerctld.user` | DONE (`2c87f7a`; cosmic; the Alpine package is `playerctl` — binary + activation file together; `/usr/bin/playerctld`) |
 | flatpak apps (niriAshell) | session | `org.gnome.Snapshot.user`, `com.github.tchx84.Flatseal.user`, `org.gnome.Epiphany.SearchProvider.user`, `org.gnome.Epiphany.WebAppProvider.user`; `app.drey.KeyRack.user` now from apk `key-rack-user-dinit` | DONE (`c5757ec`; the `-flatpak-user-dinit` companions — the convention below; the audit 0.1.4 derivation resolves them from the app ID; KeyRack became native apk 2026-12-31) |
-| krytis-prompter | session | `org.gnome.keyring.SystemPrompter.user` | DONE (`krytis-prompter-user-dinit`, 2026-12-31; oo7 #754 — the interactive unlock/create prompter for non-GNOME sessions; Rust GTK4, memory-safe) |
+| krytis-prompter | session | `org.gnome.keyring.SystemPrompter.user` | DONE (`krytis-prompter-user-dinit`, 2026-12-31; oo7 #754 — the interactive unlock/create prompter for non-GNOME sessions; Rust GTK4, memory-safe; unit runs the `krytis-prompter-session` WAYLAND_DISPLAY wrapper) |
 
 All system rows: override source `/usr/share/dinit/dbus-system-services/`,
 materialized at boot to `/usr/local/share/dbus-1/system-services/` by
