@@ -8,6 +8,14 @@ All notable changes to FeralOS will be documented in this file.
 
 ## [Unreleased]
 
+### Round 2027-01-01 — desktop polish: ReGreet/awww fill, Ashell warn logs in /var/log, Raffi config + Mod+Space
+- **ReGreet background fill**: `greetd-config` 0.2.0-r5 — `regreet.toml` sets `[background] fit = "Fill"` (GTK ContentFit.Fill; needs GTK >= 4.8).
+- **awww fill**: `awww-session` 0.1.0-r5 — the one-shot default seed runs `awww img --resize stretch` (the awww Fill counterpart: fills the screen, no aspect preservation; default `crop` strips).
+- **Ashell logs**: `ashell-config` 1.0.0-r20 adds `[logging] level = "warn"`, `target = "file"`, `directory = "/var/log/dinit/$USER"` (per-user owned dir, Ashell self-rotates 1 day/10 MB keep 7). `ashell-session` 0.1.0-r13 drops `/etc/dinit.d/config/ashell.conf` and the wrapper unsets `RUST_LOG` (flexi_logger `env_or_parse` lets RUST_LOG shadow the config level). Installer `ensureAshellLogLevel(chroot, user, enableDebug)` flips `level` warn↔debug in `~/.config/ashell/config.toml`; default WARN, `enableDebug: true` = DEBUG.
+- **Raffi system commands**: new `raffi-config` 0.1.0-r0 package shipping `/etc/skel/.config/raffi/raffi.yaml`: `lock: [veila, lock]`, `suspend: [loginctl, suspend]`, `reboot: [feralos-reboot]`, `shutdown: [loginctl, poweroff]`, `hide: [hibernate]` (argv lists, no shell; niri defaults for display-off/logout). Added to niriWayle + niriAshell package rules.
+- **Raffi toggle shortcut**: `niri-base-config` 0.4.0-r11 adds `Mod+Space` (Super+Space on a TTY, Alt+Space in a nested window) → `/usr/bin/raffi-toggle`, same toggle as the Ashell/Start button click (existing Mod+D kept).
+- **README**: user's pending README edits included in this push.
+- **Selftest/docs**: assertions added for fit Fill, awww `--resize stretch`, Ashell logging config + wrapper `unset RUST_LOG` + runtime `/var/log/dinit/*/ashell_rCURRENT.log`, raffi-config content, Mod+Space bind; docs updated (`niriashell.md`, `niriwayle.md`, `niri.md`, `variables.md`, `package-configs.md`); selftest binary rebuilt.
 ### Round 2027-01-01 — niri-family CSD/headerbars enabled (prefer-no-csd removed)
 - **Owner decision**: headerbars/CSD visible again on all niri-family desktops (niriAshell/niriWayle + niri Dux/DMS): removed `prefer-no-csd` and the `QT_WAYLAND_DISABLE_WINDOWDECORATION "1"` override from the shared niri base configs.
 - **aports**: `niri-base-config` 0.4.0-r10 (`niri-base.kdl` → `/usr/share/niri/base.kdl`, used by niriAshell + niriWayle) and `dux-config` 0.3.2-r2 (`/usr/share/dux/niri/base.kdl`, niri Dux/DMS); header comments/paths corrected (`ashell-config`, `wayle-config` comments stale references removed).

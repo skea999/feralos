@@ -9,23 +9,26 @@
 |---|---|---|
 | Compositor | niri | `niri` (Alpine) |
 | Bar / tray / notifications | Ashell 0.12.1 (Rust, iced_layershell, niri-native) | `ashell` (feralos-aports) |
-| Wallpaper | awww-daemon (the swww successor) — the FeralOS default seeded ONCE per user home (marker `~/.config/wayle/.wallpaper-seeded`) | `awww` (Alpine) + `awww-session` |
+| Wallpaper | awww-daemon (the swww successor) — the FeralOS default seeded ONCE per user home (marker `~/.config/wayle/.wallpaper-seeded`) with `--resize stretch` (= fill, matching ReGreet `fit = "Fill"`) | `awww` (Alpine) + `awww-session` |
 | Lock screen | Veila (ext-session-lock; the veilad daemon supervised by `veila.user`) | `veila` + `veila-session` |
 | Idle manager | stasis (`~/.config/stasis/stasis.rune`, skel-seeded: lock → niri dpms → loginctl suspend) | `stasis` |
 | Secrets | oo7 (gnome-keyring replacement) + PAM login auto-unlock + Key Rack GUI (native apk since 2026-12-31) + krytis-prompter unlock dialog; turnstile session resolved to the display session by the FeralOS `elogind` override (ADR-024) | `oo7`, `oo7-pam`, `oo7-server-user-dinit`, `key-rack` (+ `key-rack-user-dinit` via the D-Bus audit), `krytis-prompter` (+ `krytis-prompter-user-dinit`), `elogind` (989 override) |
 | Screensharing | ScreenCast/Screenshot via real `xdg-desktop-portal-gnome` (niri `org.gnome.Mutter.ScreenCast` + `org.gnome.Shell.Screenshot`), `default=gtk` for FileChooser — OBS/Discord work (ADR-025) | `xdg-desktop-portal-gnome` (+ `xdg-desktop-portal-gnome-user-dinit` via the D-Bus audit), `xdg-desktop-portal-gtk` |
 | Settings GUI | desktop-settings (Rust + iced; the global theme apply + the ashell/niri/veila/stasis/raffi editors) | `desktop-settings` |
-| Greeter | greetd + regreet on plain niri | `greetd`, `greetd-regreet`, `greetd-ashell-config`, `ashell-config` |
+| Launcher | Raffi 0.26.0 + `raffi-toggle`; skel config `raffi-config` wires the system commands (Veila lock, loginctl suspend/poweroff, feralos-reboot; hibernate hidden) | `raffi`, `raffi-toggle`, `raffi-config` |
+| Greeter | greetd + regreet on plain niri (background `fit = "Fill"`, shared `greetd-config`) | `greetd`, `greetd-regreet`, `greetd-ashell-config`, `ashell-config` |
 | Session | `ashell-session` launcher (thin — the shared mechanics in `/usr/share/feralos/session-common.sh`) | `ashell-session` + `niri-user-dinit` |
 | Statics | skel config.toml (zero-config ready, hot-reload), niri base include, portals | `ashell-config`, `niri-base-config` |
 
 ## Config layout (ADR-013 + the 2026-12-03 splits)
 
 - `/etc/greetd/config.toml` + `/etc/greetd/greeter-ashell.sh` — `greetd-ashell-config` (one greetd package per DE; `greetd-config` keeps only the general regreet.toml + the greeter provisioning).
-- `/etc/skel/.config/ashell/config.toml` — `ashell-config` (every user incl. future ones via the adduser skel copy).
-- `/usr/share/niri/base.kdl` — `niri-base-config` (the ONE static niri base; the per-user `~/.config/niri/config.kdl` includes it per-property).
+- `/etc/greetd/regreet.toml` — shared `greetd-config`: background `fit = "Fill"` (GTK ContentFit.Fill: scale to fill, may stretch aspect ratio; needs GTK >= 4.8).
+- `/etc/skel/.config/ashell/config.toml` — `ashell-config` (every user incl. future ones via the adduser skel copy). `[logging]`: `level = "warn"`, `target = "file"`, `directory = "/var/log/dinit/$USER"`; the installer flips `level` to `"debug"` when `enableDebug: true` (the wrapper unsets `RUST_LOG`, which would otherwise shadow the config level). Ashell self-rotates (1 day or 10 MB, keeps 7).
+- `/etc/skel/.config/raffi/raffi.yaml` — `raffi-config`: Raffi system commands matching Ashell (`lock: [veila, lock]`, `suspend: [loginctl, suspend]`, `reboot: [feralos-reboot]`, `shutdown: [loginctl, poweroff]`, hibernate hidden; argument lists run without a shell).
+- `/usr/share/niri/base.kdl` — `niri-base-config` (the ONE static niri base; the per-user `~/.config/niri/config.kdl` includes it per-property). Launcher binds: `Mod+D` and `Mod+Space` (Super+Space on a TTY, Alt+Space in a nested window) run `/usr/bin/raffi-toggle` — the same toggle as the Ashell Raffi/Start button click.
 - `/var/log/ashell-session.log` — the session launcher log (ADR-015: ALL FeralOS logs under /var/log; installer pre-created, logrotated).
-- `/var/log/dinit/$USER/*.log` — the user dinit service logs.
+- `/var/log/dinit/$USER/*.log` — the user dinit service logs; the Ashell built-in logger writes `/var/log/dinit/$USER/ashell_rCURRENT.log` (rotated timestamps + `ashell.log` for dinit stdout/stderr).
 
 ## Session startup
 

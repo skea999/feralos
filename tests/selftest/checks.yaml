@@ -946,6 +946,7 @@ checks:
               ! grep -q 'QT_WAYLAND_DISABLE_WINDOWDECORATION' /usr/share/dux/niri/base.kdl || { echo "FAIL: dms base.kdl must not disable Qt window decorations"; fail=1; }
               grep -q 'font_name = "DejaVu Sans 16"' /etc/greetd/regreet.toml || { echo "FAIL: regreet.toml not the shared static (DejaVu)"; fail=1; }
               grep -q 'timezone' /etc/greetd/regreet.toml && { echo "FAIL: regreet.toml must NOT pin a timezone (system tz)"; fail=1; }
+              grep -q '^fit = "Fill"' /etc/greetd/regreet.toml || { echo "FAIL: regreet.toml background fit Fill missing"; fail=1; }
               test -d /var/lib/greetd/.cache/fontconfig || { echo "FAIL: greeter fontconfig cache dir missing (greetd-config post-install)"; fail=1; }
               [ $fail -eq 0 ] && echo 'dms config packages OK (niri base.kdl + shared static regreet + greeter provisioning)'
               exit $fail
@@ -1459,6 +1460,7 @@ checks:
       ! grep -q '^prefer-no-csd' /usr/share/niri/base.kdl || { echo "FAIL: base.kdl must not disable CSD (prefer-no-csd)"; fail=1; }
       ! grep -q 'QT_WAYLAND_DISABLE_WINDOWDECORATION' /usr/share/niri/base.kdl || { echo "FAIL: base.kdl must not disable Qt window decorations"; fail=1; }
       grep -q 'Mod+T' /usr/share/niri/base.kdl || { echo "FAIL: base.kdl binds missing"; fail=1; }
+      grep -q '^fit = "Fill"' /etc/greetd/regreet.toml || { echo "FAIL: regreet.toml background fit Fill missing"; fail=1; }
       [ $fail -eq 0 ] && echo 'wayle config packages OK (reboot wrapper + niri base.kdl)'
       exit $fail
 
@@ -1501,7 +1503,24 @@ checks:
   - name: raffi_installed
     when: {desktopEnvironment: [niriWayle, niriAshell]}
     cmd: |
-      apk info -e raffi raffi-toggle && test -x /usr/bin/raffi && test -x /usr/bin/raffi-toggle && echo 'raffi + raffi-toggle installed'
+      fail=0
+      apk info -e raffi >/dev/null 2>&1 || { echo "FAIL: raffi not installed"; fail=1; }
+      apk info -e raffi-toggle >/dev/null 2>&1 || { echo "FAIL: raffi-toggle not installed"; fail=1; }
+      apk info -e raffi-config >/dev/null 2>&1 || { echo "FAIL: raffi-config not installed"; fail=1; }
+      test -x /usr/bin/raffi || { echo "FAIL: /usr/bin/raffi missing"; fail=1; }
+      test -x /usr/bin/raffi-toggle || { echo "FAIL: /usr/bin/raffi-toggle missing"; fail=1; }
+      for f in /etc/skel/.config/raffi/raffi.yaml /home/{{user}}/.config/raffi/raffi.yaml; do
+          test -f "$f" || { echo "FAIL: $f missing"; fail=1; continue; }
+          grep -qF 'lock: [veila, lock]' "$f" || { echo "FAIL: $f lock command"; fail=1; }
+          grep -qF 'suspend: [loginctl, suspend]' "$f" || { echo "FAIL: $f suspend command"; fail=1; }
+          grep -qF 'reboot: [feralos-reboot]' "$f" || { echo "FAIL: $f reboot command"; fail=1; }
+          grep -qF 'shutdown: [loginctl, poweroff]' "$f" || { echo "FAIL: $f shutdown command"; fail=1; }
+          grep -qF 'hide: [hibernate]' "$f" || { echo "FAIL: $f hibernate not hidden"; fail=1; }
+      done
+      grep -qF 'Mod+Space' /usr/share/niri/base.kdl || { echo "FAIL: niri base.kdl Mod+Space raffi bind missing"; fail=1; }
+      grep -qE 'Mod\+Space.*spawn "/usr/bin/raffi-toggle"' /usr/share/niri/base.kdl || { echo "FAIL: Mod+Space not wired to raffi-toggle"; fail=1; }
+      [ $fail -eq 0 ] && echo 'raffi + raffi-toggle + raffi-config installed (system commands + Mod+Space toggle)'
+      exit $fail
 
   # stasis_idle: the stasis context-aware idle manager — package +
   # supervised session service. STATIC: the system config + the `-c`
@@ -1524,6 +1543,13 @@ checks:
       grep -q 'lock_cmd = "veila lock"' /etc/skel/.config/ashell/config.toml || { echo "FAIL: ashell skel lock_cmd (veila) missing"; fail=1; }
       grep -q 'suspend_cmd = "loginctl suspend"' /etc/skel/.config/ashell/config.toml || { echo "FAIL: ashell skel suspend_cmd (loginctl) missing"; fail=1; }
       grep -q 'logout_cmd = "loginctl kill-user' /etc/skel/.config/ashell/config.toml || { echo "FAIL: ashell skel logout_cmd missing"; fail=1; }
+      grep -q '^fit = "Fill"' /etc/greetd/regreet.toml || { echo "FAIL: regreet.toml background fit Fill missing"; fail=1; }
+      grep -q -- '--resize stretch' /etc/dinit.d/user/scripts/awww-session || { echo "FAIL: awww-session seed not --resize stretch (fill)"; fail=1; }
+      grep -q '^\[logging\]' /etc/skel/.config/ashell/config.toml || { echo "FAIL: ashell skel [logging] missing"; fail=1; }
+      grep -q '^level = "warn"' /etc/skel/.config/ashell/config.toml || { echo "FAIL: ashell skel logging level warn missing"; fail=1; }
+      grep -q '^target = "file"' /etc/skel/.config/ashell/config.toml || { echo "FAIL: ashell skel logging target file missing"; fail=1; }
+      grep -qF 'directory = "/var/log/dinit/$USER"' /etc/skel/.config/ashell/config.toml || { echo "FAIL: ashell skel logging directory /var/log missing"; fail=1; }
+      grep -q '^unset RUST_LOG' /etc/dinit.d/user/scripts/ashell-shell-session || { echo "FAIL: ashell wrapper must unset RUST_LOG (config level must win)"; fail=1; }
       test -f /var/log/ashell-session.log || { echo "FAIL: /var/log/ashell-session.log missing (ensureSessionLogs)"; fail=1; }
       test -d /var/log/dinit/greeter || { echo "FAIL: /var/log/dinit/greeter missing (greetd-config post-install)"; fail=1; }
       [ $fail -eq 0 ] && echo 'ashell config packages OK (skel settings wiring + /var/log session logs + greeter dinit log dir)'
@@ -1556,6 +1582,10 @@ checks:
           grep -q 'check_cmd = "feralos-update --count"' "$f" || { echo "FAIL: $f updates check_cmd"; fail=1; }
           grep -q 'shutdown_cmd = "loginctl poweroff"' "$f" || { echo "FAIL: $f shutdown_cmd"; fail=1; }
           grep -q 'reboot_cmd = "feralos-reboot"' "$f" || { echo "FAIL: $f reboot_cmd"; fail=1; }
+          grep -q '^\[logging\]' "$f" || { echo "FAIL: $f logging table missing"; fail=1; }
+          grep -Eq '^level = "(warn|debug)"' "$f" || { echo "FAIL: $f logging level missing"; fail=1; }
+          grep -q '^target = "file"' "$f" || { echo "FAIL: $f logging target file"; fail=1; }
+          grep -qF 'directory = "/var/log/dinit/$USER"' "$f" || { echo "FAIL: $f logging directory /var/log"; fail=1; }
       done
       [ $fail -eq 0 ] && echo 'ashell flagship layout OK (owner b86c99a arrangement, bottom bar, Raffi button, Dock center, updates + power wiring)'
       exit $fail
@@ -1596,7 +1626,7 @@ checks:
   - name: ashell_running
     when: {desktopEnvironment: niriAshell}
     cmd: |
-      i=0; while [ $i -lt 90 ]; do pgrep -u {{user}} -f '/usr/bin/ashell' >/dev/null && { echo 'ashell bar running'; exit 0; }; sleep 1; i=$((i+1)); done; echo 'ashell not running'; exit 1
+      i=0; while [ $i -lt 90 ]; do pgrep -u {{user}} -f '/usr/bin/ashell' >/dev/null && test -f /var/log/dinit/{{user}}/ashell_rCURRENT.log && { echo 'ashell bar running (own log file under /var/log)'; exit 0; }; sleep 1; i=$((i+1)); done; echo 'ashell not running or /var/log/dinit/{{user}}/ashell_rCURRENT.log missing'; exit 1
 
   # awww_running: the awww wallpaper daemon (awww.user, started by
   # ashell-session). Process check + the daemon socket present.

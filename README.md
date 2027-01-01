@@ -139,7 +139,7 @@ Traditional Linux distributions ship thousands of lines of C code in core utilit
 | busybox applets | uutils | Rust |
 | vim/nano | micro | Go |
 | sudo | sudo-rs | Rust |
-| rsyslog/logrotate | vector | Rust |
+| rsyslog | vector | Rust |
 | bash/zsh | fish | Rust |
 | mkinitfs | booster | Go |
 | less | moor | Go |
@@ -152,10 +152,9 @@ Traditional Linux distributions ship thousands of lines of C code in core utilit
 | watch | viddy | Rust |
 | webmin/cockpit | ursine | Rust |
 | iftop/nethogs | bandwhich | Rust |
-| earlyoom (upstream C) | earlyoom (Go port) | Go |
-| lxd | incus | Go |
+| virtualization | incus | Go |
 | plain DNS resolver | dnscrypt-proxy | Go |
-| grub | signed UKI (sbctl + efi-mkuki) | Go |
+| grub | signed UKI (sbctl + efi-mkuki) | none |
 
 This isn't about rewriting everything. It's about replacing the components already available. As the ecosystem grows, more programs will be replaced.
 
@@ -183,9 +182,6 @@ The flagship desktop is built mostly on memory-safe components:
 | **desktop-settings** | Desktop personalization GUI | Rust |
 | **log-notify** | Log watcher → desktop notifications | Rust |
 | **satty** | Screenshot annotation tool | Rust |
-| **gnome-firmware** | Firmware update GUI | Rust |
-| **dux-shell** | DMS shell (niri desktop option) | Go |
-| **wayle** | Previous flagship shell (niriWayle) | Rust |
 
 ### Runtime Efficiency Over Minimal Footprint
 

@@ -73,7 +73,7 @@ rc-update add nftables default
 
 - `greetd` config: `/etc/greetd/config.toml` → `vt 7`, `command = "/etc/greetd/greeter.sh"`, `user = "greeter"`
 - `greeter.sh`: handles `XDG_RUNTIME_DIR` fallback (`/tmp/greetd-runtime` when elogind not yet up), then `exec niri -- regreet`. **No software-GL**: real hardware uses system mesa + real GPU (no `LIBGL_ALWAYS_SOFTWARE`, no `QT_QUICK_BACKEND`, no `WLR_NO_HARDWARE_CURSORS`)
-- `regreet.toml`: `/etc/greetd/regreet.toml` — timezone from `variables.yaml` (`timezone`), reboot = `["reboot"]`, poweroff = `["poweroff"]` (not `systemctl` — no systemd)
+- `regreet.toml`: `/etc/greetd/regreet.toml` — shared static (`greetd-config`): no timezone key (uses system tz), background `fit = "Fill"`, reboot = `["reboot"]`, poweroff = `["poweroff"]` (not `systemctl` — no systemd)
 - Greeter niri config: `/var/lib/greetd/.config/niri/config.kdl` — keymap from `variables.yaml` (`keymap`), hotkey overlay skipped at startup
 - Greeter user: `greeter` (`/var/lib/greetd` home — greetd apk does not create it, installer does), groups `video,input,greetd` (greetd re-owns `/var/lib/greetd` 0750 at boot — traversal needed)
 - `/var/lib/regreet`: `700 greeter:greeter` — ReGreet state dir, without it last user/session never remembered

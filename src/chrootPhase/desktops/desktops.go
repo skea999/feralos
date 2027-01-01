@@ -160,11 +160,29 @@ func ensureVeilaLogLevel(chroot string, enableDebug bool) error {
 	return ensureRustLogLevel(chroot, "/etc/dinit.d/config/veila.conf", enableDebug)
 }
 
-// ensureAshellLogLevel = the same gating for the Ashell bar (the
-// ashell-session package ships /etc/dinit.d/config/ashell.conf;
+// ensureAshellLogLevel sets the Ashell built-in logger level in the
+// session user's config (ashell-config seeds `level = "warn"`): WARN in
+// non-debug installs, DEBUG when enableDebug is true. Ashell parses the
+// level with flexi_logger's LogSpecification::env_or_parse, where a set
+// RUST_LOG shadows the config value — the wrapper unsets RUST_LOG, and
+// this flips the config line in place (idempotent sed, both directions;
 // niriAshell only).
-func ensureAshellLogLevel(chroot string, enableDebug bool) error {
-	return ensureRustLogLevel(chroot, "/etc/dinit.d/config/ashell.conf", enableDebug)
+func ensureAshellLogLevel(chroot, user string, enableDebug bool) error {
+	path := fmt.Sprintf("/home/%s/.config/ashell/config.toml", user)
+	const debugLevel = `level = "debug"`
+	const shippedLevel = `level = "warn"`
+	if enableDebug {
+		cmd := "sed -i 's|^" + shippedLevel + "$|" + debugLevel + "|' " + path
+		if _, err := shell.ExecuteCmd(chroot, cmd); err != nil {
+			return fmt.Errorf("enable ashell debug logging in %s: %w", path, err)
+		}
+		return nil
+	}
+	cmd := "sed -i 's|^" + debugLevel + "$|" + shippedLevel + "|' " + path
+	if _, err := shell.ExecuteCmd(chroot, cmd); err != nil {
+		return fmt.Errorf("disable ashell debug logging in %s: %w", path, err)
+	}
+	return nil
 }
 
 // ensureRustLogLevel flips the shipped RUST_LOG line in an ADR-008 daemon
