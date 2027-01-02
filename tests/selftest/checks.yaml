@@ -90,11 +90,15 @@ checks:
   # as root: the user session bus drops root's replies (su -l wrap).
   # The exemptions = the bus-name list; the REASON = the comment above
   # the list (never a field — the block reads like the log it produces).
+  # system scope polls dinitctl --system + dinit logfiles: dinit-only. On
+  # OpenRC the system daemons are OpenRC services (no system dinit), so the
+  # probe is inapplicable; the session scope still runs (user dinit exists on
+  # both inits via turnstile).
   - name: dbus_probe_system
     type: dbus-probe
     scope: system
     run_as: root
-    when: {desktopEnvironment: niriAshell}
+    when: {desktopEnvironment: niriAshell, enableDinit: true}
     # org.bluez.mesh: bluetooth-meshd exits 1 with NO Bluetooth adapter —
     # the QEMU target has none; on real BT hardware it would be exercised
     exemptions:
