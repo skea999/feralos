@@ -118,6 +118,14 @@ func SetupServices(conf *config.Config) error {
 
 		for _, services := range conf.User.RunlevelsDinit {
 			for _, svc := range services {
+				// getty@ttyS0 is only useful when the kernel cmdline carries
+				// console=ttyS0 (enableSerialConsole, test/harness or explicit
+				// serial debugging). On real installs without a serial backend
+				// agetty exits 1 on every respawn (failed tcgetattr), filling
+				// /var/log/dinit/boot.log and respawning in a loop.
+				if svc == "getty@ttyS0" && !conf.User.EnableSerialConsole {
+					continue
+				}
 				enableDinitSvc(svc)
 			}
 		}

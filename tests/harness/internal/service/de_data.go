@@ -220,8 +220,9 @@ var dinitExpectedServicesBase = []string{
 	// entry points + targets
 	"boot", "system", "local.target", "pre-local.target",
 	"login.target", "network.target", "pre-network.target",
-	// console
-	"getty@tty1", "getty@ttyS0",
+	// console (getty@ttyS0 is serial-only: appended by
+	// dinitExpectedServices when EnableSerialConsole is true)
+	"getty@tty1",
 	// daemons (rules-driven boot.d enablement; ADR-010 R1
 	// amendment: explicitly-activated system units carry the
 	// OpenRC initd name; fwupd/PPD are dbus-activated on demand
@@ -261,6 +262,11 @@ func dinitExpectedServices(cfg *VerifyConfig) []string {
 	expected := append([]string{}, dinitExpectedServicesBase...)
 	if isNiriFamilyDE(cfg.DesktopEnvironment) {
 		expected = append(expected, dinitExpectedServicesNiriFamily...)
+	}
+	// getty@ttyS0 is only enabled when the kernel cmdline carries the serial
+	// console (installer services.go gates it on enableSerialConsole).
+	if cfg.EnableSerialConsole {
+		expected = append(expected, "getty@ttyS0")
 	}
 	// ADR-014 security variables: the enterprise stack
 	// (auditd/fail2ban/tracee) only under enableCompleteSecurity;

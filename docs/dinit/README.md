@@ -58,4 +58,4 @@ Packaging (APKBUILDs, CI, publishing) lives in the separate repo
   login-shell trick) + user `niri`
   service (`niri-user-dinit`); installer enables `/etc/dinit.d/boot.d/turnstiled`
   and the user `boot.d` stack under `/usr/lib/dinit.d/user/boot.d/`
-- Harness: `enableDinit` fixture + boot-detection via serial getty (`getty@ttyS0`)
+- Harness: `enableDinit` fixture + boot-detection via serial getty (`getty@ttyS0` — enabled only when `enableSerialConsole` is true; template installs skip the symlink)

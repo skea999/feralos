@@ -4,7 +4,6 @@ import (
 	"feralos/src/utils/config"
 	"feralos/src/utils/shell"
 	"fmt"
-	"strings"
 )
 
 // Setup dispatches to the appropriate desktop environment setup.
@@ -80,61 +79,6 @@ func ensureSessionLogs(chroot, username, sessionLogFile string) error {
 		return fmt.Errorf("write the session logrotate drop-in: %w", err)
 	}
 	return nil
-}
-
-// ensureOO7PamLines makes /etc/pam.d/greetd carry the oo7 keyring lines
-// EXACTLY ONCE (both niri-family desktops): the file is read, every
-// existing line is NORMALIZED (whitespace-collapsed) and compared against
-// the required token sequence — spacing variants can never create a
-// second copy — and a missing line is appended at the END of the stack
-// (the session line must run after base-session so /run/user exists).
-// One read, one write, NO shell appends: duplicate lines are impossible
-// by construction. A greetd vendor update that later lands as .apk-new
-// cannot duplicate them either (the module lines exist only where we
-// wrote them). (User directive 2026-11-28: no appends to vendor PAM
-// files; no package takeover of vendor PAM files.)
-//
-// Alpine 3.25 moved the vendor PAM files from /etc/pam.d to /usr/lib/pam.d
-// (greetd-0.10.3-r12 ships usr/lib/pam.d/greetd ONLY — the 3.24 package
-// shipped etc/pam.d/greetd). Linux-PAM reads /etc/pam.d FIRST and falls
-// back to /usr/lib/pam.d, so the vendor file is read from whichever
-// exists and the augmented copy is ALWAYS written to /etc/pam.d/greetd —
-// the override on both layouts (run 2026-12-21T01-09-52Z: the read of the
-// 3.24 path failed and the oo7 lines were never written).
-func ensureOO7PamLines(chroot string) error {
-	const target = "/etc/pam.d/greetd"
-	// one command, no failing step: the 3.24 path first, the 3.25 path as
-	// fallback (a bare `cat` of the missing file would leave stderr noise in
-	// installer.log — the log_errors check greps it — and burn the 3×
-	// ExecuteCmd retry)
-	const readCmd = "cat /etc/pam.d/greetd 2>/dev/null || cat /usr/lib/pam.d/greetd"
-	required := []string{
-		"auth       optional pam_oo7.so",
-		"session    optional pam_oo7.so auto_start",
-	}
-	out, err := shell.ExecuteCmd(chroot, readCmd)
-	if err != nil {
-		return fmt.Errorf("read greetd PAM file (tried %s, %s): %w", target, "/usr/lib/pam.d/greetd", err)
-	}
-	norm := func(l string) string { return strings.Join(strings.Fields(l), " ") }
-	have := map[string]bool{}
-	for _, l := range strings.Split(out, "\n") {
-		have[norm(l)] = true
-	}
-	var add []string
-	for _, r := range required {
-		if !have[norm(r)] {
-			add = append(add, r)
-		}
-	}
-	if len(add) == 0 {
-		return nil
-	}
-	if _, err := shell.ExecuteCmd(chroot, "mkdir -p /etc/pam.d"); err != nil {
-		return fmt.Errorf("mkdir /etc/pam.d: %w", err)
-	}
-	content := strings.TrimRight(out, "\n") + "\n" + strings.Join(add, "\n") + "\n"
-	return shell.WriteFile(chroot, target, []byte(content), 0644)
 }
 
 // ensureSecretsLogLevel sets RUST_LOG for the oo7 secrets daemon in the

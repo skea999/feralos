@@ -71,6 +71,16 @@ checks:
     when: {enableDinit: true}
     cmd: apk info -e getty-dinit && echo 'installed' || { echo 'NOT installed'; exit 1; }
 
+  - name: dinit_getty_ttyS0_serial
+    when: {enableDinit: true, enableSerialConsole: true}
+    cmd: |
+      test -L /etc/dinit.d/boot.d/getty@ttyS0 && echo 'getty@ttyS0 enabled (serial console)' || { echo 'FAIL: getty@ttyS0 missing with enableSerialConsole'; exit 1; }
+
+  - name: dinit_getty_ttyS0_no_serial
+    when: {enableDinit: true, enableSerialConsole: false}
+    cmd: |
+      test ! -e /etc/dinit.d/boot.d/getty@ttyS0 && test ! -e /lib/dinit.d/boot.d/getty@ttyS0 && echo 'getty@ttyS0 gated (no serial console)' || { echo 'FAIL: getty@ttyS0 enabled without enableSerialConsole'; exit 1; }
+
   - name: dinit_feralos_repo
     when: {enableDinit: true}
     cmd: grep -q 'feralos-aports' /etc/apk/repositories.d/feralos.list && echo 'repo OK' || { echo 'repo MISSING'; exit 1; }
@@ -1002,6 +1012,9 @@ checks:
       grep -q 'password include base-password' /etc/pam.d/passwd || { echo "FAIL: oo7 passwd base include missing"; fail=1; }
       grep -q 'auth       optional pam_oo7.so' /etc/pam.d/greetd || { echo "FAIL: oo7 greetd PAM auth line missing"; fail=1; }
       grep -q 'session    optional pam_oo7.so auto_start' /etc/pam.d/greetd || { echo "FAIL: oo7 greetd PAM session line missing"; fail=1; }
+      grep -q 'session \[success=1 default=ignore\] pam_succeed_if.so uid < 1000 quiet' /etc/pam.d/greetd || { echo "FAIL: greetd PAM system-user guard missing"; fail=1; }
+      awk 'BEGIN{bad=0} /^[[:space:]]*#/ {next} /pam_succeed_if.so uid < 1000/ {guard=1} /pam_turnstile.so/ {if(!guard) bad=1} /session[[:space:]]+optional[[:space:]]+pam_oo7.so auto_start/ {if(!guard) bad=1} END{exit bad}' /etc/pam.d/greetd || { echo "FAIL: greetd PAM guard must precede pam_turnstile and session pam_oo7"; fail=1; }
+      apk info -W /etc/pam.d/greetd 2>/dev/null | grep -q 'greetd-config-' || { echo "FAIL: /etc/pam.d/greetd not owned by greetd-config"; fail=1; }
       test -f /etc/xdg-desktop-portal/niri-portals.conf || { echo "FAIL: portals admin conf missing"; fail=1; }
       grep -q 'Secret=oo7-portal' /etc/xdg-desktop-portal/niri-portals.conf || { echo "FAIL: oo7 portal pin missing"; fail=1; }
       grep -q 'org.freedesktop.impl.portal.ScreenCast=gnome' /etc/xdg-desktop-portal/niri-portals.conf || { echo "FAIL: ScreenCast=gnome pin missing"; fail=1; }

@@ -65,8 +65,8 @@ var goldenDinitExpectedBase = []string{
 	// entry points + targets
 	"boot", "system", "local.target", "pre-local.target",
 	"login.target", "network.target", "pre-network.target",
-	// console
-	"getty@tty1", "getty@ttyS0",
+	// console (getty@ttyS0 appended only under EnableSerialConsole)
+	"getty@tty1",
 	// daemons (rules-driven boot.d enablement; ADR-010 R1
 	// amendment: explicitly-activated system units carry the
 	// OpenRC initd name; fwupd/PPD are dbus-activated on demand
@@ -131,5 +131,12 @@ func TestGoldenExpectedServices(t *testing.T) {
 	want = append(append([]string{}, goldenOpenRCExpectedBase...), "swap")
 	if got := openrcExpectedServices(cfg); !reflect.DeepEqual(got, want) {
 		t.Errorf("openrc expected services drift (StandardServer):\ngot:  %v\nwant: %v", got, want)
+	}
+
+	// serial-console gating: getty@ttyS0 is expected only when enabled
+	cfg = &VerifyConfig{DesktopEnvironment: desktopNiri, EnableSerialConsole: true}
+	want = append(append(append([]string{}, goldenDinitExpectedBase...), goldenDinitExpectedNiriFamily...), "getty@ttyS0")
+	if got := dinitExpectedServices(cfg); !reflect.DeepEqual(got, want) {
+		t.Errorf("dinit expected services drift (EnableSerialConsole):\ngot:  %v\nwant: %v", got, want)
 	}
 }

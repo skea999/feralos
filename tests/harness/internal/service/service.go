@@ -461,18 +461,19 @@ type VerifyConfig struct {
 	// input-send-event). Empty (standalone `verify`) falls back to
 	// <RunDir>/target-qmp.sock, and when neither exists the check reports
 	// "QMP socket unavailable, login flow skipped" informationally.
-	QMPPath            string
-	DesktopEnvironment string
-	VideoDriver        string
-	EnableSwap         bool
-	EnableSecureboot   bool
-	EnableTPM          bool
-	EnablePodman       bool
-	EnableDinit        bool
-	EnableFlatpak      bool
-	Unattended         bool
-	EnableDebug        bool
-	EnableNix          bool
+	QMPPath             string
+	DesktopEnvironment  string
+	VideoDriver         string
+	EnableSwap          bool
+	EnableSecureboot    bool
+	EnableTPM           bool
+	EnablePodman        bool
+	EnableDinit         bool
+	EnableSerialConsole bool
+	EnableFlatpak       bool
+	Unattended          bool
+	EnableDebug         bool
+	EnableNix           bool
 	// ADR-014 security variables
 	EnableApparmor         bool
 	EnableCompleteSecurity bool
@@ -1608,6 +1609,7 @@ func (service *Service) bootAndVerifyTarget(ctx context.Context, cfg *RunConfig,
 		EnableTPM:              cfg.EnableTPM,
 		EnablePodman:           cfg.EnablePodman,
 		EnableDinit:            cfg.EnableDinit,
+		EnableSerialConsole:    cfg.EnableSerialConsole,
 		EnableFlatpak:          cfg.EnableFlatpak,
 		Unattended:             cfg.Unattended,
 		EnableDebug:            cfg.EnableDebug,
@@ -1923,6 +1925,7 @@ tail -5 /var/log/greetd-session.log 2>/dev/null | cut -c1-160
 				ctx := map[string]any{
 					"desktopEnvironment":     cfg.DesktopEnvironment,
 					"enableDinit":            cfg.EnableDinit,
+					"enableSerialConsole":    cfg.EnableSerialConsole,
 					"enableApparmor":         cfg.EnableApparmor,
 					"enableCompleteSecurity": cfg.EnableCompleteSecurity,
 					"enableHardening":        cfg.EnableHardening,

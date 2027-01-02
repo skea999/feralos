@@ -258,15 +258,13 @@ XDG_DATA_DIRS=/var/lib/flatpak/exports/share:/usr/local/share:/usr/share
 
 	// 11. oo7 secrets (gnome-keyring + seahorse REMOVED from the DE list —
 	// same stack as niriWayle): the login keyrings unlock with the login
-	// password when the greetd PAM session opens. The two pam_oo7 lines
-	// are ensured DETERMINISTICALLY in Go (exact-line dedupe, one write —
-	// never shell appends: user directive 2026-11-28). /etc/pam.d/passwd
-	// (re-sync on password change) ships in niri-base-config; the secrets
-	// daemon = oo7-server-user-dinit (boot.d self-declaration + the
-	// dbus-services override, both shipped by that package).
-	if err := ensureOO7PamLines(chroot); err != nil {
-		fmt.Printf("[WARNING] Failed to ensure the oo7 greetd PAM lines: %v\n", err)
-	}
+	// password when the greetd PAM session opens. The greetd PAM stack
+	// (oo7 lines + uid < 1000 guards before turnstile/oo7) ships in
+	// greetd-config as the supplementary /etc/pam.d/greetd override;
+	// /etc/pam.d/passwd (re-sync on password change) ships in
+	// niri-base-config; the secrets daemon = oo7-server-user-dinit (boot.d
+	// self-declaration + the dbus-services override, both shipped by that
+	// package).
 	// Daemon log level: the INFO delivery line the harness runtime proof
 	// greps (shared helper — same semantics as niriWayle).
 	if err := ensureSecretsLogLevel(chroot, u.EnableDebug); err != nil {
