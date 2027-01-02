@@ -210,10 +210,9 @@ XDG_DATA_DIRS=/var/lib/flatpak/exports/share:/usr/local/share:/usr/share
 	// dmsWindowButtons plugin (Windows-style maximize/fullscreen/close for
 	// the focused window — system-wide plugin under
 	// /etc/xdg/quickshell/dms-plugins, package dux-window-buttons).
-	// The DMS seed files ship in dux-config 0.3.2 via /etc/skel
-	// (settings.json with the dinit reboot command baked — zz-power ships
-	// unconditionally in feralos-reboot so the command is correct under
-	// both inits —, plugin_settings.json enabling dmsWindowButtons,
+	// The DMS seed files ship in dux-config via /etc/skel (settings.json
+	// without custom power commands — the standard feralos-power layer
+	// works on both inits —, plugin_settings.json enabling dmsWindowButtons,
 	// session.json dark mode). Copied at adduser for the install-time
 	// user and inherited by future users. Nothing to write here.
 	// default apps: GLOBAL since dux-config 0.3.0 (/etc/xdg/mimeapps.list +

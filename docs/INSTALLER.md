@@ -354,13 +354,16 @@ under OpenRC. The switch is the kernel cmdline `init=` — no point of no return
   `poweroff` (SIGUSR2) is IGNORED; without `dinit-shutdown` PID 1 can never
   finalize any shutdown
 - `dinit-shutdown` ships `dinit-poweroff`/`dinit-reboot`/`dinit-halt` + the
-  finalizer; the installer wires conventional commands (Artix/Chimera style):
-  `poweroff`/`halt`/`shutdown` symlinks + `reboot`/`soft-reboot` wrappers in
-  `/usr/bin`; daemon rolls back services then execs `/usr/sbin/dinit-shutdown --system -p/-r/-h`
-- elogind execs the ABSOLUTE `/sbin/poweroff` (busybox) after its hooks — the
-  installer writes `/etc/elogind/system-shutdown/50-feralos-dinit.sh` (execs the
-  dinit binaries per verb BEFORE the busybox no-op); `stop-command` guards on
-  `dbus`/`elogind` keep the release order clean at shutdown
+  finalizer; the shared `feralos-power` package (standardPackages, BOTH inits)
+  ships `/usr/libexec/feralos-power` + `/usr/bin/{reboot,poweroff,halt,shutdown,
+  soft-reboot,systemctl}`; root dispatches to the init helpers (dinit-shutdown
+  on dinit, `/sbin/*` on OpenRC), non-root goes through loginctl/polkit
+- elogind is patched (0012) to execute `/usr/libexec/feralos-power <verb>` as
+  root for poweroff/reboot/halt instead of the busybox `/sbin/*` paths; the old
+  `/etc/elogind/system-shutdown/50-feralos-dinit.sh` hook is gone. acpid is the
+  single ACPI owner (`acpid-config`), elogind ignores buttons/lid
+  (`elogind-config`). `stop-command` guards on `dbus`/`elogind` keep the release
+  order clean at shutdown (ADR-007/ADR-026)
 
 ### D-Bus activation (ADR-010)
 

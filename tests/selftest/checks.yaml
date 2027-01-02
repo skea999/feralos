@@ -879,36 +879,59 @@ checks:
     cmd: |
       dinitctl list | grep -E 'boot|getty' || { echo 'no dinit services'; exit 1; }
 
-  # Conventional shutdown commands wired to dinit helpers by the
-  # installer (busybox poweroff/reboot do not work under dinit).
-  # + elogind shutdown hook: loginctl poweroff/reboot (DMS power menu)
-  #   reaches dinit via /etc/elogind/system-shutdown.
-  # + Custom reboot seed per DE: niri via DMS customPowerActionReboot in
-  #   settings.json; niriWayle via the seeded wayle config.toml
-  #   dropdown-reboot-command (the feralos-reboot wrapper). The zz-power
-  #   sudoers rule must sort AFTER /etc/sudoers.d/wheel (sudo-rs
-  #   last-match-wins — live-caught 2026-10-11); written by the
-  #   niri/niriWayle/niriAshell owners only (the rule must NOT be
-  #   demanded on kde/cosmic/server installs).
-  - name: dinit_shutdown_commands
-    when: {enableDinit: true, desktopEnvironment: niri}
+  # Unified power layer (ADR-026): feralos-power ships the init-agnostic
+  # helper + standard /usr/bin commands on BOTH inits; acpid-config makes
+  # acpid the single ACPI owner; elogind-config silences elogind buttons;
+  # the old feralos-reboot/dinit-config/zz-power/hook workarounds are gone.
+  - name: power_layer
     cmd: |
-      test -x /usr/bin/poweroff -a -x /usr/bin/reboot -a -x /usr/bin/halt -a -x /usr/bin/shutdown -a -x /usr/bin/soft-reboot && test -x /etc/elogind/system-shutdown/50-feralos-dinit.sh && grep -q dinit-poweroff /etc/elogind/system-shutdown/50-feralos-dinit.sh && test -f /etc/sudoers.d/zz-power && grep -q '/usr/bin/reboot' /etc/sudoers.d/zz-power && grep -q customPowerActionReboot /home/{{user}}/.config/DankMaterialShell/settings.json && echo 'shutdown commands OK' || { echo 'shutdown commands MISSING'; exit 1; }
+      fail=0
+      apk info -e feralos-power >/dev/null 2>&1 || { echo "FAIL: feralos-power not installed"; fail=1; }
+      apk info -e acpid-config >/dev/null 2>&1 || { echo "FAIL: acpid-config not installed"; fail=1; }
+      test -x /usr/libexec/feralos-power || { echo "FAIL: /usr/libexec/feralos-power missing"; fail=1; }
+      for cmd in reboot poweroff halt shutdown soft-reboot systemctl; do
+          test -x /usr/bin/$cmd || { echo "FAIL: /usr/bin/$cmd missing"; fail=1; }
+      done
+      grep -q '/run/dinitctl' /usr/libexec/feralos-power || { echo "FAIL: helper dinit probe missing"; fail=1; }
+      grep -q '/usr/sbin/dinit-poweroff' /usr/libexec/feralos-power || { echo "FAIL: helper dinit-poweroff dispatch missing"; fail=1; }
+      grep -q '/sbin/poweroff' /usr/libexec/feralos-power || { echo "FAIL: helper OpenRC poweroff dispatch missing"; fail=1; }
+      grep -q 'cmd_systemctl' /usr/libexec/feralos-power || { echo "FAIL: helper systemctl shim missing"; fail=1; }
+      apk info -e feralos-reboot >/dev/null 2>&1 && { echo "FAIL: obsolete feralos-reboot installed"; fail=1; }
+      apk info -e dinit-config >/dev/null 2>&1 && { echo "FAIL: obsolete dinit-config installed"; fail=1; }
+      test -e /etc/sudoers.d/zz-power && { echo "FAIL: obsolete zz-power sudoers present"; fail=1; }
+      test -e /etc/elogind/system-shutdown/50-feralos-dinit.sh && { echo "FAIL: obsolete elogind dinit hook present"; fail=1; }
+      ! grep -q '^tiny_power_button ' /proc/modules || { echo "FAIL: tiny_power_button loaded (steals LNXPWRBN power button from acpid/button)"; fail=1; }
+      grep -q '/usr/bin/poweroff' /etc/acpi/handler.sh || { echo "FAIL: acpid handler does not call /usr/bin/poweroff"; fail=1; }
+      grep -q '/usr/libexec/feralos-power suspend' /etc/acpi/handler.sh || { echo "FAIL: acpid handler suspend path missing"; fail=1; }
+      grep -q '/etc/acpi/handler.sh' /etc/acpi/events/anything || { echo "FAIL: acpid anything event not wired to handler.sh"; fail=1; }
+      grep -q 'isInGroup("greeter")' /etc/polkit-1/rules.d/49-feralos-power.rules || { echo "FAIL: polkit rule greeter power allowlist missing"; fail=1; }
+      if [ -f /etc/greetd/regreet.toml ]; then
+          ! grep -q '^reboot = ' /etc/greetd/regreet.toml || { echo "FAIL: regreet.toml still configures reboot command"; fail=1; }
+          ! grep -q '^poweroff = ' /etc/greetd/regreet.toml || { echo "FAIL: regreet.toml still configures poweroff command"; fail=1; }
+      fi
+      [ $fail -eq 0 ] && echo 'power layer OK (feralos-power helper/wrappers + acpid-config + polkit greeter; obsolete workarounds absent)'
+      exit $fail
 
-  - name: dinit_shutdown_commands
-    when: {enableDinit: true, desktopEnvironment: niriWayle}
+  - name: dinit_power_helpers
+    when: {enableDinit: true}
     cmd: |
-      test -x /usr/bin/poweroff -a -x /usr/bin/reboot -a -x /usr/bin/halt -a -x /usr/bin/shutdown -a -x /usr/bin/soft-reboot && test -x /etc/elogind/system-shutdown/50-feralos-dinit.sh && grep -q dinit-poweroff /etc/elogind/system-shutdown/50-feralos-dinit.sh && test -f /etc/sudoers.d/zz-power && grep -q '/usr/bin/reboot' /etc/sudoers.d/zz-power && grep -q 'dropdown-reboot-command = "feralos-reboot"' /home/{{user}}/.config/wayle/config.toml && echo 'shutdown commands OK' || { echo 'shutdown commands MISSING'; exit 1; }
+      fail=0
+      for helper in dinit-poweroff dinit-reboot dinit-halt dinit-soft-reboot; do
+          test -x /usr/sbin/$helper || { echo "FAIL: /usr/sbin/$helper missing"; fail=1; }
+      done
+      [ $fail -eq 0 ] && echo 'dinit shutdown helpers present'
+      exit $fail
 
-  - name: dinit_shutdown_commands
-    when: {enableDinit: true, desktopEnvironment: niriAshell}
+  - name: elogind_buttons_ignored
+    when: {desktopEnvironment: [niri, niriWayle, niriAshell, cosmic]}
     cmd: |
-      test -x /usr/bin/poweroff -a -x /usr/bin/reboot -a -x /usr/bin/halt -a -x /usr/bin/shutdown -a -x /usr/bin/soft-reboot && test -x /etc/elogind/system-shutdown/50-feralos-dinit.sh && grep -q dinit-poweroff /etc/elogind/system-shutdown/50-feralos-dinit.sh && test -f /etc/sudoers.d/zz-power && grep -q '/usr/bin/reboot' /etc/sudoers.d/zz-power && echo 'shutdown commands OK' || { echo 'shutdown commands MISSING'; exit 1; }
-
-  - name: dinit_shutdown_commands
-    when: {enableDinit: true, desktopEnvironment: [kde, cosmic, none]}
-    cmd: |
-      test -x /usr/bin/poweroff -a -x /usr/bin/reboot -a -x /usr/bin/halt -a -x /usr/bin/shutdown -a -x /usr/bin/soft-reboot && test -x /etc/elogind/system-shutdown/50-feralos-dinit.sh && grep -q dinit-poweroff /etc/elogind/system-shutdown/50-feralos-dinit.sh && echo 'shutdown commands OK' || { echo 'shutdown commands MISSING'; exit 1; }
+      fail=0
+      apk info -e elogind-config >/dev/null 2>&1 || { echo "FAIL: elogind-config not installed"; fail=1; }
+      for k in HandlePowerKey HandlePowerKeyLongPress HandleSuspendKey HandleSuspendKeyLongPress HandleHibernateKey HandleHibernateKeyLongPress HandleLidSwitch HandleLidSwitchExternalPower HandleLidSwitchDocked; do
+          grep -q "^${k}=ignore$" /etc/elogind/logind.conf || { echo "FAIL: /etc/elogind/logind.conf missing ${k}=ignore"; fail=1; }
+      done
+      [ $fail -eq 0 ] && echo 'elogind ignores system buttons/lid (acpid is the single owner)'
+      exit $fail
 
   # ============================================================
   # buildDesktopChecks (desktop domain) — niri-family statics, greeter,
@@ -985,6 +1008,7 @@ checks:
               grep -q 'font_name = "DejaVu Sans 16"' /etc/greetd/regreet.toml || { echo "FAIL: regreet.toml not the shared static (DejaVu)"; fail=1; }
               grep -q 'timezone' /etc/greetd/regreet.toml && { echo "FAIL: regreet.toml must NOT pin a timezone (system tz)"; fail=1; }
               grep -q '^fit = "Fill"' /etc/greetd/regreet.toml || { echo "FAIL: regreet.toml background fit Fill missing"; fail=1; }
+              ! grep -q 'customPowerActionReboot' /etc/skel/.config/DankMaterialShell/settings.json 2>/dev/null || { echo "FAIL: DMS skel still carries customPowerActionReboot"; fail=1; }
               test -d /var/lib/greetd/.cache/fontconfig || { echo "FAIL: greeter fontconfig cache dir missing (greetd-config post-install)"; fail=1; }
               [ $fail -eq 0 ] && echo 'dms config packages OK (niri base.kdl + shared static regreet + greeter provisioning)'
               exit $fail
@@ -1491,15 +1515,13 @@ checks:
     cmd: |
       fail=0
       apk info -e wayle-config >/dev/null 2>&1 || { echo "FAIL: wayle-config not installed"; fail=1; }
-      test -x /usr/bin/feralos-reboot || { echo "FAIL: feralos-reboot wrapper missing"; fail=1; }
-      grep -q '/run/dinitctl' /usr/bin/feralos-reboot || { echo "FAIL: wrapper dinit path missing"; fail=1; }
-      grep -q 'exec loginctl reboot' /usr/bin/feralos-reboot || { echo "FAIL: wrapper OpenRC path missing"; fail=1; }
+      ! grep -q 'dropdown-reboot-command\|dropdown-poweroff-command' /etc/skel/.config/wayle/config.toml || { echo "FAIL: wayle skel still overrides reboot/poweroff"; fail=1; }
       test -f /usr/share/niri/base.kdl || { echo "FAIL: niri base.kdl missing (the 2026-12-03 dedup: niri-base-config ships /usr/share/niri/base.kdl)"; fail=1; }
       ! grep -q '^prefer-no-csd' /usr/share/niri/base.kdl || { echo "FAIL: base.kdl must not disable CSD (prefer-no-csd)"; fail=1; }
       ! grep -q 'QT_WAYLAND_DISABLE_WINDOWDECORATION' /usr/share/niri/base.kdl || { echo "FAIL: base.kdl must not disable Qt window decorations"; fail=1; }
       grep -q 'Mod+T' /usr/share/niri/base.kdl || { echo "FAIL: base.kdl binds missing"; fail=1; }
       grep -q '^fit = "Fill"' /etc/greetd/regreet.toml || { echo "FAIL: regreet.toml background fit Fill missing"; fail=1; }
-      [ $fail -eq 0 ] && echo 'wayle config packages OK (reboot wrapper + niri base.kdl)'
+      [ $fail -eq 0 ] && echo 'wayle config packages OK (standard power defaults + niri base.kdl)'
       exit $fail
 
   # wayle_running: the Wayle shell process alive for the session user
@@ -1513,12 +1535,12 @@ checks:
   # wayle_session_actions: the Wayle session-action seed (installer step
   # 7b). Static assert: 4 dropdown commands + the dashboard left-click +
   # the Windows-style bottom bar + the window-list module and its Raffi
-  # click (user request 2026-10-31). The reboot = the package-shipped
-  # feralos-reboot wrapper (wayle-config 0.1.1, init-agnostic).
+  # click (user request 2026-10-31). Lock/logout stay Wayle config; reboot/
+  # poweroff use Wayle defaults through the feralos-power systemctl shim.
   - name: wayle_session_actions
     when: {desktopEnvironment: niriWayle}
     cmd: |
-      f=/home/{{user}}/.config/wayle/config.toml; test -f "$f" || { echo 'wayle config.toml missing'; exit 1; }; grep -q 'dropdown-lock-command = "veila lock"' "$f" || { echo 'lock command missing'; exit 1; }; grep -q 'dropdown-logout-command = "niri msg action quit --skip-confirmation"' "$f" || { echo 'logout command missing'; exit 1; }; grep -q 'dropdown-reboot-command = "feralos-reboot"' "$f" || { echo 'reboot command missing'; exit 1; }; grep -q 'dropdown-poweroff-command = "loginctl poweroff"' "$f" || { echo 'poweroff command missing'; exit 1; }; grep -q 'left-click = "dropdown:dashboard"' "$f" || { echo 'dashboard left-click missing'; exit 1; }; grep -q 'location = "bottom"' "$f" || { echo 'bar not at bottom'; exit 1; }; grep -q 'theme-provider = "matugen"' "$f" || { echo 'matugen theme provider missing'; exit 1; }; grep -qF 'left = ["custom-launcher", "niri-workspaces", "window-title"]' "$f" || { echo 'launcher+workspaces+window-title layout missing'; exit 1; }; grep -qF 'right = ["systray", "battery", "bluetooth", "network", "microphone", "volume", "notifications", "custom-windows", "clock", "dashboard"]' "$f" || { echo 'right layout mismatch'; exit 1; }; grep -qF 'id = "windows"' "$f" || { echo 'window-list custom module missing'; exit 1; }; grep -qF "left-click = \"raffi -i 'win '\"" "$f" || { echo 'window switcher (raffi -i win) not wired'; exit 1; }; grep -q 'label-show = false' "$f" || { echo 'icon-only status modules missing'; exit 1; }; grep -q 'border-show = true' "$f" || { echo 'dashboard borders missing'; exit 1; }; grep -q 'left-click = "/usr/bin/raffi-toggle"' "$f" || { echo 'launcher toggle not wired'; exit 1; }; echo 'wayle session actions OK (Windows-style bottom bar + dashboard dropdown + raffi-toggle launcher + window-list switcher)'
+      f=/home/{{user}}/.config/wayle/config.toml; test -f "$f" || { echo 'wayle config.toml missing'; exit 1; }; grep -q 'dropdown-lock-command = "veila lock"' "$f" || { echo 'lock command missing'; exit 1; }; grep -q 'dropdown-logout-command = "niri msg action quit --skip-confirmation"' "$f" || { echo 'logout command missing'; exit 1; }; ! grep -q 'dropdown-reboot-command' "$f" || { echo 'wayle reboot override still present'; exit 1; }; ! grep -q 'dropdown-poweroff-command' "$f" || { echo 'wayle poweroff override still present'; exit 1; }; grep -q 'left-click = "dropdown:dashboard"' "$f" || { echo 'dashboard left-click missing'; exit 1; }; grep -q 'location = "bottom"' "$f" || { echo 'bar not at bottom'; exit 1; }; grep -q 'theme-provider = "matugen"' "$f" || { echo 'matugen theme provider missing'; exit 1; }; grep -qF 'left = ["custom-launcher", "niri-workspaces", "window-title"]' "$f" || { echo 'launcher+workspaces+window-title layout missing'; exit 1; }; grep -qF 'right = ["systray", "battery", "bluetooth", "network", "microphone", "volume", "notifications", "custom-windows", "clock", "dashboard"]' "$f" || { echo 'right layout mismatch'; exit 1; }; grep -qF 'id = "windows"' "$f" || { echo 'window-list custom module missing'; exit 1; }; grep -qF "left-click = \"raffi -i 'win '\"" "$f" || { echo 'window switcher (raffi -i win) not wired'; exit 1; }; grep -q 'label-show = false' "$f" || { echo 'icon-only status modules missing'; exit 1; }; grep -q 'border-show = true' "$f" || { echo 'dashboard borders missing'; exit 1; }; grep -q 'left-click = "/usr/bin/raffi-toggle"' "$f" || { echo 'launcher toggle not wired'; exit 1; }; echo 'wayle session actions OK (Windows-style bottom bar + dashboard dropdown + raffi-toggle launcher + window-list switcher)'
 
   # niriwayle_session_unique: ONE greeter session entry (real-hw
   # finding — regreet listed BOTH the upstream bare `niri` session and
@@ -1551,14 +1573,12 @@ checks:
           test -f "$f" || { echo "FAIL: $f missing"; fail=1; continue; }
           grep -q '^general:' "$f" || { echo "FAIL: $f general mapping missing (dsctl theming)"; fail=1; }
           grep -qF 'lock: [veila, lock]' "$f" || { echo "FAIL: $f lock command"; fail=1; }
-          grep -qF 'suspend: [loginctl, suspend]' "$f" || { echo "FAIL: $f suspend command"; fail=1; }
-          grep -qF 'reboot: [feralos-reboot]' "$f" || { echo "FAIL: $f reboot command"; fail=1; }
-          grep -qF 'shutdown: [loginctl, poweroff]' "$f" || { echo "FAIL: $f shutdown command"; fail=1; }
+          ! grep -qE '^[[:space:]]+(suspend|reboot|shutdown):' "$f" || { echo "FAIL: $f still configures suspend/reboot/shutdown"; fail=1; }
           grep -qF 'hide: [hibernate]' "$f" || { echo "FAIL: $f hibernate not hidden"; fail=1; }
       done
       grep -qF 'Mod+Space' /usr/share/niri/base.kdl || { echo "FAIL: niri base.kdl Mod+Space raffi bind missing"; fail=1; }
       grep -qE 'Mod\+Space.*spawn "/usr/bin/raffi-toggle"' /usr/share/niri/base.kdl || { echo "FAIL: Mod+Space not wired to raffi-toggle"; fail=1; }
-      [ $fail -eq 0 ] && echo 'raffi + raffi-toggle + raffi-config installed (system commands + Mod+Space toggle)'
+      [ $fail -eq 0 ] && echo 'raffi + raffi-toggle + raffi-config installed (minimal lock/hide config + Mod+Space toggle)'
       exit $fail
 
   # stasis_idle: the stasis context-aware idle manager — package +
@@ -1580,8 +1600,7 @@ checks:
       apk info -e ashell-config >/dev/null 2>&1 || { echo "FAIL: ashell-config not installed"; fail=1; }
       test -f /etc/skel/.config/ashell/config.toml || { echo "FAIL: ashell skel config.toml missing"; fail=1; }
       grep -q 'lock_cmd = "veila lock"' /etc/skel/.config/ashell/config.toml || { echo "FAIL: ashell skel lock_cmd (veila) missing"; fail=1; }
-      grep -q 'suspend_cmd = "loginctl suspend"' /etc/skel/.config/ashell/config.toml || { echo "FAIL: ashell skel suspend_cmd (loginctl) missing"; fail=1; }
-      grep -q 'logout_cmd = "loginctl kill-user' /etc/skel/.config/ashell/config.toml || { echo "FAIL: ashell skel logout_cmd missing"; fail=1; }
+      ! grep -qE '^(shutdown_cmd|suspend_cmd|reboot_cmd|logout_cmd)' /etc/skel/.config/ashell/config.toml || { echo "FAIL: ashell skel still overrides power/logout commands"; fail=1; }
       grep -q '^fit = "Fill"' /etc/greetd/regreet.toml || { echo "FAIL: regreet.toml background fit Fill missing"; fail=1; }
       grep -q -- '--resize stretch' /etc/dinit.d/user/scripts/awww-session || { echo "FAIL: awww-session seed not --resize stretch (fill)"; fail=1; }
       grep -q '^\[logging\]' /etc/skel/.config/ashell/config.toml || { echo "FAIL: ashell skel [logging] missing"; fail=1; }
@@ -1591,7 +1610,7 @@ checks:
       grep -q '^unset RUST_LOG' /etc/dinit.d/user/scripts/ashell-shell-session || { echo "FAIL: ashell wrapper must unset RUST_LOG (config level must win)"; fail=1; }
       test -f /var/log/ashell-session.log || { echo "FAIL: /var/log/ashell-session.log missing (ensureSessionLogs)"; fail=1; }
       test -d /var/log/dinit/greeter || { echo "FAIL: /var/log/dinit/greeter missing (greetd-config post-install)"; fail=1; }
-      [ $fail -eq 0 ] && echo 'ashell config packages OK (skel settings wiring + /var/log session logs + greeter dinit log dir)'
+      [ $fail -eq 0 ] && echo 'ashell config packages OK (lock-only settings + /var/log session logs + greeter dinit log dir)'
       exit $fail
 
   # ashell_layout: the flagship module layout — BOTH the skel AND the
@@ -1619,14 +1638,14 @@ checks:
           grep -qF 'right = ["MediaPlayer", "SystemInfo", "KeyboardLayout", "Tray", "Privacy", "Notifications", "Tempo", "Settings"]' "$f" || { echo "FAIL: $f right modules"; fail=1; }
           grep -q 'name = "Raffi"' "$f" || { echo "FAIL: $f Raffi custom module"; fail=1; }
           grep -q 'check_cmd = "feralos-update --count"' "$f" || { echo "FAIL: $f updates check_cmd"; fail=1; }
-          grep -q 'shutdown_cmd = "loginctl poweroff"' "$f" || { echo "FAIL: $f shutdown_cmd"; fail=1; }
-          grep -q 'reboot_cmd = "feralos-reboot"' "$f" || { echo "FAIL: $f reboot_cmd"; fail=1; }
+          grep -q 'lock_cmd = "veila lock"' "$f" || { echo "FAIL: $f lock_cmd"; fail=1; }
+          ! grep -qE '^(shutdown_cmd|suspend_cmd|reboot_cmd|logout_cmd)' "$f" || { echo "FAIL: $f still overrides power/logout commands"; fail=1; }
           grep -q '^\[logging\]' "$f" || { echo "FAIL: $f logging table missing"; fail=1; }
           grep -Eq '^level = "(warn|debug)"' "$f" || { echo "FAIL: $f logging level missing"; fail=1; }
           grep -q '^target = "file"' "$f" || { echo "FAIL: $f logging target file"; fail=1; }
           grep -qF 'directory = "/var/log/dinit/$USER"' "$f" || { echo "FAIL: $f logging directory /var/log"; fail=1; }
       done
-      [ $fail -eq 0 ] && echo 'ashell flagship layout OK (owner b86c99a arrangement, bottom bar, Raffi button, Dock center, updates + power wiring)'
+      [ $fail -eq 0 ] && echo 'ashell flagship layout OK (owner b86c99a arrangement, bottom bar, Raffi button, Dock center, updates + default power wiring)'
       exit $fail
 
   # feralos_update_count: the ashell Updates check_cmd actually works —

@@ -176,8 +176,8 @@ environment {
 	// xdg-terminals.list/mimeapps.list seeds. Apps and defaults are
 	// per-install concerns for niriWayle v1.
 
-	// The sudoers NOPASSWD rule (/etc/sudoers.d/zz-power) ships in the
-	// feralos-reboot package (the wrapper's dinit sudo path needs it).
+	// Power commands use the shared feralos-power layer (ADR-026) — no
+	// DE-specific wrapper/sudoers seed here.
 
 	// gsettings INFRASTRUCTURE — FULLY package-materialized now:
 	// /etc/dconf/profile/user ships in niri-base-config AND its post-install

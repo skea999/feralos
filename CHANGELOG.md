@@ -8,6 +8,18 @@ All notable changes to FeralOS will be documented in this file.
 
 ## [Unreleased]
 
+### Round 2027-01-02 — unified power management (acpid + feralos-power + patched elogind)
+- **Root causes (live debug_run)**: virt-manager Shut Down/Reboot both send QEMU ACPI Power Button (`system_powerdown`; libvirt fake-reboot restarts the guest after clean poweroff); acpid + elogind both handled the same input event (concurrent `dinit-poweroff` + elogind suspend); `loginctl reboot` raced hook + busybox `/sbin/reboot` under dinit; ReGreet (greeter user) lacked permission for dinitctl and polkit; headless has no elogind.
+- **aports**:
+  - new `feralos-power 0.1.0-r0`: `/usr/libexec/feralos-power` (dinit → dinit-shutdown helpers; OpenRC → `/sbin/*`; suspend fallback) + standard `/usr/bin/{reboot,poweroff,halt,shutdown,soft-reboot,systemctl}` symlinks (root direct, non-root loginctl; systemctl minimal power shim).
+  - new `acpid-config 0.1.0-r0` (`replaces="acpid"`): FeralOS `/etc/acpi/handler.sh` (power → `/usr/bin/poweroff`, sleep/lid → helper) — acpid single ACPI owner on desktop + headless.
+  - new `elogind-config 0.1.0-r0`: `/etc/elogind/logind.conf` ignoring all system buttons/lid (no duplicate handling); added to elogind DE package lists.
+  - `elogind 989.255.24-r1`: `0012-feralos-power-and-logout.patch` — `elogind_run_helper` executes `/usr/libexec/feralos-power <verb>`; `TerminateSession` on a turnstiled session stops the user (logout) instead of only the shared session.
+  - `polkit-power-config 0.1.0-r1`: allows `greeter` group for login1 power-off/reboot/halt (+ multiple-sessions).
+  - Removed `feralos-reboot` (+ `zz-power`) and `dinit-config` (wrappers + elogind shutdown hook).
+  - Config cleanup: `greetd-config` r6 drops `[commands]`; `ashell-config` r21 keeps only `lock_cmd`; `raffi-config` r2 keeps only lock + hide hibernate; `wayle-config` r3 drops reboot/poweroff overrides; `dux-config` r3 drops `customPowerActionReboot`; `niri-base-config` r12 depends `feralos-power`.
+- **feralos**: `standardPackages` add `acpid-config` + `feralos-power`; elogind DE lists add `elogind-config`; `packages.go` drops `dinit-config` from dinit corePkgs; selftest new `power_layer`, `dinit_power_helpers`, `elogind_buttons_ignored` and updated DE config checks; ADR-026 + docs/guides/package-configs/artifacts updated.
+
 ### Round 2027-01-02 — plaintext DNS egress block (netfilter-dns-config)
 - **Aports `netfilter-dns-config 0.1.0-r0`**: static drop-in `/etc/nftables.d/70-feralos-dns.nft` for Alpine's `nftables` output chain — allows UDP/TCP 53 on loopback (`127.0.0.1:53` local `dnscrypt-proxy` stub) and from the `dnscrypt` service user (Alpine default `bootstrap_resolvers`/`netprobe_address` still use port 53), drops all other plaintext DNS egress (UDP/TCP 53) with comment + counter.
 - **Installer**: `features/firewall.go` `FirewallPackages` selects `netfilter-dns-config` ONLY when `firewall.enable && dns.encrypted` (ADR-013 package selection); `SetupFirewall` prints the INFO line; plain DNS mode keeps direct UDP/TCP 53 to `dns.nameservers`; `firewall.enable: false` installs neither nftables nor the drop-in. No Go-written DNS rules.
