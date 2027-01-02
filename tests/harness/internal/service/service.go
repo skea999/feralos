@@ -3459,12 +3459,6 @@ func writeHarnessVariables(cfg *RunConfig, keyPair guest.KeyPair, outputPath, al
 		yn(cfg.EnablePodman),
 		yn(cfg.EnableDinit),
 	)
-	// appendAllModaliases = APPENDED (not a template placeholder): the
-	// positional args = the proven-green set, no off-by-one possible. The
-	// fixture value carried EXPLICITLY — the alias table flood hangs the
-	// QEMU nodebug boot (run 03-16-21Z); absent = derive from enableDebug.
-	content += "  appendAllModaliases: " + appendAllYn + "\n"
-
 	// extraPackages from the fixture (e.g. pkg@edge) are APPENDED to the
 	// harness base list — the installer needs them in variables.yaml to
 	// actually install the user's packages (needs enableEdgeRepos: true).
@@ -3485,6 +3479,12 @@ func writeHarnessVariables(cfg *RunConfig, keyPair guest.KeyPair, outputPath, al
 		}
 		content += fmt.Sprintf("    - %q\n", pkg)
 	}
+	// appendAllModaliases = APPENDED (not a template placeholder): the
+	// positional args = the proven-green set, no off-by-one possible. The
+	// fixture value carried EXPLICITLY — the alias table flood hangs the
+	// QEMU nodebug boot (run 03-16-21Z); absent = derive from enableDebug.
+	content += "  appendAllModaliases: " + appendAllYn + "\n"
+
 	// fixture-configurable initramfs modules (user directive 2026-11-29):
 	// the installer renders them into booster.yaml modules_force_load —
 	// force-LOADed at every initramfs boot, no --universal build.

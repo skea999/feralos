@@ -26,6 +26,8 @@ No `internal` package rule like `src/hostPhase/internal` — harness is a standa
 
 ## Key patterns
 
+`writeHarnessVariables` (`internal/service/service.go`): keep `appendAllModaliases` AFTER the fixture `extraPackages` loop. Inserting a scalar key while the `extraPackages:` YAML list is still open puts later fixture packages under the scalar and the installer rejects the variables file (DMS fixture `okular` catch, 2027-01-02).
+
 ### PrepareRunner
 
 `service.PrepareRunner` (`internal/service/service.go:PrepareRunner`):

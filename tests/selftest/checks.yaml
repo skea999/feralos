@@ -1764,7 +1764,7 @@ checks:
   - name: dinit_user_services
     when: {desktopEnvironment: niri}
     cmd: |
-      for s in dbus.user pipewire.user pipewire-pulse.user wireplumber.user wait-wayland.user org.freedesktop.portal.Desktop.user org.freedesktop.portal.Documents.user org.freedesktop.impl.portal.PermissionStore.user polkit-agent.user dms.user log-notify.user ca.desrt.dconf.user org.a11y.Bus.user org.freedesktop.Flatpak.user org.freedesktop.portal.Flatpak.user org.flatpak.Authenticator.Oci.user org.freedesktop.impl.portal.desktop.gtk.user org.freedesktop.impl.portal.desktop.gnome.user org.kde.kwalletd6.user org.kde.kded6.user com.google.code.AccountsSSO.SingleSignOn.user org.kde.kiod6.user org.kde.kioexecd6.user org.kde.kpasswdserver6.user org.kde.kssld6.user org.gtk.GLib.PACRunner.user com.canonical.indicators.webcredentials.user com.nokia.singlesignonui.user org.kde.secretservicecompat.user org.freedesktop.impl.portal.desktop.kwallet.user; do test -f /etc/dinit.d/user/$s || { echo "missing $s"; exit 1; }; done; echo 'user services OK'
+      for s in dbus.user pipewire.user pipewire-pulse.user wireplumber.user wait-wayland.user org.freedesktop.portal.Desktop.user org.freedesktop.portal.Documents.user org.freedesktop.impl.portal.PermissionStore.user polkit-agent.user dux.user log-notify.user ca.desrt.dconf.user org.a11y.Bus.user org.freedesktop.Flatpak.user org.freedesktop.portal.Flatpak.user org.flatpak.Authenticator.Oci.user org.freedesktop.impl.portal.desktop.gtk.user org.freedesktop.impl.portal.desktop.gnome.user org.kde.kwalletd6.user org.kde.kded6.user com.google.code.AccountsSSO.SingleSignOn.user org.kde.kiod6.user org.kde.kioexecd6.user org.kde.kpasswdserver6.user org.kde.kssld6.user org.gtk.GLib.PACRunner.user com.canonical.indicators.webcredentials.user com.nokia.singlesignonui.user org.kde.secretservicecompat.user org.freedesktop.impl.portal.desktop.kwallet.user; do test -f /etc/dinit.d/user/$s || { echo "missing $s"; exit 1; }; done; echo 'user services OK'
 
   - name: dinit_user_services
     when: {desktopEnvironment: niriWayle}
@@ -1782,7 +1782,7 @@ checks:
   - name: user_services_enabled
     when: {desktopEnvironment: niri}
     cmd: |
-      for s in dbus.user pipewire.user pipewire-pulse.user wireplumber.user wait-wayland.user org.freedesktop.portal.Desktop.user org.freedesktop.portal.Documents.user org.freedesktop.impl.portal.PermissionStore.user; do test -e /usr/lib/dinit.d/user/boot.d/$s || { echo "missing $s"; exit 1; }; done; for s in polkit-agent.user dms.user log-notify.user wayvnc.user; do test -e /usr/lib/dinit.d/user/boot.d/$s && { echo "session app $s must not be in boot.d"; exit 1; }; done; echo ok
+      for s in dbus.user pipewire.user pipewire-pulse.user wireplumber.user wait-wayland.user org.freedesktop.portal.Desktop.user org.freedesktop.portal.Documents.user org.freedesktop.impl.portal.PermissionStore.user; do test -e /usr/lib/dinit.d/user/boot.d/$s || { echo "missing $s"; exit 1; }; done; for s in polkit-agent.user dux.user log-notify.user wayvnc.user; do test -e /usr/lib/dinit.d/user/boot.d/$s && { echo "session app $s must not be in boot.d"; exit 1; }; done; echo ok
 
   - name: user_services_enabled
     when: {desktopEnvironment: niriWayle}
@@ -1802,7 +1802,7 @@ checks:
   - name: niri_user_dinit_runtime
     when: {desktopEnvironment: niri}
     cmd: |
-      uid=$(id -u {{user}}); export XDG_RUNTIME_DIR=/run/user/$uid; i=0; while [ $i -lt 90 ]; do out=$(dinitctl --user list 2>/dev/null) || { sleep 1; i=$((i+1)); continue; }; missing=''; svcs='niri dbus.user pipewire.user pipewire-pulse.user wireplumber.user org.freedesktop.portal.Desktop.user org.freedesktop.portal.Documents.user org.freedesktop.impl.portal.PermissionStore.user polkit-agent.user dms.user log-notify.user wayvnc.user'; for s in $svcs; do echo "$out" | grep -Eq '(\{\+|\[\+).*\] '"$s"'( |$)' || missing="$missing $s"; done; if [ -z "$missing" ]; then echo 'user dinit stack running'; exit 0; fi; sleep 1; i=$((i+1)); done; echo "user services not running:$missing"; exit 1
+      uid=$(id -u {{user}}); export XDG_RUNTIME_DIR=/run/user/$uid; i=0; while [ $i -lt 90 ]; do out=$(dinitctl --user list 2>/dev/null) || { sleep 1; i=$((i+1)); continue; }; missing=''; svcs='niri dbus.user pipewire.user pipewire-pulse.user wireplumber.user org.freedesktop.portal.Desktop.user org.freedesktop.portal.Documents.user org.freedesktop.impl.portal.PermissionStore.user polkit-agent.user dux.user log-notify.user wayvnc.user'; for s in $svcs; do echo "$out" | grep -Eq '(\{\+|\[\+).*\] '"$s"'( |$)' || missing="$missing $s"; done; if [ -z "$missing" ]; then echo 'user dinit stack running'; exit 0; fi; sleep 1; i=$((i+1)); done; echo "user services not running:$missing"; exit 1
 
   - name: niri_user_dinit_runtime
     when: {desktopEnvironment: niriWayle}
