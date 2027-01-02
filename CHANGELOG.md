@@ -8,6 +8,14 @@ All notable changes to FeralOS will be documented in this file.
 
 ## [Unreleased]
 
+### Round 2027-01-02 — Ashell Updates module: real list format + userspace-safe check
+- **Root cause**: Ashell 0.12.1 `updates.rs` parses `check_cmd` stdout as lines `package version_from -> version_to` (4 single-space fields) and derives the bar count from parsed line count (`self.updates.len()`). `feralos-update --count` printed only an integer, so Ashell got 0 updates and no count. `apk version -l '<'` is a read-only query on local indexes; it works as the session user without root (verified as non-root in Alpine 3.25).
+- **aports**:
+  - `feralos-update 1.0.0-r4`: new `--list` prints one `package from -> to` line per upgradable APK (`apk version -l '<'` parsed); `--count` stays numeric for CLI/scripts.
+  - `ashell-config 1.0.0-r22`: `[updates] check_cmd = "feralos-update --list"`; `update_cmd = "alacritty -e feralos-update"` unchanged (userspace terminal; internal `sudo` prompts for apk/flatpak system/nix root phases).
+- **selftest**: `ashell_layout` asserts `--list` check_cmd + alacritty update_cmd; `feralos_update_count` runs both as session user, validates 4-field Ashell format and `--count == --list line count`.
+- **Docs**: `docs/guides/niriashell.md`, `docs/architecture/package-configs.md`.
+
 ### Round 2027-01-02 — unified power management (acpid + feralos-power + patched elogind)
 - **Root causes (live debug_run)**: virt-manager Shut Down/Reboot both send QEMU ACPI Power Button (`system_powerdown`; libvirt fake-reboot restarts the guest after clean poweroff); acpid + elogind both handled the same input event (concurrent `dinit-poweroff` + elogind suspend); niri 26.04 also handled the power button itself (`KEY_XF86PowerOff` -> D-Bus `Manager.Suspend` + logind handle-power-key block inhibitor), suspending the guest mid-shutdown while QEMU stayed running; `loginctl reboot` raced hook + busybox `/sbin/reboot` under dinit; ReGreet (greeter user) lacked permission for dinitctl and polkit; headless has no elogind.
 - **aports**:

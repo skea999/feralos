@@ -1661,7 +1661,8 @@ checks:
           grep -qF 'middle_click = "none"' "$f" || { echo "FAIL: $f dock middle click none"; fail=1; }
           grep -qF 'right = ["MediaPlayer", "SystemInfo", "KeyboardLayout", "Tray", "Privacy", "Notifications", "Tempo", "Settings"]' "$f" || { echo "FAIL: $f right modules"; fail=1; }
           grep -q 'name = "Raffi"' "$f" || { echo "FAIL: $f Raffi custom module"; fail=1; }
-          grep -q 'check_cmd = "feralos-update --count"' "$f" || { echo "FAIL: $f updates check_cmd"; fail=1; }
+          grep -q 'check_cmd = "feralos-update --list"' "$f" || { echo "FAIL: $f updates check_cmd"; fail=1; }
+          grep -q 'update_cmd = "alacritty -e feralos-update"' "$f" || { echo "FAIL: $f updates update_cmd"; fail=1; }
           grep -q 'lock_cmd = "veila lock"' "$f" || { echo "FAIL: $f lock_cmd"; fail=1; }
           ! grep -qE '^(shutdown_cmd|suspend_cmd|reboot_cmd|logout_cmd)' "$f" || { echo "FAIL: $f still overrides power/logout commands"; fail=1; }
           grep -q '^\[logging\]' "$f" || { echo "FAIL: $f logging table missing"; fail=1; }
@@ -1672,13 +1673,22 @@ checks:
       [ $fail -eq 0 ] && echo 'ashell flagship layout OK (owner b86c99a arrangement, bottom bar, Raffi button, Dock center, updates + default power wiring)'
       exit $fail
 
-  # feralos_update_count: the ashell Updates check_cmd actually works —
-  # numeric output, exit 0, run AS the session user (0 = valid, the
-  # assertion = the SHAPE).
+  # feralos_update_count: the ashell Updates module check_cmd works in
+  # userspace — read-only apk query, no root; --list emits one line per
+  # update in Ashell 0.12.1's exact `package from -> to` format (4
+  # single-space fields); Ashell derives its bar count from the line count,
+  # so --list lines MUST equal --count.
   - name: feralos_update_count
     when: {desktopEnvironment: niriAshell}
     cmd: |
-      out=$(su -l {{user}} -s /bin/sh -c 'feralos-update --count' 2>/dev/null) || { echo "FAIL: feralos-update --count exit nonzero"; exit 1; }; case "$out" in ''|*[!0-9]*) echo "FAIL: non-numeric count: $out"; exit 1;; esac; echo "feralos-update --count = $out upgradable"
+      out=$(su -l {{user}} -s /bin/sh -c 'feralos-update --count' 2>/dev/null) || { echo "FAIL: feralos-update --count exit nonzero"; exit 1; }
+      case "$out" in ''|*[!0-9]*) echo "FAIL: non-numeric count: $out"; exit 1;; esac
+      list=$(su -l {{user}} -s /bin/sh -c 'feralos-update --list' 2>/dev/null) || { echo "FAIL: feralos-update --list exit nonzero"; exit 1; }
+      bad=$(printf '%s\n' "$list" | awk 'NF && (NF != 4 || $3 != "->") { print }')
+      [ -z "$bad" ] || { echo "FAIL: bad --list format: $bad"; exit 1; }
+      n=$(printf '%s\n' "$list" | grep -c . || true)
+      [ "$n" = "$out" ] || { echo "FAIL: --count $out != --list lines $n"; exit 1; }
+      echo "feralos-update updates = $out (--count == --list lines, Ashell format OK)"
 
   # xdg_defaults: the default applications — ALL 14 MIME entries written by
   # the installer (dsctl apps set ×8 roles, niri_ashell.go postUserSetup;
