@@ -56,6 +56,7 @@ func setupNiriFamilySessionDE(conf *config.Config, v *niriFamilyDE) error {
             layout "%s"
         }
     }
+    disable-power-key-handling
 }
 
 hotkey-overlay {

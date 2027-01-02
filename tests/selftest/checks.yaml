@@ -964,6 +964,22 @@ checks:
     cmd: |
       niri validate --config /var/lib/greetd/.config/niri/config.kdl && niri validate --config /home/{{user}}/.config/niri/config.kdl && niri validate --config /etc/skel/.config/niri/config.kdl && grep -qF 'include "/usr/share/niri/base.kdl"' /home/{{user}}/.config/niri/config.kdl && ! grep -q '^prefer-no-csd' /usr/share/niri/base.kdl && ! grep -q 'QT_WAYLAND_DISABLE_WINDOWDECORATION' /usr/share/niri/base.kdl && grep -q 'layout' /home/{{user}}/.config/niri/config.kdl && echo 'niri config valid (installer-written include + package base: CSD/headerbars enabled)'
 
+  # ADR-026: niri hardcodes KEY_XF86PowerOff -> PowerKeySuspend (D-Bus
+  # Manager.Suspend) and takes a logind handle-power-key blocker unless
+  # disable-power-key-handling is set. acpid + feralos-power must own the
+  # power button; without this, a hypervisor powerdown suspends mid-shutdown.
+  - name: niri_power_key_disabled
+    when: {desktopEnvironment: [niri, niriWayle, niriAshell]}
+    cmd: |
+      fail=0
+      grep -q 'disable-power-key-handling' /var/lib/greetd/.config/niri/config.kdl || { echo "FAIL: greeter niri config missing disable-power-key-handling"; fail=1; }
+      for base in /usr/share/niri/base.kdl /usr/share/dux/niri/base.kdl; do
+          [ -f "$base" ] || continue
+          grep -q 'disable-power-key-handling' "$base" || { echo "FAIL: $base missing disable-power-key-handling"; fail=1; }
+      done
+      [ $fail -eq 0 ] && echo 'niri power-key handling disabled (acpid is the single owner)'
+      exit $fail
+
   # niri-base-config (ADR-013 wave C): the SHARED niri-family statics —
   # dconf profile, NM manage conf, lo-only interfaces + the SHARED
   # identity materialization (hicolor logo + wallpapers). The identity

@@ -15,6 +15,7 @@ Hypervisor shutdown/reboot and ReGreet power buttons did not work reliably. Live
 - `elogind` was built with `-Dhalt-path=/sbin/halt -Dreboot-path=/sbin/reboot`. `loginctl reboot` executed the busybox `/sbin/reboot` after the `/etc/elogind/system-shutdown/50-feralos-dinit.sh` hook; under dinit this raced with the hook and ended as HALT instead of REBOOT.
 - ReGreet runs as the unprivileged `greeter` user. `/usr/bin/reboot` (dinit-config) talks to `/run/dinitctl` mode 0600 root; under OpenRC `/sbin/reboot` busybox returns EPERM. `loginctl reboot` as greeter was denied by polkit (`Interactive authentication required`).
 - Headless installs have no elogind and no desktop, so a logind-only solution cannot cover them.
+- niri 26.04 hardcodes `KEY_XF86PowerOff` to `Action::PowerKeySuspend` (a blocking `org.freedesktop.login1.Manager.Suspend` call) and adds a logind `handle-power-key` block inhibitor unless `input { disable-power-key-handling }` is set. On a hypervisor power button both acpid (`/usr/bin/poweroff` -> dinit shutdown) and niri (D-Bus suspend) fired at once: the guest suspended mid-shutdown and QEMU stayed running after only part of the services stopped. The hang was the suspend race, not the turnstile stop-command.
 - Ashell, Wayle, Raffi and DMS each carried custom power/logout commands to work around these issues; every new app needed manual configuration.
 
 ## Decision
@@ -28,6 +29,7 @@ Hypervisor shutdown/reboot and ReGreet power buttons did not work reliably. Live
   - sleep button / lid close → `/usr/libexec/feralos-power suspend` (fallback `/sys/power/state` without elogind);
   - preserves the Alpine AC/lid logic via `/usr/share/acpid/power-supply-ac`.
 - `elogind-config` (static aports package) ships `/etc/elogind/logind.conf` with all `HandlePowerKey`, `HandleSuspendKey`, `HandleHibernateKey`, `HandleLidSwitch*` (and long-press) set to `ignore`, so elogind never acts on the same event a second time.
+- niri-family sessions and the niri greeter set `input { disable-power-key-handling }` (in `niri-base-config` `/usr/share/niri/base.kdl`, `dux-config` `/usr/share/dux/niri/base.kdl`, and the installer-written `/var/lib/greetd/.config/niri/config.kdl`). niri no longer takes the logind power-key inhibitor nor sends `Manager.Suspend` on `KEY_XF86PowerOff`; acpid is the single power-button owner in the greeter and in every niri-family session.
 - Installed on every desktop with elogind (niri, niriWayle, niriAshell, cosmic). Headless installs have no elogind and need no config file.
 
 ### 2. Central init-aware power layer: `feralos-power`
@@ -75,4 +77,5 @@ Hypervisor shutdown/reboot and ReGreet power buttons did not work reliably. Live
 - No `zz-power` NOPASSWD sudoers rule, no `feralos-reboot` wrapper, no `dinit-config` wrappers/hook.
 - `lock` remains app-specific (veila) until a logind Lock bridge exists; this ADR does not cover it.
 - `systemctl` shim is deliberately limited to power verbs; other systemd operations fail loudly.
-- Regression tests: selftest `power_layer`, `dinit_power_helpers`, `elogind_buttons_ignored`, updated DE config checks; live `debug_run` matrix (QMP powerdown, loginctl reboot/poweroff, greeter commands, logout) and harness dinit + OpenRC fixtures.
+- Regression tests: selftest `power_layer`, `dinit_power_helpers`, `elogind_buttons_ignored`, `niri_power_key_disabled`, updated DE config checks; live `debug_run` matrix (QMP powerdown, loginctl reboot/poweroff, greeter commands, logout) and harness dinit + OpenRC fixtures.
+- Live verification: with `disable-power-key-handling` active, QMP `system_powerdown` on dinit reaches `Sending TERM/KILL to all processes...` -> `Issuing shutdown via kernel...` -> `reboot: Power down` and QEMU exits in ~1.6 s (no suspend, no `will suspend` log, no hung services).

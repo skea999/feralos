@@ -47,6 +47,7 @@ func SetupNiri(conf *config.Config) error {
             layout "%s"
         }
     }
+    disable-power-key-handling
 }
 
 hotkey-overlay {
