@@ -22,6 +22,7 @@ Hypervisor shutdown/reboot and ReGreet power buttons did not work reliably. Live
 ### 1. ACPI single owner: acpid on every install
 
 - `acpid` is the only handler for physical ACPI/button events on **all** installs (desktop, headless, dinit, OpenRC).
+- `turnstile` dinit unit gains `stop-command = /usr/libexec/turnstile-dinit-stop` (`stop-timeout = 30`): mirroring the OpenRC `turnstiled.initd` stop(), it ends all user sessions (`pkill -TERM -u <uid>` for `/run/user/*`, bounded grace then KILL) BEFORE stopping turnstiled. Without it, dinit signalled only turnstiled and shutdown hung waiting on user-dinit teardown.
 - `acpid-config` (static aports package, `replaces="acpid"`) ships `/etc/acpi/handler.sh`:
   - power button → absolute `/usr/bin/poweroff` (never PATH-dependent bare `poweroff`);
   - sleep button / lid close → `/usr/libexec/feralos-power suspend` (fallback `/sys/power/state` without elogind);

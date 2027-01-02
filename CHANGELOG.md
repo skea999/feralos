@@ -18,6 +18,7 @@ All notable changes to FeralOS will be documented in this file.
   - `polkit-power-config 0.1.0-r1`: allows `greeter` group for login1 power-off/reboot/halt (+ multiple-sessions).
   - Removed `feralos-reboot` (+ `zz-power`) and `dinit-config` (wrappers + elogind shutdown hook).
   - Config cleanup: `greetd-config` r6 drops `[commands]`; `ashell-config` r21 keeps only `lock_cmd`; `raffi-config` r2 keeps only lock + hide hibernate; `wayle-config` r3 drops reboot/poweroff overrides; `dux-config` r3 drops `customPowerActionReboot`; `niri-base-config` r12 depends `feralos-power`.
+- **aports `turnstile` 989.0.1.11-r10**: dinit `/etc/dinit.d/turnstiled` gets `stop-command = /usr/libexec/turnstile-dinit-stop` + `stop-timeout = 30`: kill/terminate all `/run/user/*` user processes first (mirrors OpenRC `turnstiled.initd` stop()), then stop turnstiled — fixes dinit shutdown hanging on user-dinit teardown. `internal_rules.yaml`: removed `tiny_power_button` from the virtio modules list (Alpine blacklist; booster loaded it anyway and could bind LNXPWRBN before `button`, hiding the Power Button event from acpid).
 - **feralos**: `standardPackages` add `acpid-config` + `feralos-power`; elogind DE lists add `elogind-config`; `packages.go` drops `dinit-config` from dinit corePkgs; selftest new `power_layer`, `dinit_power_helpers`, `elogind_buttons_ignored` and updated DE config checks; ADR-026 + docs/guides/package-configs/artifacts updated.
 
 ### Round 2027-01-02 — plaintext DNS egress block (netfilter-dns-config)

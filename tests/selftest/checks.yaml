@@ -901,6 +901,10 @@ checks:
       test -e /etc/sudoers.d/zz-power && { echo "FAIL: obsolete zz-power sudoers present"; fail=1; }
       test -e /etc/elogind/system-shutdown/50-feralos-dinit.sh && { echo "FAIL: obsolete elogind dinit hook present"; fail=1; }
       ! grep -q '^tiny_power_button ' /proc/modules || { echo "FAIL: tiny_power_button loaded (steals LNXPWRBN power button from acpid/button)"; fail=1; }
+      if [ -f /etc/dinit.d/turnstiled ]; then
+          test -x /usr/libexec/turnstile-dinit-stop || { echo "FAIL: turnstile-dinit-stop missing"; fail=1; }
+          grep -q '^stop-command = /usr/libexec/turnstile-dinit-stop$' /etc/dinit.d/turnstiled || { echo "FAIL: turnstiled stop-command missing"; fail=1; }
+      fi
       grep -q '/usr/bin/poweroff' /etc/acpi/handler.sh || { echo "FAIL: acpid handler does not call /usr/bin/poweroff"; fail=1; }
       grep -q '/usr/libexec/feralos-power suspend' /etc/acpi/handler.sh || { echo "FAIL: acpid handler suspend path missing"; fail=1; }
       grep -q '/etc/acpi/handler.sh' /etc/acpi/events/anything || { echo "FAIL: acpid anything event not wired to handler.sh"; fail=1; }
