@@ -8,6 +8,12 @@ All notable changes to FeralOS will be documented in this file.
 
 ## [Unreleased]
 
+### Round 2027-01-02 — plaintext DNS egress block (netfilter-dns-config)
+- **Aports `netfilter-dns-config 0.1.0-r0`**: static drop-in `/etc/nftables.d/70-feralos-dns.nft` for Alpine's `nftables` output chain — allows UDP/TCP 53 on loopback (`127.0.0.1:53` local `dnscrypt-proxy` stub) and from the `dnscrypt` service user (Alpine default `bootstrap_resolvers`/`netprobe_address` still use port 53), drops all other plaintext DNS egress (UDP/TCP 53) with comment + counter.
+- **Installer**: `features/firewall.go` `FirewallPackages` selects `netfilter-dns-config` ONLY when `firewall.enable && dns.encrypted` (ADR-013 package selection); `SetupFirewall` prints the INFO line; plain DNS mode keeps direct UDP/TCP 53 to `dns.nameservers`; `firewall.enable: false` installs neither nftables nor the drop-in. No Go-written DNS rules.
+- **Selftest/docs**: new `firewall_dns_egress` (encrypted: package + drop-in + loaded rules) and `firewall_dns_egress_plain` (plain: absent/unloaded); `firewall_disabled` asserts absence; `docs/architecture/dns.md` section replaces the out-of-scope note, ADR-023 amended, `package-configs.md` + `variables.md` updated; selftest binary rebuilt.
+- **VERIFIED**: aports CI `6c92d74` green (index: `netfilter-dns-config 0.1.0-r0`); harness run `2027-01-02T00-00-03Z` (`btrfs_standard_niriashell_dinit.yaml`, encrypted+firewall) = **185/185 ALL PASS** — `firewall_dns_egress` PASS, `netfilter-dns-config-0.1.0-r0` installed, `dns_encrypted_setup` PASS, `log_errors` PASS; harness run `2027-01-02T00-12-39Z` (`btrfs_standard_dns_plain.yaml`, plain+firewall) = **185/185 ALL PASS** — `firewall_dns_egress_plain` PASS (no package/drop-in/rule), `dns_plain_setup` PASS, `log_errors` PASS.
+
 ### Round 2027-01-01 — desktop polish: ReGreet/awww fill, Ashell warn logs in /var/log, Raffi config + Mod+Space
 - **ReGreet background fill**: `greetd-config` 0.2.0-r5 — `regreet.toml` sets `[background] fit = "Fill"` (GTK ContentFit.Fill; needs GTK >= 4.8).
 - **awww fill**: `awww-session` 0.1.0-r5 — the one-shot default seed runs `awww img --resize stretch` (the awww Fill counterpart: fills the screen, no aspect preservation; default `crop` strips).

@@ -245,7 +245,8 @@ func SetupPackages(conf *config.Config, firmwarePkgs []string) error {
 	allPkgs = append(allPkgs, features.AntivirusPackages(conf)...)
 
 	// Firewall packages (owned by features/firewall.go): Alpine nftables,
-	// rules + service enablement via internal_rules packageLogic.
+	// rules + service enablement via internal_rules packageLogic;
+	// netfilter-dns-config added only when dns.encrypted.
 	allPkgs = append(allPkgs, features.FirewallPackages(conf)...)
 
 	// DNS packages (owned by features/dns.go, ADR-023): Alpine

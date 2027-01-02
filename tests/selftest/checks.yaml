@@ -701,6 +701,43 @@ checks:
       [ $fail -eq 0 ] && echo 'firewall SSH exception OK (drop-in + loaded rule)'
       exit $fail
 
+  # firewall_dns_egress (ADR-023 + ADR-021): encrypted-DNS installs block
+  # plaintext DNS egress (UDP/TCP 53) through the static aports drop-in
+  # netfilter-dns-config (selected ONLY when firewall.enable &&
+  # dns.encrypted). Loopback (local dnscrypt stub) and the dnscrypt user
+  # (Alpine default bootstrap_resolvers/netprobe on port 53) are exempt.
+  - name: firewall_dns_egress
+    when: {firewallEnable: true, dnsEncrypted: true}
+    cmd: |
+      fail=0
+      apk info -e netfilter-dns-config >/dev/null 2>&1 || { echo "FAIL: netfilter-dns-config not installed"; fail=1; }
+      test -f /etc/nftables.d/70-feralos-dns.nft || { echo "FAIL: DNS egress drop-in missing"; fail=1; }
+      grep -q 'oifname "lo" udp dport 53 accept' /etc/nftables.d/70-feralos-dns.nft 2>/dev/null || { echo "FAIL: loopback UDP/53 allow missing"; fail=1; }
+      grep -q 'oifname "lo" tcp dport 53 accept' /etc/nftables.d/70-feralos-dns.nft 2>/dev/null || { echo "FAIL: loopback TCP/53 allow missing"; fail=1; }
+      grep -q 'meta skuid "dnscrypt" udp dport 53 accept' /etc/nftables.d/70-feralos-dns.nft 2>/dev/null || { echo "FAIL: dnscrypt bootstrap UDP/53 allow missing"; fail=1; }
+      grep -q 'meta skuid "dnscrypt" tcp dport 53 accept' /etc/nftables.d/70-feralos-dns.nft 2>/dev/null || { echo "FAIL: dnscrypt bootstrap TCP/53 allow missing"; fail=1; }
+      grep -q 'udp dport 53 counter drop' /etc/nftables.d/70-feralos-dns.nft 2>/dev/null || { echo "FAIL: UDP/53 drop rule missing"; fail=1; }
+      grep -q 'tcp dport 53 counter drop' /etc/nftables.d/70-feralos-dns.nft 2>/dev/null || { echo "FAIL: TCP/53 drop rule missing"; fail=1; }
+      nft list ruleset 2>/dev/null | grep -q 'FeralOS: block plaintext DNS egress (UDP/53)' || { echo "FAIL: UDP/53 plaintext DNS drop not loaded"; fail=1; }
+      nft list ruleset 2>/dev/null | grep -q 'FeralOS: block plaintext DNS egress (TCP/53)' || { echo "FAIL: TCP/53 plaintext DNS drop not loaded"; fail=1; }
+      nft list ruleset 2>/dev/null | grep -q 'FeralOS: allow local DNS stub (loopback UDP/53)' || { echo "FAIL: loopback DNS allow not loaded"; fail=1; }
+      nft list ruleset 2>/dev/null | grep -q 'FeralOS: allow dnscrypt-proxy bootstrap DNS (UDP/53)' || { echo "FAIL: dnscrypt bootstrap allow not loaded"; fail=1; }
+      [ $fail -eq 0 ] && echo 'firewall DNS egress block OK (UDP/TCP 53 dropped outside loopback/dnscrypt bootstrap)'
+      exit $fail
+
+  # firewall_dns_egress_plain (dns.encrypted false + firewall.enable true):
+  # plain DNS mode must keep direct UDP/TCP 53 egress to the configured
+  # nameservers — netfilter-dns-config must NOT be installed or loaded.
+  - name: firewall_dns_egress_plain
+    when: {firewallEnable: true, dnsEncrypted: false}
+    cmd: |
+      fail=0
+      apk info -e netfilter-dns-config >/dev/null 2>&1 && { echo "FAIL: netfilter-dns-config installed in plain DNS mode"; fail=1; }
+      test -e /etc/nftables.d/70-feralos-dns.nft && { echo "FAIL: DNS egress drop-in present in plain DNS mode"; fail=1; }
+      nft list ruleset 2>/dev/null | grep -q 'FeralOS: block plaintext DNS egress' && { echo "FAIL: plaintext DNS egress block loaded in plain DNS mode"; fail=1; }
+      [ $fail -eq 0 ] && echo 'plain DNS mode keeps port 53 egress open (no netfilter-dns-config)'
+      exit $fail
+
   # Firewall disabled (firewall.enable false): no FeralOS firewall service
   # enablement. `iptables`/`nftables` CLI packages may still exist as
   # dependency/tool packages; they must not be enabled as firewall services.
@@ -710,6 +747,7 @@ checks:
       fail=0
       apk info -e firewalld >/dev/null 2>&1 && { echo "FAIL: firewalld installed"; fail=1; }
       apk info -e netfilter-config >/dev/null 2>&1 && { echo "FAIL: netfilter-config installed"; fail=1; }
+      apk info -e netfilter-dns-config >/dev/null 2>&1 && { echo "FAIL: netfilter-dns-config installed"; fail=1; }
       if [ -S /run/dinitctl ]; then
         test -e /etc/dinit.d/boot.d/nftables && { echo "FAIL: nftables boot.d enabled"; fail=1; }
         test -e /etc/dinit.d/boot.d/iptables && { echo "FAIL: iptables boot.d enabled"; fail=1; }

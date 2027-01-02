@@ -1,6 +1,6 @@
 # ADR-023: Encrypted DNS via dnscrypt-proxy (Nested `dns` Variables)
 
-- **Status**: Accepted
+- **Status**: Accepted — amended 2027-01-02 (plaintext DNS egress block implemented via `netfilter-dns-config`)
 - **Date**: 2026-12-30
 - **References**: ADR-006 (no backward compat), ADR-013 (`*-config` pattern), ADR-014/022 (security toggles), ADR-021 (nested `firewall` variables), `docs/architecture/dns.md`
 
@@ -69,5 +69,11 @@ memory-safe implementation.
   new checks `config_packages_dns`, `dns_encrypted_setup`,
   `dns_plain_setup`, `nm_dns_off`; new fixture
   `btrfs_standard_dns_plain.yaml`.
-- Out of scope: firewall rules blocking plaintext DNS egress (53) — future
-  synergy with ADR-021.
+- **Implemented 2027-01-02**: when `firewall.enable: true` and
+  `dns.encrypted: true`, `FirewallPackages` selects the static aports
+  `netfilter-dns-config` package (`/etc/nftables.d/70-feralos-dns.nft`):
+  output UDP/TCP 53 is allowed on loopback and for the `dnscrypt` service
+  user (Alpine default `bootstrap_resolvers`/`netprobe` still use port 53),
+  then dropped for everything else. Plain mode does not install it;
+  `firewall.enable: false` installs neither nftables nor the drop-in.
+  Harness checks: `firewall_dns_egress` + `firewall_dns_egress_plain`.

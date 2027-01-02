@@ -338,7 +338,9 @@ standardPackages:
   - less-dummy
   # firewall: Alpine nftables is added only by firewall.enable
   # (features/firewall.go); service enablement via packageLogic `nftables`
-  # (ADR-021). No firewalld, no unconditional base firewall package.
+  # (ADR-021). netfilter-config + netfilter-dns-config (when dns.encrypted)
+  # are also added by firewall.go. No firewalld, no unconditional base
+  # firewall package.
   # XDG user dirs (for flatpak portal access)
   - xdg-user-dirs
 

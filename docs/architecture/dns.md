@@ -79,10 +79,30 @@ systemd-resolved delegation, absent on Alpine).
 - checks (`tests/selftest/checks.yaml`): `config_packages_dns`,
   `dns_encrypted_setup` (resolv.conf → 127.0.0.1, service running, live
   query resolves), `dns_plain_setup` (resolv.conf == configured
-  nameservers, no dnscrypt), `nm_dns_off` (drop-in present when NM is).
+  nameservers, no dnscrypt), `nm_dns_off` (drop-in present when NM is),
+  `firewall_dns_egress` / `firewall_dns_egress_plain` (conditional
+  netfilter-dns-config, see above).
 - fixture: `btrfs_standard_dns_plain.yaml` (`encrypted: false`).
 
-## Out of scope (future)
+## Firewall plaintext DNS egress block
 
-Firewall rules blocking plaintext DNS egress (UDP/TCP 53) — synergy with
-ADR-021 nftables.
+When `firewall.enable: true` **and** `dns.encrypted: true`, the installer
+selects the static aports `netfilter-dns-config` package (ADR-013 package
+selection, `features/firewall.go` `FirewallPackages`). It ships
+`/etc/nftables.d/70-feralos-dns.nft`, included by Alpine's `/etc/nftables.nft`:
+
+- output chain: allow UDP/TCP 53 on `lo` (the local `dnscrypt-proxy` stub on
+  127.0.0.1:53) and from the `dnscrypt` service user (Alpine's default
+  `bootstrap_resolvers` + `netprobe_address` still use plaintext port 53);
+- drop all other UDP/TCP 53 egress with the `FeralOS: block plaintext DNS
+  egress` comments (counter + comment, no log prefix — not a Vector source).
+
+`dns.encrypted: false` does not install the package, so plain mode keeps
+direct UDP/TCP 53 egress to the configured nameservers. `firewall.enable:
+false` installs neither nftables nor the drop-in. DoH/DNSCrypt upstream
+traffic (port 443) is unaffected.
+
+Harness: `firewall_dns_egress` (`firewallEnable: true, dnsEncrypted: true`,
+drop-in + loaded rules), `firewall_dns_egress_plain` (`firewallEnable: true,
+dnsEncrypted: false`, package/drop-in absent and rules not loaded);
+`firewall_disabled` asserts the package is absent.
